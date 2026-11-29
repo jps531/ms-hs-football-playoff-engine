@@ -153,13 +153,26 @@ test("the timeline: every season, oldest first, each in the class a followed tea
   const tippah = timelineSeasons(options, payloads, 4, { name: "North Tippah", season: 2027 });
   assert.deepEqual(tippah.map((s) => [s.clazz, s.rows.map((r) => r.school)]), [[4, ["Walnut"]], [3, ["North Tippah"]]]);
   const table = timelineTable("North Tippah", tippah);
-  assert.match(table, /<th scope="row">2025<\/th><td><span class="timeline-table__place">Walnut: <span class="region-chip region-chip--2"[^>]*>2<\/span>Region 2-4A<\/span><\/td>/);
+  assert.match(table, /<th scope="row" role="rowheader">2025<\/th><td role="cell"><span class="timeline-table__place">Walnut: <span class="region-chip region-chip--2"[^>]*>2<\/span>Region 2-4A<\/span><\/td>/);
   // Each school merged into it gets its own line, under one season.
   const both = timelineTable("North Tippah", [{ ...tippah[0], rows: [tippah[0].rows[0], { school: "Falkner", slug: "falkner", class: 3, region: 5 }] }]);
-  assert.match(both, /<th scope="row" rowspan="2">2025<\/th><td>[^]*Walnut: [^]*<\/tr><tr><td>[^]*Falkner: [^]*Region 5-3A/);
-  assert.match(table, /<th scope="row">2027 and 2028<\/th><td><span class="timeline-table__place"><span class="region-chip region-chip--2"[^>]*>2<\/span>Region 2-3A/);
+  assert.match(both, /<th scope="row" role="rowheader" rowspan="2">2025<\/th><td role="cell">[^]*Walnut: [^]*<\/tr><tr role="row"><td role="cell">[^]*Falkner: [^]*Region 5-3A/);
+  assert.match(table, /<th scope="row" role="rowheader">2027 and 2028<\/th><td role="cell"><span class="timeline-table__place"><span class="region-chip region-chip--2"[^>]*>2<\/span>Region 2-3A/);
   // The region's other schools that season, not the team itself.
   assert.match(timelineTable("Corinth", corinth), /2025<\/th>.*?timeline-table__mates"><\/span><\/td>/s);
+});
+
+test("the Timeline following a team: the team's title, a trail back to the class's Timeline, and each season's first year", () => {
+  const options = [{ season: 2027, seasons: [2027, 2028], label: "2027 and 2028" }, { season: 2025, seasons: [2025], label: "2025" }];
+  // (The maps' shapes and counties aren't what's tested: none.)
+  const seasons = timelineSeasons(options, [NEW.payload, OLD.payload], 4, { name: "Corinth", season: 2027 })
+    .map((s) => ({ ...s, payload: { ...s.payload, regions: {} } }));
+  const html = regions.timelinePage(4, { counties: [] }, seasons, { follow: "Corinth" });
+  assert.match(html, /<h1 class="title">Corinth’s Regions<\/h1>/);
+  assert.match(html, /<a href="\/maps\/regions\/4a\/timeline">Class 4A Regions<\/a><\/li><li aria-current="page">Corinth<\/li>/);
+  // Each map says the first season it covers (the row opens at the season it showed: app.js).
+  assert.match(html, /data-season="2027" data-first="2027"/);
+  assert.match(regions.timelinePage(4, { counties: [] }, seasons, {}), /<h1 class="title">Class 4A Regions<\/h1>/);
 });
 
 test("a consolidated school's earlier names, and a merged school's later one", () => {

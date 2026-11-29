@@ -117,11 +117,36 @@ def _colors(teams: list[dict], names: set[str]) -> dict[str, dict]:
     }
 
 
+def class_unchanged(rows: list[dict], prior: list[dict], clazz: int) -> bool:
+    """Whether *clazz*'s regions are the same in *rows* as the season before (*prior*, under this season's
+    names): the same schools in the same regions. The Timeline shows such seasons as one map
+    (regions.js mergeSameSeasons), and there's no comparison to draw (mapshare.js compareUnchanged)."""
+    now = {(r["school"], r["region"]) for r in rows if r["class"] == clazz}
+    return now == {(r["school"], r["region"]) for r in prior if r["class"] == clazz}
+
+
+def region_unchanged(row: dict, rows: list[dict], prior: list[dict]) -> bool:
+    """Whether *row*'s school had the same region the season before (*prior*, under this season's names):
+    the same class and region, with the same schools in it (an independent: independent in the same
+    class). Likewise one map on a team's Timeline, and no comparison to draw."""
+    before = next((r for r in prior if r["school"] == row["school"]), None)
+    if before is None or (before["class"], before["region"]) != (row["class"], row["region"]):
+        return False
+
+    def mates(them: list[dict]) -> set[str]:
+        if row["region"] is None:
+            return set()
+        return {r["school"] for r in them if (r["class"], r["region"]) == (row["class"], row["region"])}
+
+    return mates(rows) == mates(prior)
+
+
 def image_jobs(
     option: dict, rows: list[dict], prior: list[dict], teams: list[dict], previews: bool = True
 ) -> list[ImageJob]:
     """A choice's images: each class's map, each team's region and its two regions compared (light and
-    dark), and with *previews* (the newest choice's) the link previews."""
+    dark), and with *previews* (the newest choice's) the link previews. A comparison is drawn only where
+    something changed from the season before (class_unchanged, region_unchanged)."""
     season, seasons = option["season"], option["seasons"]
     jobs: list[ImageJob] = []
     for clazz in CLASSES:
@@ -145,7 +170,7 @@ def image_jobs(
                 )
             )
         then = [s for s in prior if s["class"] == clazz]
-        if then:
+        if then and not class_unchanged(rows, prior, clazz):
             # The two seasons' class, plus the other season's rows of the schools that moved in or out.
             names_now, names_then = {s["school"] for s in mine}, {s["school"] for s in then}
             moved_now = [s for s in rows if s["school"] in names_then - names_now]
@@ -185,7 +210,7 @@ def image_jobs(
         }
         for theme in THEMES:
             jobs.append(ImageJob(f"regions/{season}/team/{slug}-{theme}.png", TEAM_REGION, {**kwargs, "theme": theme}))
-            if before:
+            if before and not region_unchanged(r, rows, prior):
                 jobs.append(
                     ImageJob(
                         f"regions/{season}/compare/{slug}-{theme}.png",
@@ -287,10 +312,16 @@ def _county_rows(rows: list[dict], county: str) -> list[dict]:
     return [r for r in rows if r["class"] in classes]
 
 
+def _county_key(rows: list[dict], county: str) -> list[tuple]:
+    """A county's schools in *rows* with their classes and regions, to compare seasons by: the same,
+    and the Timeline shows them as one map and there's no comparison to draw."""
+    return sorted((r["school"], r["class"], region_order(r)) for r in rows if r.get("county") == county)
+
+
 def county_jobs(options: list[dict], seasons: dict[int, list[dict]]) -> list[ImageJob]:
     """The Counties pages' images, light and dark: for every choice of regions, each county's
-    (``regions/{season}/county/{slug}``), the county against the season before when there is one
-    (``…/county-compare/{slug}``) and every county shaded (``regions/{season}/counties``); each county's
+    (``regions/{season}/county/{slug}``), the county against the season before when there is one and
+    something changed (``…/county-compare/{slug}``) and every county shaded (``regions/{season}/counties``); each county's
     every season (``regions/timeline/county/{slug}``); and, for the newest choice, the link previews
     (``og/counties/{slug}.png``, ``og/counties.png``). A county with no school that season has none."""
     names = sorted(region_map.counties(), key=str.lower)
@@ -327,7 +358,8 @@ def county_jobs(options: list[dict], seasons: dict[int, list[dict]]) -> list[Ima
                 if option is newest:
                     jobs.append(ImageJob(f"og/counties/{slug}.png", COUNTY_CARD, kwargs))
             then = _county_rows(seasons[before["season"]], county) if before else []
-            if before and (mine or then):
+            # Drawn when the county's schools, classes or regions changed (mapshare.js: countySeasonKey).
+            if before and (mine or then) and _county_key(mine, county) != _county_key(then, county):
                 older = {"label": before["label"], "seasons": before["seasons"], "schools": then}
                 newer = {"label": option["label"], "seasons": option["seasons"], "schools": mine}
                 for theme in THEMES:
@@ -341,12 +373,7 @@ def county_jobs(options: list[dict], seasons: dict[int, list[dict]]) -> list[Ima
     for county in names:
         cycles = [{"seasons": o["seasons"], "schools": _county_rows(seasons[o["season"]], county)} for o in ordered]
         # Seasons in a row with the county's schools, classes and regions the same are one map.
-        cycles = merge_cycles(
-            cycles,
-            lambda c: sorted(
-                (r["school"], r["class"], region_order(r)) for r in c["schools"] if r.get("county") == county
-            ),
-        )
+        cycles = merge_cycles(cycles, lambda c: _county_key(c["schools"], county))
         if any(c["schools"] for c in cycles):
             for theme in THEMES:
                 jobs.append(

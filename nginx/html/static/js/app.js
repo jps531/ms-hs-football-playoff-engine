@@ -25,7 +25,7 @@ import { FRONT_PAGE_URL, LANDING_FALLBACK, isFrontPage } from "./landing.js";
 import { mountTurnstile, removeTurnstile, resetTurnstile, turnstileToken } from "./turnstile.js";
 import { CLASSES, FORMER_SLUGS, slugify, parseLocation, buildPath } from "./routes.js";
 import { countiesShareModel, regionsShareModel } from "./mapshare.js";
-import { regionsFile, pickOption, regionsPage, regionsTitle, seasonsLabel, wireRegionsMap, place as regionPlace, mapsViews, comparePage, notOnMapHtml, timelinePage, timelineSeasons, timelineSpan, countyPage, countyLayer, countyHome, countiesPage, countiesPath, countyTitle, countyCounts, schoolsCount, hoverSpot, countyMark, countShade, countyJumpHtml, timelineSteps, countyComparePage, countyTimelinePage, namesIn, nameIn, mergeSameSeasons, countySeasonKey } from "./regions.js";
+import { regionsFile, pickOption, regionsPage, regionsTitle, teamRegionsTitle, seasonsLabel, wireRegionsMap, place as regionPlace, mapsViews, comparePage, notOnMapHtml, timelinePage, timelineSeasons, timelineSpan, countyPage, countyLayer, countyHome, countiesPage, countiesPath, countyTitle, countyCounts, schoolsCount, hoverSpot, countyMark, countShade, countyJumpHtml, timelineSteps, countyComparePage, countyTimelinePage, namesIn, nameIn, mergeSameSeasons, countySeasonKey } from "./regions.js";
 import { startAnalytics, track, keepCampaignTags, campaignTags } from "./analytics.js";
 import {
   CATEGORIES, MESSAGE_MAX, NOTE_MAX, MIN_FILL_MS, feedbackProblem, feedbackBody, scoreProblem, scoreBody, dateProblem, dateBody,
@@ -2023,18 +2023,22 @@ function shareHtml() {
   const c = shareUi.choice;
   const pages = sharePages();
   const note = (text) => (text ? `<p class="share-sheet__note muted">${esc(text)}</p>` : "");
-  // A row of buttons (a greyed-out one has no image), or a dropdown (select: true); either can carry a note.
-  const group = ({ label, key, options, select = false, note: why = "" }) => (select
+  // A row of buttons, or a dropdown (select: true); either can carry a note. An option with no image
+  // (disabled) isn't offered at all.
+  const group = ({ label, key, options: all, select = false, note: why = "" }) => {
+    const options = all.filter((o) => !o.disabled);
+    return select
     ? `<div class="share-sheet__group">
       <label class="share-sheet__label" for="share-pick-${esc(key)}">${esc(label)}</label>
-      <select class="share-sheet__select" id="share-pick-${esc(key)}" data-share-pick="${esc(key)}">${options.map((o) => `<option value="${esc(o.key)}"${c[key] === o.key ? " selected" : ""}${o.disabled ? " disabled" : ""}>${esc(o.label)}</option>`).join("")}</select>
+      <select class="share-sheet__select" id="share-pick-${esc(key)}" data-share-pick="${esc(key)}">${options.map((o) => `<option value="${esc(o.key)}"${c[key] === o.key ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
       ${note(why)}
     </div>`
     : `<div class="share-sheet__group" role="group" aria-label="${esc(label)}">
       <p class="share-sheet__label" aria-hidden="true">${esc(label)}</p>
-      <div class="half-control">${options.map((o) => `<button type="button" class="half-control__item" data-share-opt="${key}:${o.key}" aria-pressed="${c[key] === o.key}"${o.disabled ? " disabled" : ""}>${esc(o.label)}</button>`).join("")}</div>
+      <div class="half-control">${options.map((o) => `<button type="button" class="half-control__item" data-share-opt="${key}:${o.key}" aria-pressed="${c[key] === o.key}">${esc(o.label)}</button>`).join("")}</div>
       ${note(why)}
-    </div>`);
+    </div>`;
+  };
   const img = shareUi.image;
   const ready = Boolean(img?.blobs);
   const label = spec.label(c);
@@ -3167,6 +3171,7 @@ async function renderCountyTimeline(token, index, base, county, { finder, views 
         pickAll(row ? { name: row.school, season: side.option.season } : null, via);
       },
       onMove: (how) => track("regions_map_moved", { class: null, how, view: "county-timeline" }),
+      swipe: true, // one finger moves the row of seasons
     });
   }
   // ?team=: a school by its slug in any season, the newest first.
@@ -3177,15 +3182,24 @@ async function renderCountyTimeline(token, index, base, county, { finder, views 
 }
 
 /**
- * The Timeline's row of seasons: opened at the newest, and when they don't all fit, its Older and Newer
- * buttons step a season at a time (one at the end the row has reached is dimmed and does nothing).
+ * The Timeline's row of seasons: opened at the oldest, or, drawn again for another team or class, at
+ * the season the row was showing (timelineAt); when they don't all fit, its Older and Newer buttons
+ * step a season at a time (one at the end the row has reached is dimmed and does nothing).
  */
 let timelineObserver = null;
+let timelineAt = null; // the first season the row's first map in view covers
 function wireTimelineSteps(root) {
   const row = root.querySelector(".timeline");
   const group = root.querySelector(".timeline-steps");
   if (!row) return;
-  row.scrollLeft = row.scrollWidth;
+  const cards = [...row.querySelectorAll(".timeline__season")];
+  // The map covering that season: the last that starts at or before it (the first map, before them all).
+  const at = timelineAt == null ? null : cards.filter((c) => Number(c.dataset.first) <= timelineAt).pop();
+  row.scrollLeft = at ? at.offsetLeft - cards[0].offsetLeft : 0;
+  row.addEventListener("scroll", () => {
+    const shown = cards.find((c) => c.offsetLeft - cards[0].offsetLeft + c.offsetWidth / 2 > row.scrollLeft);
+    if (shown) timelineAt = Number(shown.dataset.first);
+  }, { passive: true });
   if (!group) return;
   const buttons = [...group.querySelectorAll("[data-step]")];
   const update = () => {
@@ -3391,6 +3405,8 @@ async function renderTimeline(token, index) {
         if ((row?.school ?? null) !== (follow?.name ?? null)) followTeam(row?.school ?? null, via);
       },
       onMove: (how) => track("regions_map_moved", { class: side.clazz, how, view: "timeline" }),
+      swipe: true, // one finger moves the row of seasons
+      resetToPicked: Boolean(follow), // its reset button goes back to the team's region, not the state
     });
     // Each map shows the followed team where it was that season (or says it wasn't in a region).
     if (follow) map?.pick(side.row ? side.row.slug : "-", { reveal: false });
@@ -3409,13 +3425,14 @@ async function renderTimeline(token, index) {
     track("team_search_used", { team: team.school, from: "timeline" });
     followTeam(team.school, "search");
   });
-  wireTimelineSteps(app); // more seasons than fit: the row opens at the newest
+  wireTimelineSteps(app); // more seasons than fit: the row opens at the oldest, or the season it showed
   if (pickAnnounce && follow) announce(whereOnMaps(follow.name, seasons.map((s) => [s.rows?.[0] ?? null, s.option.label])));
   pickAnnounce = false;
   renderScrubber(route.clazz);
-  showContext(contextHtml(regionsTitle(route.clazz), { week: timelineSpan(seasons) }, null, { bar: true }));
+  const title = follow ? teamRegionsTitle(follow.name) : regionsTitle(route.clazz);
+  showContext(contextHtml(title, { week: timelineSpan(seasons) }, null, { bar: true }));
   history.replaceState(null, "", hrefWith({}));
-  document.title = pageTitle(route.clazz, null, "regions");
+  document.title = follow ? `${title} — ${SITE}` : pageTitle(route.clazz, null, "regions");
 }
 
 /**
@@ -3568,8 +3585,8 @@ function mapsSheetSpec(model, initial, event) {
     when: (c) => model.when(c),
     groups: (c) => [
       { label: "Share", key: "subject", options: model.subjects, select: true },
-      { label: "Show", key: "view", options: model.viewOptions(c), note: model.viewNote(c) },
-      { label: c.view === "season" ? "Season" : "Seasons", key: c.view === "timeline" ? "span" : "season", options: model.seasons(c), note: model.seasonNote(c) },
+      { label: "Show", key: "view", options: model.viewOptions(c) },
+      { label: c.view === "season" ? "Season" : "Seasons", key: c.view === "timeline" ? "span" : "season", options: model.seasons(c) },
       { label: "Theme", key: "theme", options: SHARE_THEMES },
     ],
     defaults: { ...initial, span: "all", theme: document.documentElement.classList.contains("dark") ? "dark" : "light" },

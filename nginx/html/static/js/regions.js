@@ -28,6 +28,12 @@ export function regionsTitle(clazz) {
   return `Class ${clazz}A Regions`;
 }
 
+/** "Tupelo Christian’s Regions": the Timeline's title while it follows a team (its maps are that team's
+ * class each season, not one class's), as its images to share title it. */
+export function teamRegionsTitle(name) {
+  return `${name}’s Regions`;
+}
+
 /** "2027 and 2028 seasons", or "2026 season". */
 export function seasonsLabel(seasons) {
   return `${seasons.join(" and ")} ${seasons.length > 1 ? "seasons" : "season"}`;
@@ -510,15 +516,17 @@ export function timelineTable(name, seasons, teams = {}) {
     + `${regionChip(row.region)}${esc(place(row))}</span>`;
   // A season before a consolidation has a line for each school merged into it, the season spanning them.
   const body = seasons.map((s) => {
-    const season = (n) => `<th scope="row"${n > 1 ? ` rowspan="${n}"` : ""}>${esc(s.option.label)}</th>`;
-    if (!s.rows.length) return `<tr>${season(1)}<td><span class="muted">Not in a region</span></td><td></td></tr>`;
+    const season = (n) => `<th scope="row" role="rowheader"${n > 1 ? ` rowspan="${n}"` : ""}>${esc(s.option.label)}</th>`;
+    if (!s.rows.length) return `<tr role="row">${season(1)}<td role="cell"><span class="muted">Not in a region</span></td><td role="cell"></td></tr>`;
     const named = s.rows.length > 1 || s.rows[0].school !== name;
-    return s.rows.map((row, i) => `<tr>${i === 0 ? season(s.rows.length) : ""}<td>${where(row, named)}</td>`
-      + `<td><span class="timeline-table__mates">${mates(s, row)}</span></td></tr>`).join("");
+    return s.rows.map((row, i) => `<tr role="row">${i === 0 ? season(s.rows.length) : ""}<td role="cell">${where(row, named)}</td>`
+      + `<td role="cell"><span class="timeline-table__mates">${mates(s, row)}</span></td></tr>`).join("");
   }).join("");
-  return `<div class="timeline-table__wrap"><table class="timeline-table">`
-    + `<thead><tr><th scope="col">Season</th><th scope="col">Region</th><th scope="col">The region's other schools</th></tr></thead>`
-    + `<tbody>${body}</tbody></table></div>`;
+  // The roles are spelled out: on a phone the rows are laid out as blocks (app.css), which can cost a
+  // table its roles in some browsers.
+  return `<div class="timeline-table__wrap"><table class="timeline-table" role="table">`
+    + `<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Season</th><th scope="col" role="columnheader">Region</th><th scope="col" role="columnheader">The region's other schools</th></tr></thead>`
+    + `<tbody role="rowgroup">${body}</tbody></table></div>`;
 }
 
 /**
@@ -531,11 +539,17 @@ export function timelinePage(clazz, base, seasons, { controls = "", share = "", 
   const note = follow
     ? `Each map shows ${esc(follow)}’s class that season. Pick another team to follow it, or an empty spot on a map to stop.`
     : "Pick a team on any map, or find one with the search, to follow it through every season: each map shows its class and region that season.";
+  // Following a team: the team's title, and a trail through the class's Timeline (the way back) to the
+  // team's name: Home › Class 1A Regions › Tupelo Christian, short enough for a phone's line.
+  const title = follow ? teamRegionsTitle(follow) : regionsTitle(clazz);
+  const trail = follow
+    ? [["Home", "/"], [regionsTitle(clazz), `${regionsPath(clazz)}/timeline`], [follow, null]]
+    : regionsTrail(clazz);
   return `<div class="page regions-page regions-page--timeline"><header class="entry-head">`
-    + `${breadcrumbs(regionsTrail(clazz))}<div class="title-row"><h1 class="title">${esc(regionsTitle(clazz))}</h1>${share}</div>`
+    + `${breadcrumbs(trail)}<div class="title-row"><h1 class="title">${esc(title)}</h1>${share}</div>`
     + `<p class="regions-sub">${esc(span)}</p>`
     + `${views}${controls}<p class="focus-note muted regions-note">${note}</p></header>`
-    + `<div class="timeline">${seasons.map((s, i) => `<section class="timeline__season" data-season="${s.option.season}" data-index="${i}">`
+    + `<div class="timeline">${seasons.map((s, i) => `<section class="timeline__season" data-season="${s.option.season}" data-first="${s.option.seasons?.[0] ?? s.option.season}" data-index="${i}">`
       + `<h2 class="timeline__label">${esc(s.option.label)} <span class="timeline__class">${s.clazz}A</span></h2>`
       + `${mapFigure(base, s.payload, s.clazz, { full: false, name: `${s.option.label} map` })}</section>`).join("")}</div>`
     + (follow ? `<h2 class="timeline-table__title">${esc(follow)}, season by season</h2>${timelineTable(follow, seasons, teams)}` : "")
@@ -778,7 +792,7 @@ export function hoverSpot(x, y, r, tip, frame, gap = 6) {
  * team picked (from the map, the list, the team under the map or the page's link) highlighted with
  * its region and zoomed to. onPick(slug or null) tells the page, to keep the address in step.
  */
-export function wireRegionsMap(root, base, payload, clazz, { picked = null, teams = {}, onPick = () => {}, onMove = () => {}, onFull = () => {}, elsewhere = null, layer = classLayer(payload, clazz), home = null, href = undefined, otherCounty = null } = {}) {
+export function wireRegionsMap(root, base, payload, clazz, { picked = null, teams = {}, onPick = () => {}, onMove = () => {}, onFull = () => {}, elsewhere = null, layer = classLayer(payload, clazz), home = null, href = undefined, otherCounty = null, swipe = false, resetToPicked = false } = {}) {
   const frame = root.querySelector("[data-map]");
   const svg = frame?.querySelector("svg");
   if (!svg) return null;
@@ -1023,8 +1037,12 @@ export function wireRegionsMap(root, base, payload, clazz, { picked = null, team
     zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y);
     used("wheel");
   }, { passive: false });
+  // *swipe* (a map in a row of maps, the Timeline's): one finger on a touch screen moves the row, not
+  // the map (the browser scrolls: the frame's touch-action, app.css); two zoom it and move it.
+  if (swipe) frame.classList.add("regions-map__frame--swipe");
   const pointers = new Map();
   let spread = null;
+  let mid = null; // two fingers' midpoint, the last move's
   let dragged = false;
   svg.addEventListener("pointerdown", (e) => {
     pointers.set(e.pointerId, e);
@@ -1048,6 +1066,7 @@ export function wireRegionsMap(root, base, payload, clazz, { picked = null, team
     pointers.set(e.pointerId, e);
     const box = svg.getBoundingClientRect();
     if (pointers.size === 1) {
+      if (swipe && e.pointerType === "touch") return;
       const dx = e.clientX - before.clientX;
       const dy = e.clientY - before.clientY;
       if (Math.abs(dx) + Math.abs(dy) > 2) {
@@ -1062,8 +1081,13 @@ export function wireRegionsMap(root, base, payload, clazz, { picked = null, team
       dragged = true;
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      if (spread) zoomAt(d / spread, ...toMap((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2));
+      const m = [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
+      // The fingers moved together: the map moves with them; apart or together: it zooms about them.
+      if (mid) view = { ...view, x: view.x - ((m[0] - mid[0]) / box.width) * view.w, y: view.y - ((m[1] - mid[1]) / box.height) * view.h };
+      if (spread) zoomAt(d / spread, ...toMap(...m));
+      else apply();
       spread = d;
+      mid = m;
       used("pinch");
     }
   });
@@ -1071,6 +1095,7 @@ export function wireRegionsMap(root, base, payload, clazz, { picked = null, team
     svg.addEventListener(type, (e) => {
       pointers.delete(e.pointerId);
       spread = null;
+      mid = null;
       if (type === "pointerleave") hover.hidden = true;
     });
   }
@@ -1099,7 +1124,9 @@ export function wireRegionsMap(root, base, payload, clazz, { picked = null, team
     const b = e.target.closest("[data-zoom]");
     if (!b) return;
     if (b.dataset.zoom === "reset") {
-      view = start(); // where the map opened: the state, or a county
+      // Where the map opened: the state, or a county; or with *resetToPicked*, the picked team's region.
+      const box = resetToPicked && current ? boxes.get(groupOf(current)) : null;
+      view = box ? regionView(box, base) : start();
       moves += 1;
       apply();
     } else zoomAt(b.dataset.zoom === "in" ? 1.6 : 1 / 1.6, ...middle());
@@ -1181,21 +1208,31 @@ export function wireRegionsMap(root, base, payload, clazz, { picked = null, team
   });
   // How much height the site's bars take (the header, which wraps to two lines on a narrow phone, the
   // class picker's bar and the phone's tab bar): the CSS sizes the map to fit with its buttons in the
-  // rest (--map-bars). They don't change as a phone's address bar comes and goes.
+  // rest (--map-bars). The class picker's bar is measured as it is at the top of the page: scrolled,
+  // a phone folds its classes away, and measuring it then made the map grow as the page scrolled.
   const measureBars = () => {
     const height = (sel) => {
       const el = document.querySelector(sel);
       return el && !el.hidden && getComputedStyle(el).display !== "none" ? el.getBoundingClientRect().height : 0;
     };
+    const scrubber = document.querySelector(".scrubber-bar");
+    const folded = scrubber?.classList.contains("is-scrolled");
+    if (folded) scrubber.classList.remove("is-scrolled"); // (put back before anything's drawn)
     const bars = height(".site-header-bar") + height(".scrubber-bar") + height(".tab-bar");
+    if (folded) scrubber.classList.add("is-scrolled");
     figure?.style.setProperty("--map-bars", `${Math.round(bars)}px`);
   };
   measureBars();
   // Until the map leaves the page (another page, class or season draws a new one): then it lets go, so
-  // maps already gone don't redraw on every resize.
+  // maps already gone don't redraw on every resize. Measured again only when the screen's width
+  // changes (turned, a window resized): a phone's address bar coming and going changes only its height.
+  let measuredWidth = innerWidth;
   const onResize = () => {
     if (!svg.isConnected) return removeEventListener("resize", onResize);
-    measureBars();
+    if (innerWidth !== measuredWidth) {
+      measuredWidth = innerWidth;
+      measureBars();
+    }
     if (figure?.classList.contains("is-full")) fitUnderBars();
     apply();
   };
@@ -1740,7 +1777,7 @@ export function countyTimelinePage(county, base, seasons, { controls = "", share
       const n = s.payload.schools.filter((r) => r.county === county).length;
       const map = n ? mapFigure(base, s.payload, null, { full: false, layer: countyLayer(s.payload, county), name: `${s.option.label} map` })
         : `<p class="notice">No MHSAA school in ${esc(s.option.label)}.</p>`;
-      return `<section class="timeline__season" data-season="${s.option.season}" data-index="${i}">`
+      return `<section class="timeline__season" data-season="${s.option.season}" data-first="${s.option.seasons?.[0] ?? s.option.season}" data-index="${i}">`
         + `<h2 class="timeline__label">${esc(s.option.label)} <span class="timeline__class">${esc(schoolsCount(n))}</span></h2>${map}</section>`;
     }).join("")}</div>`
     + `<h2 class="timeline-table__title">${esc(countyTitle(county))}, season by season</h2>${countyTimelineTable(county, seasons, teams)}`

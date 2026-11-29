@@ -267,3 +267,48 @@ def test_seasons_in_a_row_that_look_the_same_are_one_map_on_a_timeline():
     assert [(m["seasons"], m["v"]) for m in merged] == [([2025, 2026], "new"), ([2027, 2028], "moved")]
     # Back to how it was after a change: a map of its own, not merged with the one before the change.
     assert len(sr.merge_cycles([a, c, b], key)) == 3
+
+
+def _r(school: str, clazz: int, region: int | None, county: str = "Lee") -> dict:
+    """A school's row in a season of regions."""
+    return {"school": school, "class": clazz, "region": region, "county": county}
+
+
+def test_a_comparison_is_drawn_only_where_something_changed():
+    """A class whose schools and regions are the same as the season before, or a team in the same region
+    with the same schools, has no comparison: the Timeline shows those seasons as one map."""
+    from backend.prefect.share_regions import class_unchanged, image_jobs, region_unchanged
+
+    prior = [_r("Amory", 3, 1), _r("Booneville", 3, 1), _r("Corinth", 3, 2), _r("Dexter", 3, 2)]
+    same = [dict(r) for r in prior]
+    moved = [_r("Amory", 3, 1), _r("Booneville", 3, 2), _r("Corinth", 3, 2), _r("Dexter", 3, 2)]
+    assert class_unchanged(same, prior, 3) and not class_unchanged(moved, prior, 3)
+    # Amory: Region 1 both seasons, but Booneville left it in *moved*; Corinth's Region 2 gained Booneville.
+    assert region_unchanged(same[0], same, prior)
+    assert not region_unchanged(moved[0], moved, prior) and not region_unchanged(moved[2], moved, prior)
+    # New: nothing to compare against. An independent the same both seasons: unchanged.
+    assert not region_unchanged(_r("Eupora", 3, 1), same, prior)
+    alone = [_r("Faith", 1, None)]
+    assert region_unchanged(alone[0], alone, [_r("Faith", 1, None)])
+    assert not region_unchanged(alone[0], alone, [_r("Faith", 2, None)])
+
+    option = {"season": 2027, "seasons": [2027, 2028], "label": "2027 and 2028"}
+    paths = {j.path for j in image_jobs(option, same, prior, [], previews=False)}
+    assert not any("/compare/" in p for p in paths)
+    paths = {j.path for j in image_jobs(option, moved, prior, [], previews=False)}
+    assert {"regions/2027/compare/3a-light.png", "regions/2027/compare/amory-light.png"} <= paths
+    assert "regions/2027/compare/dexter-light.png" in paths  # Region 2 gained Booneville
+
+
+def test_a_county_is_compared_only_when_its_schools_classes_or_regions_changed():
+    """Lee: the same both seasons, no comparison; Hinds: a school moved region, compared."""
+    from backend.prefect.share_regions import county_jobs
+
+    options = [{"season": 2025, "seasons": [2025], "label": "2025"}, {"season": 2026, "seasons": [2026], "label": "2026"}]
+    seasons = {
+        2025: [_r("Tupelo", 7, 1, "Lee"), _r("Clinton", 6, 2, "Hinds"), _r("Raymond", 4, 3, "Hinds")],
+        2026: [_r("Tupelo", 7, 1, "Lee"), _r("Clinton", 6, 2, "Hinds"), _r("Raymond", 4, 4, "Hinds")],
+    }
+    paths = {j.path for j in county_jobs(options, seasons)}
+    assert "regions/2026/county-compare/hinds-light.png" in paths
+    assert "regions/2026/county-compare/lee-light.png" not in paths
