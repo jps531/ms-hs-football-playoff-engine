@@ -1,10 +1,10 @@
 // The Maps and Counties pages' share sheet: one sheet for every view, the same rows in the same order.
 // Share (a dropdown: the class or a team; every county or one), Show (One season | Compare | Timeline),
 // Season (which season, which two, or every season on the Timeline) and Theme. Every option names an
-// image the share-assets step draws (backend/prefect/share_regions.py); one it doesn't draw is greyed
-// out, with a note saying why.
+// image the share-assets step draws (backend/prefect/share_regions.py); one it doesn't draw is marked
+// disabled here, and the sheet leaves it out (app.js shareHtml).
 
-import { countyTitle, nameIn, place, seasonsLabel } from "./regions.js";
+import { countySeasonKey, countyTitle, nameIn, place, seasonsLabel } from "./regions.js";
 import { buildPath, slugify } from "./routes.js";
 
 export const MAP_VIEWS = [
@@ -62,6 +62,22 @@ export function regionsShareModel(index, payloads, classes) {
     return kind === "class" ? { clazz: Number(value) } : { team: value };
   };
   const labels = spanLabels(index);
+  // The season before *o*'s rows under *o*'s names (a renamed school is the same school), as the
+  // share-assets step compares them (share_regions.py: the prior season under this season's names).
+  const priorRows = (o, prior) => rows(prior.season).map((r) => ({ ...r, school: nameIn(r.school, prior.season, o.season) }));
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const classKey = (list, clazz) => list.filter((r) => r.class === clazz).map((r) => `${r.school}:${r.region}`).sort();
+  /** Whether nothing changed for *subject* from *prior* to *o*, so no comparison is drawn
+   * (share_regions.py class_unchanged, region_unchanged: what the Timeline merges into one map). */
+  const unchanged = (subject, o, prior) => {
+    const then = priorRows(o, prior);
+    if (subject.clazz != null) return same(classKey(rows(o.season), subject.clazz), classKey(then, subject.clazz));
+    const row = rowOf(subject.team, o.season);
+    const before = row && then.find((r) => r.school === row.school);
+    if (!before || before.class !== row.class || before.region !== row.region) return false;
+    const mates = (list) => (row.region == null ? [] : list.filter((r) => r.class === row.class && r.region === row.region).map((r) => r.school).sort());
+    return same(mates(rows(o.season)), mates(then));
+  };
 
   /** Whether *view* has an image for *subject* in choice *o* (or at all, for the Timeline). */
   const has = (subject, view, o) => {
@@ -75,11 +91,11 @@ export function regionsShareModel(index, payloads, classes) {
     if (view === "compare" && !prior) return false;
     if (clazz != null) {
       const here = rows(o.season).some((r) => r.class === clazz);
-      return view === "season" ? here : here && rows(prior.season).some((r) => r.class === clazz);
+      return view === "season" ? here : here && rows(prior.season).some((r) => r.class === clazz) && !unchanged(subject, o, prior);
     }
     const row = rowOf(team, o.season);
     if (view === "season") return Boolean(row);
-    return Boolean(row && rows(prior.season).some((r) => r.school === nameIn(row.school, o.season, prior.season)));
+    return Boolean(row && rows(prior.season).some((r) => r.school === nameIn(row.school, o.season, prior.season))) && !unchanged(subject, o, prior);
   };
   const seasonsFor = (view) => (view === "compare" ? options.filter((o) => before(o)) : options);
   const subjectName = (s) => (s.clazz != null ? `Class ${s.clazz}A` : s.team);
@@ -97,31 +113,13 @@ export function regionsShareModel(index, payloads, classes) {
         disabled: !has(s, c.view, o),
       }));
     },
-    /** Each view, greyed out when the subject has no image in it at all. */
+    /** Each view, disabled (left out of the sheet) when the subject has no image in it at all. */
     viewOptions(c) {
       const s = is(c);
       return MAP_VIEWS.map((v) => ({
         ...v,
         disabled: v.key === "timeline" ? !has(s, "timeline") : !seasonsFor(v.key).some((o) => has(s, v.key, o)),
       }));
-    },
-    /** Why a view is greyed out (under the Show row), or "". */
-    viewNote(c) {
-      const views = this.viewOptions(c).filter((v) => v.disabled).map((v) => v.label);
-      if (!views.length) return "";
-      const who = subjectName(is(c));
-      return views.includes("Compare") && views.length === 1
-        ? `${who} wasn’t in an MHSAA region in two seasons in a row.`
-        : `No ${views.join(" or ")} image for ${who}.`;
-    },
-    /** Why a season is greyed out (under the Season row), or "". */
-    seasonNote(c) {
-      const off = this.seasons(c).filter((o) => o.disabled).map((o) => o.label);
-      if (!off.length || c.view === "timeline") return "";
-      const who = subjectName(is(c));
-      return c.view === "compare"
-        ? `${who} wasn’t in an MHSAA region in both seasons of ${off.join(" or ")}.`
-        : `${who} wasn’t in an MHSAA region in ${off.join(" or ")}.`;
     },
     /** *c* moved to a view and season that have an image: the same season if it has one, else the newest that does. */
     fix(c) {
@@ -217,7 +215,9 @@ export function countiesShareModel(index, payloads, counties) {
     if (view === "timeline") return options.some((x) => rows(x.season, county).length);
     if (view === "season") return rows(o.season, county).length > 0;
     const prior = before(o);
-    return Boolean(prior) && (rows(o.season, county).length > 0 || rows(prior.season, county).length > 0);
+    // Compared when it had a school in either season and something changed (share_regions.py _county_key).
+    return Boolean(prior) && (rows(o.season, county).length > 0 || rows(prior.season, county).length > 0)
+      && countySeasonKey(payloads[o.season] ?? { schools: [] }, county) !== countySeasonKey(payloads[prior.season] ?? { schools: [] }, county);
   };
   const seasonsFor = (view) => (view === "compare" ? options.filter((o) => before(o)) : options);
 
@@ -239,15 +239,6 @@ export function countiesShareModel(index, payloads, counties) {
         ...v,
         disabled: v.key === "timeline" ? !has(county, "timeline") : !seasonsFor(v.key).some((o) => has(county, v.key, o)),
       }));
-    },
-    viewNote(c) {
-      return countyOf(c) ? "" : "Compare and Timeline are drawn for each county: pick one above.";
-    },
-    seasonNote(c) {
-      const county = countyOf(c);
-      const off = this.seasons(c).filter((o) => o.disabled).map((o) => o.label);
-      if (!county || !off.length || c.view === "timeline") return "";
-      return `${countyTitle(county)} had no MHSAA school in ${off.join(" or ")}.`;
     },
     fix(c) {
       let next = { ...c };

@@ -23,7 +23,7 @@ from PIL import Image
 from backend.helpers import region_map
 from backend.helpers.region_map_image import INDEPENDENT, PAD, _Frame, _Page, dot_text, place, region_color
 from backend.helpers.region_pages import PLACE_FALLBACK
-from backend.helpers.share_cards import _inter, _nippo, fit, smooth_draw
+from backend.helpers.share_cards import _inter, _nippo, _tracked_width, fit, smooth_draw
 
 WIDTH = 2160  # 1080 wide at 2x, like the other share images; the height follows the rows
 HEADER = 380  # the title and its line, above the grid
@@ -143,8 +143,30 @@ def render_class_timeline(clazz: int, cycles: list[dict], theme: str) -> list[Im
             d.text((x, base + 12 + line_h * (0.8 + k)), what, font=_inter(small, 500), fill=page.t.text_2, anchor="ls")
 
     _cells(page, cycles, caption, draw_cell)
+    regions = {s["region"] for c in cycles for s in c["schools"] if s["class"] == clazz}
+    _legend(page, sorted(r for r in regions if r is not None), None in regions)
     page.footer()
     return [page.img]
+
+
+LEGEND_CHIP = 48  # a region's chip in the legend
+
+
+def _legend(page: _Page, regions: list[int], independents: bool) -> None:
+    """Along the bottom at the left, across from the site's lockup: "REGIONS" and each region's numbered
+    chip in its color (the maps' colors, the same region the same color every season), and an
+    independent's dashed "I" when there's one."""
+    size, gap = LEGEND_CHIP, 14
+    mid = page.size[1] - PAD - 29  # the lockup's middle (share_cards.brand_lockup, its name at 40px)
+    label = "Regions"
+    page.label(PAD, mid + 12, label)
+    x = PAD + _tracked_width(page.d, label.upper(), _nippo(34), 2) + 24
+    for region in regions:
+        page.chip(x, mid - size / 2, size, region)
+        x += size + gap
+    if independents:
+        page.chip(x + 12, mid - size / 2, size, None)
+        page.d.text((x + 12 + size + 12, mid), "Independent", font=_inter(32, 500), fill=page.t.text_2, anchor="lm")
 
 
 def render_team_timeline(school: str, cycles: list[dict], teams: dict, theme: str) -> list[Image.Image]:

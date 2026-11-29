@@ -5,6 +5,23 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.52.0
+
+The Maps' Timeline and maps, on a phone especially.
+
+- **A steady map:** on a phone, the Season view's map no longer changes size as the page scrolls.
+- **Swiping through seasons:** on the Timeline, one finger moves from season to season, even starting
+  on a map; two fingers zoom and move the map.
+- **Where the Timeline opens:** at the earliest season; following another team or picking another
+  class keeps the season you were looking at.
+- **Following a team:** the page is titled for it ("Tupelo Christian’s Regions"), with a link back to
+  the class's Timeline, and a map's reset button goes back to the team's region, not the whole state.
+  On a phone, its season-by-season list shows each season as a block, easier to read.
+- **Images to share:** a comparison is drawn only when something changed between the two seasons
+  (a class's regions, a team's region, a county's schools), as the Timeline shows unchanged seasons
+  as one map; the share sheet offers only what has an image, rather than greying out the rest. A
+  class's Timeline image has a legend of its regions' colors.
+
 ## 1.51.0
 
 The championship games' kickoffs, and two corrections to the championship stadiums.

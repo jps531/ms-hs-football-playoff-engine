@@ -2129,6 +2129,9 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .timeline-steps svg { width: 18px; height: 18px; }
 @media (max-width: 600px) { .timeline-steps { margin-left: 0; } }
 .timeline .regions-map { position: static; }
+/* A Timeline map on a touch screen: one finger moves the row of seasons (the page's own scrolling),
+   two zoom and move the map (regions.js wireRegionsMap's *swipe*). */
+.regions-map__frame--swipe { touch-action: pan-x pan-y; }
 .timeline__label { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin: 0 0 8px; font-family: var(--font-display); font-size: 1.15rem; }
 .timeline__class { color: var(--text-secondary); font-size: 0.95rem; }
 @media (min-width: 761px) {
@@ -2157,6 +2160,16 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .timeline-table__place .region-chip { width: 20px; height: 20px; font-size: 11px; }
 .timeline-table__mates { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .timeline-table tr:has(+ tr > td:first-child) td { border-bottom-style: dashed; } /* a consolidation's schools, one season */
+/* On a phone: each season a block, its seasons over its region over the region's other schools (the
+   full width, to read), the headers unseen (the markup keeps the table's roles). */
+@media (max-width: 560px) {
+  .timeline-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .timeline-table tr { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .timeline-table th, .timeline-table td { display: block; padding: 0; border: 0; }
+  .timeline-table tr:has(+ tr > td:first-child) { border-bottom-style: dashed; }
+  .timeline-table__place { white-space: normal; }
+  .timeline-table__mates { gap: 4px 12px; margin-top: 2px; color: var(--text-secondary); }
+}
 .timeline-table__mate { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 
 
