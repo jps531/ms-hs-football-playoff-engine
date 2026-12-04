@@ -13,6 +13,7 @@ from backend.api.models.requests import SimulateBracketRequest
 from backend.api.models.responses import (
     BracketMatchupsResponse,
     BracketResponse,
+    GameHelmet,
     SlotOutlookResponse,
     TeamBracketEntry,
 )
@@ -45,6 +46,7 @@ from backend.helpers.bracket_matchups import (
     slot_playoff_odds,
 )
 from backend.helpers.data_classes import FormatSlot, StandingsOdds
+from backend.helpers.image_helpers import logo_url
 
 router = APIRouter(prefix="/api/v1", tags=["bracket"])
 
@@ -90,6 +92,20 @@ def _seeds_by_region_for_slot(group_slots: list[FormatSlot], round: str) -> dict
             group_slots[0].away_region: {group_slots[0].away_seed},
         }
     return _candidate_seeds_by_region(group_slots)
+
+
+def game_helmet_urls(helmets: list[GameHelmet]) -> list[GameHelmet]:
+    """*helmets* with their images as full Cloudinary URLs, as ``/teams`` gives them (stored as paths)."""
+    return [
+        h.model_copy(
+            update={
+                "helmet_url": logo_url(h.helmet_url or "") or None,
+                "helmet_left_url": logo_url(h.helmet_left_url or "") or None,
+                "helmet_right_url": logo_url(h.helmet_right_url or "") or None,
+            }
+        )
+        for h in helmets
+    ]
 
 
 @router.get("/bracket", responses=_404)
@@ -149,7 +165,7 @@ async def get_bracket(
         season=season, class_=class_,
         bracket_layout=bracket_layout,
         teams=entries,
-        game_helmets=state.game_helmets if state is not None else [],
+        game_helmets=game_helmet_urls(state.game_helmets) if state is not None else [],
     )
 
 
@@ -365,5 +381,5 @@ async def simulate_bracket(
         season=season, class_=class_,
         bracket_layout=bracket_layout,
         teams=entries,
-        game_helmets=state.game_helmets if state is not None else [],
+        game_helmets=game_helmet_urls(state.game_helmets) if state is not None else [],
     )

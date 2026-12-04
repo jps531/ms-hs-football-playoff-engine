@@ -733,7 +733,9 @@ def _payloads_on(
 def _game_teams(teams: dict, bracket: dict | None) -> dict:
     """*teams* plus each team as drawn in a game a moderator set its helmet for (``/bracket``'s
     ``game_helmets``; see with_game_helmets), each such helmet's artwork fetched (with_art)."""
-    return with_game_helmets(teams, with_art([dict(h) for h in (bracket or {}).get("game_helmets") or []]))
+    fetched = with_art([dict(h) for h in (bracket or {}).get("game_helmets") or []])
+    # One whose artwork can't be had leaves the team in its usual helmet, not the plain one.
+    return with_game_helmets(teams, [h for h in fetched if h.get("helmet_url")])
 
 
 def _bracket_preview_html(fetch: Fetch, season: int, featured: dict, class_standings: dict, teams: dict) -> str:
