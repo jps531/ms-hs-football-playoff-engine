@@ -192,3 +192,25 @@ def test_the_link_preview_is_the_whole_bracket_at_preview_size():
     assert odds.tobytes() != blank.tobytes()
     gold = lambda img: sum(1 for px in img.getdata() if px == (0xD9, 0xA5, 0x20))  # noqa: E731
     assert gold(done) > 0 and gold(odds) == 0  # the trophy, once there's a champion
+
+
+def test_the_champions_helmet_artwork_sits_between_the_trophy_and_the_championship_game(monkeypatch):
+    """Once the final is played, the champion's artwork (when it has some) goes over the card and the trophy
+    over the artwork, and the round's name moves up over both; without artwork, the trophy alone."""
+    from backend.helpers import bracket_image, marks
+
+    blue = (0x12, 0x34, 0xEE)
+    monkeypatch.setattr(marks, "_art", lambda url: Image.new("RGBA", (50, 40), (*blue, 255)))
+    results = {g["id"]: {"winner": "Raleigh", "loser": "Mize", "winner_score": 1, "loser_score": 0} for g in BRACKET}
+    teams = {"Raleigh": {"school": "Raleigh", "helmet_url": "https://res.cloudinary.com/x/raleigh.png"}}
+    assert bracket_image.crown_height(results, teams) == 32 + TROPHY_H + bracket_image.CROWN_GAP + bracket_image.CHAMP_HELMET_H
+    assert bracket_image.crown_height(results, {}) == 32 + TROPHY_H
+    assert bracket_image.crown_height({}, teams) == 0
+
+    img = render_bracket_image(3, 2025, BRACKET, results, SEEDS, "all", True, "x", teams)
+    rows = lambda color: [y for y in range(img.height) for x in range(img.width // 2, img.width, 4) if img.getpixel((x, y)) == color]  # noqa: E731
+    art, cup = rows(blue), rows((0xD9, 0xA5, 0x20))
+    assert len(art) > 1000  # drawn large: the champion's helmet, not a card's mark
+    assert max(cup) < min(art)  # the trophy over the helmet
+    plain = render_bracket_image(3, 2025, BRACKET, results, SEEDS, "all", True, "x", {})
+    assert not any(px == blue for px in plain.getdata())

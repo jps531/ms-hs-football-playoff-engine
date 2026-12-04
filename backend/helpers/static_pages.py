@@ -299,14 +299,23 @@ def champion_banner(season: int, clazz: int, result: dict, teams: dict, venue: d
     )
 
 
+def sized_image(url: str, width: int) -> str:
+    """An uploaded image (a Cloudinary upload URL) at most *width* px wide, in the browser's best format;
+    any other URL as it is (components.js's ``sizedImage``)."""
+    marker = "/image/upload/"
+    if marker not in url:
+        return url
+    head, tail = url.split(marker, 1)
+    return f"{head}{marker}c_limit,w_{width},f_auto/{tail}"
+
+
 def _mark(school: str, team: dict | None, size: int = 24) -> str:
     """The team's mark as the app's ``teamMark`` draws it: its helmet image, else a helmet in its colors,
     else its initials."""
     helmet = (team or {}).get("helmet_url")
     if helmet:
-        return (
-            f'<img class="mark mark--helmet" src="{_e(helmet)}" alt="" width="{size}" height="{size}" loading="lazy">'
-        )
+        src = sized_image(helmet, 192 if size >= 48 else 96)
+        return f'<img class="mark mark--helmet" src="{_e(src)}" alt="" width="{size}" height="{size}" loading="lazy">'
     colors = team_colors(team)
     if colors:
         return generic_helmet(*colors, size=size)
@@ -1504,11 +1513,22 @@ def bye_side(game: dict) -> str | None:
     return "a" if game["side_a"].get("bye") else "b" if game["side_b"].get("bye") else None
 
 
-def _game_order(game: dict, host: str | None) -> tuple[list[str], str]:
-    """Sides top to bottom and the word between them; for a bye, the team over "BYE" and no word (app.js's
+def championship_home(season: int) -> str:
+    """The championship game's designated home team, though it's played at a neutral site: "a" (the North
+    half's team) in even years, "b" (the South's) in odd years (bracket.js's ``championshipHome``)."""
+    return "a" if season % 2 == 0 else "b"
+
+
+def _game_order(game: dict, host: str | None, season: int | None = None) -> tuple[list[str], str]:
+    """Sides top to bottom and the word between them; for a bye, the team over "BYE" and no word; for the
+    championship ("vs", a neutral site), its designated home team last once *season* is known (app.js's
     ``gameOrder``)."""
     bye = bye_side(game)
-    return ([("b" if bye == "a" else "a"), bye], "") if bye else _side_order(host)
+    if bye:
+        return [("b" if bye == "a" else "a"), bye], ""
+    if game["id"] == "final" and season:
+        return (["b", "a"] if championship_home(season) == "a" else ["a", "b"]), "vs"
+    return _side_order(host)
 
 
 def _tree_card(game: dict, ctx: dict, selected: bool) -> str:
@@ -1527,7 +1547,7 @@ def _tree_card(game: dict, ctx: dict, selected: bool) -> str:
             else "projected"
         )
     )
-    order, joiner = _game_order(game, settled_host(game, ctx["mode"]))
+    order, joiner = _game_order(game, settled_host(game, ctx["mode"]), ctx.get("season"))
     rows = _tree_row(game, order[0], result, "", ctx) + _tree_row(game, order[1], result, joiner, ctx)
     where = ", ".join(x for x in (game["round"], STATE_LABEL[state]) if x)
     return (
@@ -1703,7 +1723,7 @@ def _sheet(game: dict, ctx: dict) -> str:
     """The game sheet as it opens over the bracket: both sides, then their possible matchups."""
     host = settled_host(game, ctx["mode"])
     bye = bye_side(game)
-    order, joiner = _game_order(game, host)
+    order, joiner = _game_order(game, host, ctx.get("season"))
     kicker = " · ".join(x for x in (game["round"], HALF_NAMES.get(game.get("half"))) if x)
     rows = []
     for m in game_matchups(game, ctx["mode"])[:SHEET_MATCHUPS]:

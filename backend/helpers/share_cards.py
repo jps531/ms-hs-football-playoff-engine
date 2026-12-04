@@ -449,15 +449,14 @@ def _breadcrumb(draw: ImageDraw.ImageDraw, x: float, base: float, parts: list[st
 
 
 def _school_title(img: Image.Image, draw, base: float, school: str, font, look: dict | None) -> None:
-    """A card's school name at *base* in *font*, its helmet (from *look*, its ``/teams`` entry) before it
-    when it has colors."""
-    from backend.helpers.marks import helmet, team_colors  # marks imports this module
+    """A card's school name at *base* in *font*, its helmet (from *look*, its ``/teams`` entry: its artwork,
+    else one in its colors) before it when it has one."""
+    from backend.helpers.marks import team_icon  # marks imports this module
 
     x = PAD
-    colors = team_colors(look)
-    if colors:
-        size = round(font.size * 0.95)
-        icon = helmet(colors[0], colors[1], size, "#FFFFFF")
+    size = round(font.size * 0.95)
+    icon = team_icon(look, size, "#FFFFFF")
+    if icon is not None:
         img.paste(icon, (x, round(base - font.size * 0.74 / 2 - size / 2)), icon)
         x += size + round(font.size * 0.25)
     draw.text((x, base), fit(draw, school, font, WIDTH - PAD - x), font=font, fill=TEXT, anchor="ls")

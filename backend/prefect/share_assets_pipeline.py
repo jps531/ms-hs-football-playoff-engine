@@ -90,6 +90,7 @@ from backend.helpers.image_jobs import (
     draw_images,
     sweep,
 )
+from backend.helpers.marks import with_art
 from backend.helpers.region_image import playoff_road, region_playoffs, region_seeds
 from backend.helpers.share_cards import (
     SITE_CARD_ALT,
@@ -235,7 +236,7 @@ def build_share_assets(
         ),
     )
     written = dict.fromkeys(keys, 0)
-    teams = {t["school"]: t for t in fetch(f"/teams?season={season}") or []}
+    teams = {t["school"]: t for t in with_art(fetch(f"/teams?season={season}") or [])}
     sitemap: list[tuple[str, date | None]] = [("/", today), ("/about", None)]
     region_payloads: dict[tuple[int, int], dict] = {}
     class_standings: dict[int, dict] = {}
@@ -461,7 +462,7 @@ def build_share_assets(
 def _past_region_jobs(fetch: Fetch, season: int, today: date) -> list[ImageJob]:
     """A past season's region and team images, as its region pages show it at the end: each region's
     latest standings (the playoffs included), its games, and its teams' roads through the bracket."""
-    teams = {t["school"]: t for t in fetch(f"/teams?season={season}") or []}
+    teams = {t["school"]: t for t in with_art(fetch(f"/teams?season={season}") or [])}
     jobs: list[ImageJob] = []
     for clazz in CLASSES:
         standings = fetch(f"/standings/{clazz}?season={season}")
@@ -1048,7 +1049,7 @@ def _write_past_brackets(fetch: Fetch, out_dir: Path, seasons: list[int], today:
             seeds = locked_seeds(None, games)
             venue = _venue(fetch, season, clazz)
             if teams is None:
-                teams = {t["school"]: t for t in fetch(f"/teams?season={season}") or []}
+                teams = {t["school"]: t for t in with_art(fetch(f"/teams?season={season}") or [])}
             if need_images:
                 for view, half in BRACKET_VIEWS.items():
                     for theme in BRACKET_THEMES:

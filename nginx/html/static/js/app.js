@@ -10,7 +10,7 @@
 
 import { escapeHtml as esc, formatPct, isCertain, recordText, shortDate, gameDate, calculatedSpan, kickoffText, centralDay } from "./format.js";
 import {
-  oddsCell, provenance, statusBadges, teamMark, teamLabel, scenarioCard, classScrubber, chevronIcon,
+  oddsCell, provenance, statusBadges, teamMark, matchupHelmets, teamLabel, scenarioCard, classScrubber, chevronIcon,
   ODDS_MODES, modeLabel, tableMode, infoButton, gameCard, outcomeScenarioCard, whyTies, breadcrumbs,
   conditionGroups, allOfConditions, conditionsThen, championBanner, finalNote, championLine, venueName,
 } from "./components.js";
@@ -34,7 +34,7 @@ import {
 import {
   sideLabel, layoutResults, occupants, lockedTeam, gameState, hosting, matchups as gameMatchups,
   teamInGame, opponentsFor, pathGames, bracketStructure, positionName, treeColumns, treeLayout, roundPicks, shownFirst, byeSide, pathTo,
-  matchupWays, championOdds, projectedChampion, hostRule, hostReason,
+  matchupWays, championOdds, projectedChampion, hostRule, hostReason, championshipHome,
 } from "./bracket.js";
 import {
   outcomeCards, insightCards, oddsFor, hasProjectedOdds, completeScenarioCards, seedNeeds, allOf, seedsTogether,
@@ -1549,7 +1549,10 @@ const STATE_LABEL = { played: "Final", bye: "Bye", determined: "Matchup set", pa
 /** Sides top to bottom and the word between them: home team last, or for a bye, the team over "BYE" and no word. */
 function gameOrder(game) {
   const bye = byeSide(game);
-  return bye ? { order: [bye === "a" ? "b" : "a", bye], joiner: "" } : sideOrder(settledHost(game));
+  if (bye) return { order: [bye === "a" ? "b" : "a", bye], joiner: "" };
+  // The championship is at a neutral site ("vs"), but one half's team is its designated home team: last.
+  if (game.id === "final") return { order: championshipHome(bracketData.season) === "a" ? ["b", "a"] : ["a", "b"], joiner: "vs" };
+  return sideOrder(settledHost(game));
 }
 
 /** A compact game card in the tree: one row per side. Tapping it opens the game sheet. */
@@ -2275,20 +2278,26 @@ function sheetHtml(id) {
   // Both teams known and not yet played: shown as a played game is (who hosts and why, under the two
   // teams), not as a list of one possible matchup.
   const set = !result && !bye && Boolean(lockedTeam(game.side_a) && lockedTeam(game.side_b));
+  // Both teams known (set or played): the two helmets facing each other, each team under its helmet.
+  const matchup = (set || (result && !bye)) && known[0] && known[1];
+  // The odds mode only when the sheet shows odds: a played game's shows none, a set game's only its
+  // chances to win it all and the projected champion.
+  const odds = !result && (!set || Boolean(titleOdds(game)) || Boolean(shownChampion(game)));
   // A bye's title already says so.
   const kicker = [game.round, game.id !== "final" ? HALF_NAMES[game.half] : null, bye ? null : STATE_LABEL[state] || null].filter(Boolean).join(" · ");
   return `<div class="game-sheet__head">
       <div>
         <p class="game-sheet__kicker">${esc(kicker)}</p>
         <h2 class="game-sheet__title${title === "Who might play here" ? " visually-hidden" : ""}" id="game-sheet-title" tabindex="-1" autofocus>${esc(title)}</h2>
-        <p class="game-sheet__prov provenance">${contextHtml(`Class ${bracketData.clazz}A`, bracketData.summary, bracketData.mode)}</p>
+        <p class="game-sheet__prov provenance">${contextHtml(`Class ${bracketData.clazz}A`, bracketData.summary, odds ? bracketData.mode : null)}</p>
       </div>
       <button type="button" class="game-sheet__close" data-sheet-close>${CLOSE}<span class="visually-hidden">Close</span></button>
     </div>
     <div class="game-sheet__body">
+      ${matchup ? matchupHelmets(known[0], bracketData.teams[known[0]], known[1], bracketData.teams[known[1]], joiner, known.map((t) => matchupTeam(t, result))) : ""}
       <div class="bgame bgame--sheet">
-        ${bracketSide(game, order[0], result, host)}
-        ${bye ? "" : `<div class="bgame__vs" aria-hidden="true"><span>${joiner}</span></div>
+        ${matchup ? "" : bracketSide(game, order[0], result, host)}
+        ${bye || matchup ? "" : `<div class="bgame__vs" aria-hidden="true"><span>${joiner}</span></div>
         ${bracketSide(game, order[1], result, host)}`}
         ${host === "neutral" && !bye ? siteLine(game) : ""}
         ${playedReason(game, result, set)}
@@ -2332,7 +2341,7 @@ function onSheetClick(e) {
   const report = e.target.closest("[data-playoff-report]");
   if (report) {
     const game = bracketData.games.find((g) => g.id === report.dataset.playoffReport);
-    const { order, joiner } = sideOrder(settledHost(game));
+    const { order, joiner } = gameOrder(game);
     const sideTeam = (k) => lockedTeam(k === "a" ? game.side_a : game.side_b);
     openFeedback({
       playoffGame: {
@@ -2369,6 +2378,26 @@ function pickTeam(team) {
   const { teams, focus } = bracketData;
   const mine = team === focus;
   return `<button type="button" class="bteam__name${mine ? " is-focus" : ""}" data-pick-team="${esc(team)}" aria-pressed="${mine}">${teamMark(team, teams[team])}<span class="team-name">${esc(team)}</span></button>`;
+}
+
+/**
+ * A team under its helmet in a game with both teams known (matchupHelmets): its name (which picks it),
+ * once *result* is in its score (the winner's name and score in bold, the loser's muted), its seed (locked
+ * in, before the game) and its record.
+ */
+function matchupTeam(team, result) {
+  const { focus } = bracketData;
+  const won = result ? team === result.winner : null;
+  const score = result ? (won ? result.winnerScore : result.loserScore) : null;
+  const seed = seedLabel(team);
+  const record = recordLabel(team);
+  const cls = won === true ? " is-winner" : won === false ? " is-loser" : "";
+  return `<div class="matchup__team${cls}">`
+    + `<button type="button" class="matchup__name${team === focus ? " is-focus" : ""}" data-pick-team="${esc(team)}" aria-pressed="${team === focus}">${esc(team)}${won ? spoken(", won") : ""}</button>`
+    + (score != null ? `<span class="matchup__score">${spoken("Score ")}${esc(score)}</span>` : "")
+    + (seed ? `<span class="matchup__fact">${result ? "" : `${LOCK}<span class="visually-hidden">Locked in: </span>`}${esc(seed)}</span>` : "")
+    + (record ? `<span class="matchup__fact">${spoken("Record ")}${esc(record)}</span>` : "")
+    + "</div>";
 }
 
 /** One side of a game card: a result row, a locked team, or the list of who might fill it. */

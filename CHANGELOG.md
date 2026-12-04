@@ -5,6 +5,23 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.53.0
+
+Real helmets: the artwork uploaded for each team, in the images to share and the bracket's games.
+
+- **Images to share:** every image that draws a team (the brackets, the regions, the maps and the
+  link previews) draws its helmet artwork when it has some, and a helmet in its colors otherwise.
+- **A finished bracket's image:** the champion's helmet sits under the trophy, over the championship
+  game.
+- **A game in the bracket:** once both teams are known, its sheet is their two helmets facing each
+  other, the visitor's on the left and the home team's on the right, with each team's name, seed and
+  record under its helmet, and once it's played its score, the winner in bold. The sheet names the
+  odds mode (Projected or Toss-up) only when it shows odds, not for a played game.
+- **The championship game's home team:** it's still "vs", at a neutral site, but its designated home
+  team, the North's in even years and the South's in odd years, is listed last (its helmet on the
+  right), in the bracket and its images alike.
+- **Faster pages:** a helmet is loaded at the size it's shown, not as uploaded.
+
 ## 1.52.1
 
 - **Reporting a score on a phone:** the date field fits the sheet, rather than running off its right

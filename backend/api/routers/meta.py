@@ -67,16 +67,20 @@ def _row_to_team_model(r) -> TeamModel:
         secondary_color_hex=r[15],
         color_variants=r[16],
         helmet_url=logo_url(r[17]) if r[17] else None,
+        helmet_left_url=logo_url(r[18]) if len(r) > 18 and r[18] else None,
+        helmet_right_url=logo_url(r[19]) if len(r) > 19 and r[19] else None,
     )
 
 
 # The team's default helmet image for its season, resolved in the same order as
 # GET /teams/{team}/helmets/resolved (primary design covering the season, else
 # the most recently introduced one). Prefers the right-side view, which faces
-# toward a team name set to its right; falls back to the left-side view.
+# toward a team name set to its right; falls back to the left-side view. The design's two views on
+# their own too (either may be missing), for a matchup's helmets facing each other.
 _RESOLVED_HELMET_JOIN: LiteralString = """
     LEFT JOIN LATERAL (
-        SELECT COALESCE(hd.image_right, hd.image_left) AS helmet_image
+        SELECT COALESCE(hd.image_right, hd.image_left) AS helmet_image,
+               hd.image_left AS helmet_left, hd.image_right AS helmet_right
         FROM helmet_designs hd
         WHERE hd.school = s.school
           AND helmet_covers_season(hd.years_worn, hd.year_first_worn, hd.year_last_worn, ss.season)
@@ -234,7 +238,7 @@ async def list_teams(
         + """,
                s.latitude, s.longitude, s.zip, """
         + _SEASON_LOOK_COLORS
-        + """, h.helmet_image
+        + """, h.helmet_image, h.helmet_left, h.helmet_right
         FROM schools_effective s
         JOIN school_seasons ss ON s.school = ss.school
         """
@@ -262,7 +266,7 @@ async def get_team(team: str, season: Annotated[int, Query()]) -> TeamModel:
             + """,
                    s.latitude, s.longitude, s.zip, """
             + _SEASON_LOOK_COLORS
-            + """, h.helmet_image
+            + """, h.helmet_image, h.helmet_left, h.helmet_right
             FROM schools_effective s
             JOIN school_seasons ss ON s.school = ss.school
             """

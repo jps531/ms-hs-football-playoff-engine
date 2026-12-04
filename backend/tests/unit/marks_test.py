@@ -1,0 +1,127 @@
+"""Unit tests for helmet artwork in the share images (backend.helpers.marks)."""
+
+import io
+import os
+import time
+
+import pytest
+import requests
+from PIL import Image
+
+from backend.helpers import marks
+
+URL = "https://res.cloudinary.com/demo/image/upload/helmets/right/Tupelo_2022_1"
+COLORS = {"color_variants": {"primary": {"raw": "#1A3B8C"}}, "secondary_color_hex": "#FFD100"}
+
+
+def _png(size=(40, 30), color=(200, 20, 20, 255)) -> bytes:
+    """A PNG of a red block on a transparent margin (so cropping to what's drawn shows)."""
+    img = Image.new("RGBA", (size[0] + 20, size[1] + 20), (0, 0, 0, 0))
+    img.paste(Image.new("RGBA", size, color), (10, 10))
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
+class _Res:
+    """A requests response with *content*."""
+
+    def __init__(self, content: bytes, status: int = 200):
+        """Hold the body and status."""
+        self.content = content
+        self.status_code = status
+
+    def raise_for_status(self):
+        """Raise for an error status, as requests does."""
+        if self.status_code >= 400:
+            raise requests.HTTPError(str(self.status_code))
+
+
+@pytest.fixture
+def online(monkeypatch, tmp_path):
+    """The real fetch_art and _art (conftest stubs them), caching in *tmp_path*; returns the URLs fetched."""
+    monkeypatch.setattr(marks, "fetch_art", _real_fetch)
+    monkeypatch.setattr(marks, "_art", _real_art)
+    monkeypatch.setenv("HELMET_ART_DIR", str(tmp_path))
+    _real_art.cache_clear()
+    marks.helmet_art.cache_clear()
+    fetched = []
+
+    def get(url, timeout):
+        """Serve the test PNG, noting the URL."""
+        fetched.append(url)
+        return _Res(_png())
+
+    monkeypatch.setattr(marks.requests, "get", get)
+    yield fetched
+    _real_art.cache_clear()
+    marks.helmet_art.cache_clear()
+
+
+# The module's own functions, before conftest's autouse fixture replaces them for each test.
+_real_fetch = marks.fetch_art
+_real_art = marks._art
+
+
+def test_sized_url_asks_cloudinary_for_a_small_png():
+    """A Cloudinary upload is fetched at most ART_WIDTH wide, as a PNG; any other URL as it is."""
+    assert marks.sized_url(URL) == (
+        "https://res.cloudinary.com/demo/image/upload/c_limit,w_512,f_png/helmets/right/Tupelo_2022_1"
+    )
+    assert marks.sized_url("https://example.com/h.png") == "https://example.com/h.png"
+
+
+def test_artwork_is_downloaded_once_and_kept(online):
+    """A second image (or a worker process) reads the cached copy, not Cloudinary."""
+    assert marks.fetch_art(URL)
+    assert marks.fetch_art(URL)
+    assert online == [marks.sized_url(URL)]
+
+
+def test_a_stale_copy_is_downloaded_again(online, tmp_path):
+    """A copy older than ART_MAX_AGE is fetched again (a design re-uploaded at the same URL)."""
+    marks.fetch_art(URL)
+    old = time.time() - marks.ART_MAX_AGE - 10
+    for f in tmp_path.iterdir():
+        os.utime(f, (old, old))
+    marks.fetch_art(URL)
+    assert len(online) == 2
+
+
+def test_a_failed_download_falls_back(monkeypatch, online):
+    """No artwork when Cloudinary fails (or sends something that isn't a picture): the generic helmet is drawn."""
+    monkeypatch.setattr(marks.requests, "get", lambda url, timeout: _Res(b"<html>nope</html>"))
+    assert not marks.fetch_art(URL)
+    team = {"school": "Tupelo", "helmet_url": URL, **COLORS}
+    assert marks.helmet_art(URL, 40) is None
+    assert marks.team_icon(team, 40, "#FFFFFF").tobytes() == marks.helmet("#1A3B8C", "#FFD100", 40, "#FFFFFF").tobytes()
+
+
+def test_with_art_drops_a_helmet_it_cannot_get(monkeypatch):
+    """A team whose artwork can't be had loses its helmet_url, so the image's content says it's drawn generic."""
+    monkeypatch.setattr(marks, "fetch_art", lambda url: url == URL)
+    teams = [{"school": "A", "helmet_url": URL}, {"school": "B", "helmet_url": "https://x/b"}, {"school": "C"}]
+    assert marks.with_art(teams) == [
+        {"school": "A", "helmet_url": URL},
+        {"school": "B", "helmet_url": None},
+        {"school": "C"},
+    ]
+
+
+def test_artwork_fits_its_box_centered(online):
+    """The artwork is cropped to what's drawn and fit inside the box, keeping its shape, centered."""
+    art = marks.helmet_art(URL, 80)
+    assert art.size == (80, 80) and art.mode == "RGBA"
+    box = art.getbbox()
+    assert box[0] == 0 and box[2] == 80  # 40x30 scaled to fill the width: 80x60
+    assert (box[1], box[3]) == (10, 70)  # centered top to bottom
+    assert marks.helmet_art(URL, 120, 60).getbbox() == (20, 0, 100, 60)  # fills the height
+
+
+def test_team_icon_prefers_artwork_then_colors_then_nothing(online):
+    """A team's mark: its artwork, else the generic helmet in its colors, else None (its initials)."""
+    with_art = marks.team_icon({"helmet_url": URL, **COLORS}, 40, "#FFFFFF")
+    assert with_art.getpixel((20, 20)) == (200, 20, 20, 255)
+    plain = marks.team_icon(COLORS, 40, "#FFFFFF")
+    assert plain.tobytes() == marks.helmet("#1A3B8C", "#FFD100", 40, "#FFFFFF").tobytes()
+    assert marks.team_icon({}, 40, "#FFFFFF") is None

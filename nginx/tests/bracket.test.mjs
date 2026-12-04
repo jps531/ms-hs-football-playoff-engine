@@ -399,3 +399,11 @@ test("fewer home games is stated only where the bracket lets it decide a quarter
   assert.equal(homeGamesCanDecide(four, qf2, 2026), true);
   assert.equal(homeGamesCanDecide(four, r2a, 2026), false); // only a quarterfinal counts home games
 });
+
+import { championshipHome } from "../html/static/js/bracket.js";
+
+test("the championship's designated home team: the North's in even years, the South's in odd years", () => {
+  assert.equal(championshipHome(2026), "a"); // side A is the North half's team
+  assert.equal(championshipHome(2025), "b");
+  assert.equal(championshipHome(2024), "a");
+});
