@@ -166,6 +166,8 @@ class TeamModel(BaseModel):
     secondary_color_hex: str | None = None
     color_variants: dict | None = None
     helmet_url: str | None = None
+    helmet_left_url: str | None = None
+    helmet_right_url: str | None = None
     latitude: float | None = None
     longitude: float | None = None
     zip: str | None = None
@@ -920,13 +922,25 @@ class BracketLayout(BaseModel):
     championship: ChampionshipGame
 
 
+class GameHelmet(BaseModel):
+    """The helmet *school* wore (or will wear) against *opponent* in a playoff game, set by a moderator:
+    it wins over the team's usual helmet (``/teams``' ``helmet_*_url``) for that game. The same fields."""
+
+    school: str
+    opponent: str
+    helmet_url: str | None = None
+    helmet_left_url: str | None = None
+    helmet_right_url: str | None = None
+
+
 class BracketResponse(BaseModel):
-    """Full bracket advancement odds for a class (both halves)."""
+    """Full bracket advancement odds for a class (both halves), and the helmets set for its games."""
 
     season: int
     class_: int
     bracket_layout: BracketLayout
     teams: list[TeamBracketEntry]
+    game_helmets: list[GameHelmet] = []
 
 
 class MatchupFeeder(BaseModel):

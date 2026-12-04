@@ -90,6 +90,7 @@ from backend.helpers.image_jobs import (
     draw_images,
     sweep,
 )
+from backend.helpers.marks import with_art
 from backend.helpers.region_image import playoff_road, region_playoffs, region_seeds
 from backend.helpers.share_cards import (
     SITE_CARD_ALT,
@@ -140,6 +141,7 @@ from backend.helpers.static_pages import (
     region_trail,
     sitemap_xml,
     website_ld,
+    with_game_helmets,
 )
 from backend.prefect.share_regions import maps_example, write_regions
 
@@ -235,7 +237,7 @@ def build_share_assets(
         ),
     )
     written = dict.fromkeys(keys, 0)
-    teams = {t["school"]: t for t in fetch(f"/teams?season={season}") or []}
+    teams = {t["school"]: t for t in with_art(fetch(f"/teams?season={season}") or [])}
     sitemap: list[tuple[str, date | None]] = [("/", today), ("/about", None)]
     region_payloads: dict[tuple[int, int], dict] = {}
     class_standings: dict[int, dict] = {}
@@ -461,7 +463,7 @@ def build_share_assets(
 def _past_region_jobs(fetch: Fetch, season: int, today: date) -> list[ImageJob]:
     """A past season's region and team images, as its region pages show it at the end: each region's
     latest standings (the playoffs included), its games, and its teams' roads through the bracket."""
-    teams = {t["school"]: t for t in fetch(f"/teams?season={season}") or []}
+    teams = {t["school"]: t for t in with_art(fetch(f"/teams?season={season}") or [])}
     jobs: list[ImageJob] = []
     for clazz in CLASSES:
         standings = fetch(f"/standings/{clazz}?season={season}")
@@ -728,19 +730,28 @@ def _payloads_on(
     return out
 
 
+def _game_teams(teams: dict, bracket: dict | None) -> dict:
+    """*teams* plus each team as drawn in a game a moderator set its helmet for (``/bracket``'s
+    ``game_helmets``; see with_game_helmets), each such helmet's artwork fetched (with_art)."""
+    fetched = with_art([dict(h) for h in (bracket or {}).get("game_helmets") or []])
+    # One whose artwork can't be had leaves the team in its usual helmet, not the plain one.
+    return with_game_helmets(teams, [h for h in fetched if h.get("helmet_url")])
+
+
 def _bracket_preview_html(fetch: Fetch, season: int, featured: dict, class_standings: dict, teams: dict) -> str:
     """The front page's picture of the featured class's bracket page, from the bracket's own data."""
     clazz = featured["clazz"]
     games = (fetch(f"/bracket/matchups?season={season}&class={clazz}") or {}).get("games") or []
     if not games:
         return ""
-    layout = (fetch(f"/bracket?season={season}&class={clazz}") or {}).get("bracket_layout")
+    bracket = fetch(f"/bracket?season={season}&class={clazz}") or {}
+    layout = bracket.get("bracket_layout")
     projected = any(o.get("p_reach_weighted") is not None for g in games for o in g["side_a"]["occupants"])
     ctx = {
         "mode": "projected" if projected else "tossup",
         "results": layout_results(layout),
         "seeds": locked_seeds(class_standings.get(clazz), games),
-        "teams": teams,
+        "teams": _game_teams(teams, bracket),
     }
     return bracket_preview_html(clazz, games, ctx)
 
@@ -784,7 +795,9 @@ def _write_bracket_assets(
     matchups = fetch(f"/bracket/matchups?season={season}&class={clazz}") or {}
     games = matchups.get("games") or []
     venue = _venue(fetch, season, clazz)
-    layout = (fetch(f"/bracket?season={season}&class={clazz}") or {}).get("bracket_layout") if games else None
+    bracket = (fetch(f"/bracket?season={season}&class={clazz}") or {}) if games else {}
+    layout = bracket.get("bracket_layout")
+    teams_by_school = _game_teams(teams_by_school or {}, bracket)
     projected = any(o.get("p_reach_weighted") is not None for g in games for o in g["side_a"]["occupants"])
     # The link preview: a picture of the whole bracket, named for its season, so a link to this season
     # (?season=2026, or none) keeps showing this season's bracket after the next one starts. Without
@@ -1037,7 +1050,8 @@ def _write_past_brackets(fetch: Fetch, out_dir: Path, seasons: list[int], today:
             games = matchups.get("games") or []
             if not games:
                 continue
-            layout = (fetch(f"/bracket?season={season}&class={clazz}&date={end}") or {}).get("bracket_layout")
+            bracket = fetch(f"/bracket?season={season}&class={clazz}&date={end}") or {}
+            layout = bracket.get("bracket_layout")
             results = layout_results(layout)
             as_of = matchups.get("as_of_date")
             stamp = (
@@ -1048,7 +1062,8 @@ def _write_past_brackets(fetch: Fetch, out_dir: Path, seasons: list[int], today:
             seeds = locked_seeds(None, games)
             venue = _venue(fetch, season, clazz)
             if teams is None:
-                teams = {t["school"]: t for t in fetch(f"/teams?season={season}") or []}
+                teams = {t["school"]: t for t in with_art(fetch(f"/teams?season={season}") or [])}
+            class_teams = _game_teams(teams, bracket)
             if need_images:
                 for view, half in BRACKET_VIEWS.items():
                     for theme in BRACKET_THEMES:
@@ -1063,7 +1078,7 @@ def _write_past_brackets(fetch: Fetch, out_dir: Path, seasons: list[int], today:
                                 half,
                                 True,
                                 stamp,
-                                teams,
+                                class_teams,
                                 theme,
                                 venue,
                             )
@@ -1081,7 +1096,7 @@ def _write_past_brackets(fetch: Fetch, out_dir: Path, seasons: list[int], today:
                             "seeds": seeds,
                             "blank": True,
                             "stamp": stamp,
-                            "teams": teams,
+                            "teams": class_teams,
                             "venue": venue,
                         },
                     )

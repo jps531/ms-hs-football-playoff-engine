@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, LiteralString, TypeVar
 
@@ -28,6 +28,7 @@ from backend.api.models.responses import (
     BracketParticipant,
     BracketSlotHosting,
     ChampionshipGame,
+    GameHelmet,
     GameModel,
     HelmetDesignModel,
     HelmetGameWorn,
@@ -1799,12 +1800,14 @@ def build_simulated_bracket_results(
 @dataclass
 class PlayoffBracketState:
     """What ``/bracket``'s layout shows of the playoffs so far: each clinched team's seed, the
-    games played (winner, loser, scores) and where each was played. The odds come from the class
-    bracket (``load_class_bracket_inputs``), not from here."""
+    games played (winner, loser, scores), where each was played, and the helmet a moderator set for
+    a team in one of its playoff games. The odds come from the class bracket
+    (``load_class_bracket_inputs``), not from here."""
 
     school_to_seed: dict[str, tuple[int, int]]
     confirmed_game_results: list[tuple[str, str, int | None, int | None]]
     game_venues: dict[frozenset, VenueModel]
+    game_helmets: list[GameHelmet] = field(default_factory=list)
 
 
 async def _load_all_region_odds(
@@ -2065,7 +2068,29 @@ async def _load_playoff_bracket_state(  # pragma: no cover
     async for school, opponent, name, city, lat, lon in venue_rows:
         game_venues[frozenset((school, opponent))] = VenueModel(name=name, city=city, latitude=lat, longitude=lon)
 
-    return PlayoffBracketState(school_to_seed, confirmed_game_results, game_venues)
+    # The helmet each team wore (or will wear) in a playoff game, where a moderator set one; played
+    # or not, so a set game's matchup shows it too. A design without artwork can't be drawn: the
+    # team's usual helmet stands in.
+    helmet_rows = await conn.execute(
+        """
+        SELECT g.school, g.opponent, hd.image_left, hd.image_right
+        FROM games g
+        JOIN helmet_designs hd ON hd.id = g.helmet_design_id
+        WHERE g.season = %s AND g.round IS NOT NULL AND g.school = ANY(%s)
+          AND COALESCE(hd.image_left, hd.image_right) IS NOT NULL
+        ORDER BY g.school, g.date
+        """,
+        (season, list(school_to_seed.keys())),
+    )
+    game_helmets = [
+        GameHelmet(
+            school=school, opponent=opponent,
+            helmet_url=right or left, helmet_left_url=left, helmet_right_url=right,
+        )
+        async for school, opponent, left, right in helmet_rows
+    ]
+
+    return PlayoffBracketState(school_to_seed, confirmed_game_results, game_venues, game_helmets)
 
 
 async def load_championship_venue(conn, season: int, clazz: int) -> VenueModel | None:  # pragma: no cover

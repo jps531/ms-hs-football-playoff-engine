@@ -5,6 +5,47 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.54.1
+
+- **The bracket page:** its class and season were lost in 1.54.0, so a game's sheet said "Class
+  undefinedA" and the Share button couldn't find the bracket's image. Fixed.
+- **A game's own helmet:** its image is a full address, so it shows (it was a broken image), and a
+  share image that can't get it draws the team's usual helmet.
+
+## 1.54.0
+
+Helmets, season by season and game by game.
+
+- **Primary helmets by season:** a school can have a primary helmet for each stretch of seasons (one
+  for 2022–2024 and another from 2025, say). Making a helmet primary no longer clears the school's
+  primaries for other seasons, only those for the same seasons.
+- **A game's own helmet:** a helmet set for a team in a playoff game is the one the bracket shows for
+  it in that game (its card, its sheet's matchup, the bracket's images, and over the trophy for the
+  champion), in place of its usual helmet.
+- **A team without artwork:** its helmet in a game's matchup is drawn as large as the artwork it faces.
+
+## 1.53.0
+
+Real helmets: the artwork uploaded for each team, in the images to share and the bracket's games.
+
+- **Images to share:** every image that draws a team (the brackets, the regions, the maps and the
+  link previews) draws its helmet artwork when it has some, and a helmet in its colors otherwise.
+- **A finished bracket's image:** the champion's helmet sits under the trophy, over the championship
+  game.
+- **A game in the bracket:** once both teams are known, its sheet is their two helmets facing each
+  other, the visitor's on the left and the home team's on the right, with each team's name, seed and
+  record under its helmet, and once it's played its score, the winner in bold. The sheet names the
+  odds mode (Projected or Toss-up) only when it shows odds, not for a played game.
+- **The championship game's home team:** it's still "vs", at a neutral site, but its designated home
+  team, the North's in even years and the South's in odd years, is listed last (its helmet on the
+  right), in the bracket and its images alike.
+- **Faster pages:** a helmet is loaded at the size it's shown, not as uploaded.
+
+## 1.52.1
+
+- **Reporting a score on a phone:** the date field fits the sheet, rather than running off its right
+  edge.
+
 ## 1.52.0
 
 The Maps' Timeline and maps, on a phone especially.

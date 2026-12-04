@@ -15,7 +15,7 @@ All endpoints are under `/api/v1`. Interactive docs are at [localhost:8000/docs]
 | GET | `/seasons` | The seasons with a schedule (enrolled teams and at least one game), newest first. The site shows the first as the current season, so regions loaded ahead of a season don't change it until that season's games are in. |
 | GET | `/seasons/{season}/structure` | All classes and regions with team counts for a season |
 | GET | `/seasons/{season}/dates` | Notable game dates for a timeline scrubber (round, week, game count); optional `class` filter. Params: `season`, `class` |
-| GET | `/teams` | List teams; `season` required, optional `class` and `region` filters. An independent (a team that played that season without a region) has `region: null`, and `class_: null` too when it had no class. Each team includes `helmet_url` — the full image URL of its resolved helmet for that season (same resolution order as `/teams/{team}/helmets/resolved`, right-side view preferred, else left), or `null` |
+| GET | `/teams` | List teams; `season` required, optional `class` and `region` filters. An independent (a team that played that season without a region) has `region: null`, and `class_: null` too when it had no class. Each team includes `helmet_url` — the full image URL of its resolved helmet for that season (same resolution order as `/teams/{team}/helmets/resolved`, right-side view preferred, else left), or `null` — and that design's two views on their own, `helmet_left_url` and `helmet_right_url` (facing left and right; `null` when the design lacks one, or has none), for two helmets facing each other |
 | GET | `/teams/{team}` | Metadata for a single team in a season — includes `latitude`, `longitude`, `zip`, and `secondary_color_hex` when available |
 | GET | `/teams/{team}/helmets` | All helmet designs for a team; optional `year` filter |
 | GET | `/teams/{team}/logos` | Logo asset history for a team (`team_logos` rows); optional `logo_type` (`primary`/`secondary`/`tertiary`) and `year` filters |
@@ -148,6 +148,8 @@ For 1A–4A classes, all four rounds are populated. For 5A–7A, `second_round` 
 - Advancement odds: `second_round`, `quarterfinals`, `semifinals`, `finals`, `champion` (non-weighted, 50/50 matchups).
 - Weighted advancement: `second_round_weighted`, `quarterfinals_weighted`, `semifinals_weighted`, `finals_weighted`, `champion_weighted` — Elo-weighted. `null` when no Elo ratings exist for the season.
 - `hosting` — nested object with four round entries (`first_round`, `second_round`, `quarterfinals`, `semifinals`), each with the same `p_host_given_reach`/`p_host_overall`/`p_host_given_reach_weighted`/`p_host_overall_weighted` fields as the hosting endpoint: P(hosts | plays in the round), `null` when the slot can't play there (a slot facing a bye plays no first-round game). For 5A–7A, `hosting.second_round` is `null` (no second round). Weighted hosting fields follow the same `null` rule as weighted advancement.
+
+**`game_helmets`** — the helmets a moderator set for teams in this class's playoff games (`PUT /games/{school}/{date}/helmet`), played or not: `[{school, opponent, helmet_url, helmet_left_url, helmet_right_url}]`, the same image fields as `/teams`. Once both teams of a game are known, a team's entry for that opponent wins over its usual helmet. Only designs with artwork are listed; `[]` before any seeding is clinched.
 
 **`bracket_layout`** — pre-built bracket tree enriched with per-game participants and results so the UI does not need to cross-reference other response fields.
 
@@ -317,7 +319,7 @@ A new season's playoff bracket format (`playoff_formats` and `playoff_format_slo
 | PATCH | `/helmets/{id}` | Partial update of any metadata field (not image columns), including `is_primary`. Only provided fields are written |
 | DELETE | `/helmets/{id}` | Delete a helmet design. Any games referencing it have `helmet_design_id` set to NULL automatically |
 
-**Primary helmet & display resolution order** — `is_primary` marks a school's default design; the DB enforces at most one primary per school (partial unique index), and setting `is_primary: true` via `POST`/`PATCH` atomically clears any existing primary for that school first. This is the single source of truth for how the frontend and OG share-card rendering should pick a helmet to display, in order:
+**Primary helmet & display resolution order** — `is_primary` marks a school's default design **for the seasons it covers**: a school can have one primary per season (e.g. a 2022–2024 primary and a 2025– primary). Making a design primary via `POST`/`PATCH` (or changing a primary design's seasons) clears `is_primary` on the school's other designs that cover any of the same seasons; primaries for other seasons are kept. This is the single source of truth for how the frontend and OG share-card rendering should pick a helmet to display, in order:
 
 1. The game's explicit `helmet_design_id` assignment (`GET /games`'s `helmet_a`/`helmet_b`, or `PUT /games/{school}/{date}/helmet`) — never overridden by primary/fallback logic.
 2. The school's primary design that covers the relevant season — `GET /teams/{team}/helmets/resolved?season=`.

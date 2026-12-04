@@ -354,7 +354,7 @@ async def list_school_marks() -> list[TeamModel]:
         + """,
                s.latitude, s.longitude, s.zip, """
         + _SEASON_LOOK_COLORS
-        + """, h.helmet_image
+        + """, h.helmet_image, h.helmet_left, h.helmet_right
         FROM schools_effective s
         JOIN school_seasons ss ON s.school = ss.school AND ss.is_active
         """
@@ -825,6 +825,20 @@ async def clear_location_override(location_id: int, field: str) -> None:
 # Helmet design CRUD
 # ---------------------------------------------------------------------------
 
+# "Primary" is per season: when design %s is primary, every other primary design of its school
+# that covers any of the same seasons stops being primary. Designs for other seasons keep theirs.
+CLEAR_OVERLAPPING_PRIMARY_HELMETS = """
+UPDATE helmet_designs o SET is_primary = FALSE
+FROM helmet_designs d
+WHERE d.id = %s AND d.is_primary
+  AND o.school = d.school AND o.id != d.id AND o.is_primary
+  AND EXISTS (
+    SELECT 1 FROM generate_series(1900, 2200) AS s(season)
+    WHERE helmet_covers_season(o.years_worn, o.year_first_worn, o.year_last_worn, s.season)
+      AND helmet_covers_season(d.years_worn, d.year_first_worn, d.year_last_worn, s.season)
+  )
+"""
+
 
 @router.post(
     "/helmets",
@@ -857,10 +871,6 @@ async def create_helmet_design(body: CreateHelmetDesignRequest) -> HelmetDesignM
         years_worn_json = (
             [{"start": r.start, "end": r.end} for r in body.years_worn] if body.years_worn is not None else None
         )
-        if body.is_primary:
-            await conn.execute(
-                "UPDATE helmet_designs SET is_primary = FALSE WHERE school = %s AND is_primary", (body.school,)
-            )
         id_row = await (
             await conn.execute(
                 """
@@ -887,6 +897,8 @@ async def create_helmet_design(body: CreateHelmetDesignRequest) -> HelmetDesignM
             )
         ).fetchone()
         assert id_row is not None
+        if body.is_primary:
+            await conn.execute(CLEAR_OVERLAPPING_PRIMARY_HELMETS, (id_row[0],))
         if body.from_submission_id is not None:
             await conn.execute(
                 "UPDATE submissions SET helmet_design_id = %s, updated_at = NOW() WHERE id = %s",
@@ -908,19 +920,12 @@ async def patch_helmet_design(design_id: int, body: PatchHelmetDesignRequest) ->
     async with get_conn() as conn:
         await require_helmet_design_exists(conn, design_id)
 
-        if update_data.get("is_primary"):
-            await conn.execute(
-                """
-                UPDATE helmet_designs SET is_primary = FALSE
-                WHERE is_primary AND id != %s
-                  AND school = (SELECT school FROM helmet_designs WHERE id = %s)
-                """,
-                (design_id, design_id),
-            )
-
         set_clause = build_set_clause(update_data)
         update_query = sql.SQL("UPDATE helmet_designs SET {} WHERE id = %s").format(set_clause)
         await conn.execute(update_query, list(update_data.values()) + [design_id])
+        # A primary design (made one, or one whose seasons changed) is the only primary in its seasons.
+        if update_data.keys() & {"is_primary", "year_first_worn", "year_last_worn", "years_worn"}:
+            await conn.execute(CLEAR_OVERLAPPING_PRIMARY_HELMETS, (design_id,))
         detail_row = await (await conn.execute(_HELMET_SELECT, (design_id,))).fetchone()
     assert detail_row is not None
     return build_helmet_from_row(detail_row)

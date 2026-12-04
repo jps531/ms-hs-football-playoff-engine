@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
-from backend.helpers.bracket_image import THEMES, Theme, helmet, trophy
+from backend.helpers.bracket_image import THEMES, Theme, team_icon, trophy
 from backend.helpers.certainty import CERTAIN_EPS
 from backend.helpers.share_cards import (
     SITE_HOST,
@@ -47,7 +47,6 @@ from backend.helpers.static_pages import (
     margin_text,
     region_path,
     remaining_games,
-    team_colors,
     tie_heading,
 )
 
@@ -83,11 +82,10 @@ class _Page:
         return cls(img, smooth_draw(img), t, teams)
 
     def mark(self, school: str, x: float, mid: float, size: int) -> None:
-        """A team's helmet in its colors, or its initials in a circle when it has none."""
-        colors = team_colors(self.teams.get(school))
+        """A team's helmet (its artwork, else one in its colors), or its initials in a circle when it has neither."""
         top = round(mid - size / 2)
-        if colors:
-            icon = helmet(colors[0], colors[1], size, self.t.pale_edge)
+        icon = team_icon(self.teams.get(school), size, self.t.pale_edge)
+        if icon is not None:
             self.img.paste(icon, (round(x), top), icon)
             return
         self.draw.rounded_rectangle((x, top, x + size, top + size), radius=size / 2, fill=self.t.rule)

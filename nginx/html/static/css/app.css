@@ -1241,6 +1241,42 @@ body:has(.bracket-head) :is(.site-header, .scrubber-bar__inner, .context-bar__in
 .game-sheet__body { overflow-y: auto; overscroll-behavior: contain; padding: 12px 20px 20px; display: grid; gap: 14px; }
 .game-sheet__hint { font-size: 13px; }
 .bgame.bgame--sheet { padding: 0; border: 0; background: none; }
+/* A game with both teams known: their two helmets facing each other (the visitor's facing right, the
+   home team's facing left), each team's name, score once played, seed and record under its helmet. */
+.matchup {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 12px;
+  padding: 4px 0 16px;
+}
+.matchup__side { display: grid; justify-items: center; gap: 8px; min-width: 0; text-align: center; }
+.matchup__helmet { width: 100%; max-width: 160px; height: auto; aspect-ratio: 160 / 136; object-fit: contain; }
+.matchup__helmet--plain { display: grid; place-items: center; }
+.matchup__helmet--plain .mark { width: 100%; height: auto; } /* as large as the artwork it faces */
+.matchup__helmet--plain.is-flipped .mark--generic { transform: scaleX(-1); }
+.matchup__joiner {
+  align-self: start; margin-top: 56px;
+  font-family: var(--font-display); font-size: 20px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary);
+}
+.matchup__team { display: grid; justify-items: center; gap: 2px; min-width: 0; }
+.matchup__name {
+  font: inherit; font-size: 17px; line-height: 22px; font-weight: 600; color: var(--text-primary);
+  background: none; border: 0; padding: 0; cursor: pointer; overflow-wrap: anywhere;
+}
+.matchup__name:hover { text-decoration: underline; }
+.matchup__name.is-focus { text-decoration: underline; text-underline-offset: 3px; }
+.matchup__score {
+  font-family: var(--font-display); font-size: 36px; line-height: 42px; font-weight: 700;
+  color: var(--text-primary); font-variant-numeric: tabular-nums;
+}
+.matchup__team.is-winner .matchup__name { font-weight: 700; }
+.matchup__team.is-loser .matchup__name { font-weight: 500; color: var(--text-secondary); }
+.matchup__team.is-loser .matchup__score { color: var(--text-secondary); }
+.matchup__fact { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+@media (max-width: 48em) {
+  .matchup__helmet { max-width: 120px; }
+  .matchup__joiner { font-size: 16px; margin-top: 40px; }
+  .matchup__score { font-size: 30px; line-height: 36px; }
+}
 @media (max-width: 48em) {
   .game-sheet {
     width: 100%; max-width: 100%; max-height: 88vh;
@@ -1558,6 +1594,16 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
   background: var(--surface-raised);
   border: 1px solid var(--border); border-radius: 8px;
 }
+/* iOS Safari gives date and time inputs an intrinsic width that ignores width: 100%
+   and pushes them past a narrow sheet: drop the native box, let the grid tracks shrink. */
+.fb-form, .fb-field { grid-template-columns: minmax(0, 1fr); }
+.fb-form input[type="date"], .fb-form input[type="datetime-local"] {
+  -webkit-appearance: none; appearance: none;
+  display: block; min-width: 0; max-width: 100%;
+  min-height: 44px; text-align: left;
+}
+.fb-form input[type="date"]::-webkit-date-and-time-value,
+.fb-form input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 .fb-form textarea { resize: vertical; min-height: 6rem; }
 .fb-scores { display: grid; gap: 10px; }
 .fb-score { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; align-items: center; gap: 12px; }

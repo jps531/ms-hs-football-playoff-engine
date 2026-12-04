@@ -367,6 +367,10 @@ since the last run are drawn again, the link previews and bracket images include
 (`backend/helpers/image_jobs.py` keeps a fingerprint of each in `state/images.json` in the volume),
 two at a time; `SHARE_IMAGE_WORKERS` on the
 worker sets how many, at most the CPU count by default (2 on this server).
+A team with helmet artwork is drawn with it (`backend/helpers/marks.py`): the worker downloads a
+512px copy from Cloudinary (`res.cloudinary.com`) once and keeps it for six hours in `HELMET_ART_DIR`
+(the system's temp folder by default). If a download fails, that team is drawn with a helmet in its
+colors and redrawn with its artwork on a later run.
 
 Images to share exist for each season's latest numbers, and the pages show a Share button only
 there: this season's latest update, and each past season as it finished (its brackets, and its

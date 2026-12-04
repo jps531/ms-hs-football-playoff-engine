@@ -47,15 +47,16 @@ CREATE TABLE IF NOT EXISTS helmet_designs (
   stripe          TEXT,                      -- description, e.g. 'single center stripe'
   tags            TEXT[],                    -- queryable metadata tags
   notes           TEXT,                      -- free-text catch-all
-  is_primary      BOOLEAN NOT NULL DEFAULT FALSE, -- default display design for the school
+  is_primary      BOOLEAN NOT NULL DEFAULT FALSE, -- default display design for the seasons it covers
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_helmet_designs_school
   ON helmet_designs (school);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_helmet_designs_primary_per_school
-  ON helmet_designs (school) WHERE is_primary;
+-- is_primary is per season: at most one primary design covers each of a school's
+-- seasons, which the admin API keeps so (it clears the school's other primaries
+-- that share a season); a school has a primary for each era it wore one.
 
 -- Whether a design (by its years_worn/year_first_worn/year_last_worn columns)
 -- was worn during p_season. Prefers the precise non-contiguous years_worn
@@ -83,7 +84,8 @@ $$ LANGUAGE sql IMMUTABLE;
 -- year-scoped history — history is keyed by (school, logo_type), not just
 -- school. is_primary disambiguates concurrent marks *within* one logo_type
 -- (a second, independent dimension from logo_type, not a restatement of
--- it) — same semantics as helmet_designs.is_primary.
+-- it) — one per (school, logo_type), where helmet_designs.is_primary is one
+-- per season.
 --
 -- Simpler than helmet_designs deliberately: no years_worn-equivalent for
 -- non-contiguous spans in this pass — a single year_start/year_end range

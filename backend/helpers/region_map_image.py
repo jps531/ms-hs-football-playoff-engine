@@ -22,7 +22,7 @@ from PIL import Image
 
 from backend.helpers import region_map
 from backend.helpers.data_helpers import SCHOOL_SUCCESSORS
-from backend.helpers.marks import THEMES, Theme, helmet, initials, team_colors
+from backend.helpers.marks import THEMES, Theme, initials, team_icon
 from backend.helpers.share_cards import _inter, _nippo, _tracked, brand_lockup, fit, smooth_draw
 
 SIZE = (2160, 2700)  # 1080x1350 at 2x
@@ -203,10 +203,9 @@ class _Page:
         self.teams = teams
 
     def mark(self, school: str, x: float, mid: float, size: int) -> None:
-        """A team's helmet in its colors, or its initials in a circle when it has none."""
-        colors = team_colors(self.teams.get(school))
-        if colors:
-            icon = helmet(colors[0], colors[1], size, self.t.pale_edge)
+        """A team's helmet (its artwork, else one in its colors), or its initials in a circle when it has neither."""
+        icon = team_icon(self.teams.get(school), size, self.t.pale_edge)
+        if icon is not None:
             self.img.paste(icon, (round(x), round(mid - size / 2)), icon)
             return
         self.d.rounded_rectangle((x, mid - size / 2, x + size, mid + size / 2), radius=size / 2, fill=self.t.rule)

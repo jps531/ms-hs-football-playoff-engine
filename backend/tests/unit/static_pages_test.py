@@ -1353,3 +1353,61 @@ def test_the_front_pages_maps_section_shows_each_view():
     county = body[body.index('href="/maps/counties/jefferson-davis"') :]
     assert county.index('class="landing-preview__head"') < county.index('class="landing-preview__middle"')
     assert county.count("/static/regions/2027/county/jefferson-davis-light.png") == 2
+
+
+def test_a_helmet_mark_asks_cloudinary_for_its_size():
+    """A helmet's artwork is fetched at the size the mark shows (components.js sizedImage), not the upload's."""
+    from backend.helpers.static_pages import _mark, sized_image
+
+    url = "https://res.cloudinary.com/x/image/upload/helmets/right/Raleigh_2020_1"
+    sized = "https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/helmets/right/Raleigh_2020_1"
+    assert sized_image(url, 96) == sized
+    assert sized_image("https://example.com/h.png", 96) == "https://example.com/h.png"
+    assert f'src="{sized}"' in _mark("Raleigh", {"helmet_url": url})
+
+
+def test_the_championships_designated_home_team_is_listed_last_at_its_neutral_site():
+    """The championship is "vs" at a neutral site, but its designated home team (the North's in even years,
+    the South's in odd years) goes last, as app.js's gameOrder puts it; without a season, as before."""
+    from backend.helpers.static_pages import _game_order, championship_home
+
+    final = next(g for g in BRACKET if g["id"] == "final")
+    assert (championship_home(2026), championship_home(2025)) == ("a", "b")
+    assert _game_order(final, "neutral", 2026) == (["b", "a"], "vs")
+    assert _game_order(final, "neutral", 2025) == (["a", "b"], "vs")
+    assert _game_order(final, "neutral") == (["a", "b"], "vs")
+
+
+def test_a_helmet_set_for_a_game_marks_the_team_in_that_game_only():
+    """with_game_helmets keys a team as drawn in one game "school|opponent" (bracket.js's gameHelmets); the
+    tree's cards use it once both teams are known."""
+    from backend.helpers.static_pages import _tree_row, team_in_game, with_game_helmets
+
+    teams = with_game_helmets(
+        {"Raleigh": {"school": "Raleigh", "helmet_url": "https://x/maroon.png"}},
+        [{"school": "Raleigh", "opponent": "Mize", "helmet_url": "https://x/white.png", "helmet_left_url": None, "helmet_right_url": "https://x/white.png"}],
+    )
+    assert team_in_game(teams, "Raleigh", "Mize")["helmet_url"] == "https://x/white.png"
+    assert team_in_game(teams, "Raleigh", "Magee")["helmet_url"] == "https://x/maroon.png"
+    assert team_in_game(teams, "Raleigh", None)["helmet_url"] == "https://x/maroon.png"
+    ctx = {**BRACKET_CTX, "teams": teams}
+    played = {"winner": "Raleigh", "loser": "Mize", "winner_score": 35, "loser_score": 7}
+    assert "white.png" in _tree_row(BRACKET[0], "a", played, "", ctx)
+    assert "maroon.png" in _tree_row(BRACKET[0], "a", None, "", ctx)  # Mize isn't sure to be there yet
+
+
+def test_a_game_helmet_whose_artwork_cant_be_had_leaves_the_usual_helmet(monkeypatch):
+    """The share pipeline's teams: a game's helmet it can't download is left out, so the team keeps its
+    usual artwork rather than falling back to the plain helmet."""
+    from backend.helpers import marks
+    from backend.prefect import share_assets_pipeline as pipeline
+
+    monkeypatch.setattr(marks, "fetch_art", lambda url: url == "https://x/white.png")
+    teams = {"Raleigh": {"school": "Raleigh", "helmet_url": "https://x/maroon.png"}}
+    helmets = [
+        {"school": "Raleigh", "opponent": "Mize", "helmet_url": "https://x/white.png"},
+        {"school": "Raleigh", "opponent": "Magee", "helmet_url": "helmets/right/broken"},
+    ]
+    out = pipeline._game_teams(teams, {"game_helmets": helmets})
+    assert out["Raleigh|Mize"]["helmet_url"] == "https://x/white.png"
+    assert "Raleigh|Magee" not in out and out["Raleigh"]["helmet_url"] == "https://x/maroon.png"
