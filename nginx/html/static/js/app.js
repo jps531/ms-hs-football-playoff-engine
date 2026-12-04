@@ -1422,7 +1422,9 @@ async function bracketView(ctx) {
   }
   bracketData = {
     games, results: layoutResults(layoutRes?.bracket_layout), teams, seeds, records, mode,
-    helmets: gameHelmets(layoutRes?.game_helmets), // a helmet set for one game wins over the team's usual one focus: ctx.team, clazz, season, date, currentSeason: ctx.currentSeason,
+    // A helmet set for one game wins over the team's usual one.
+    helmets: gameHelmets(layoutRes?.game_helmets),
+    focus: ctx.team, clazz, season, date, currentSeason: ctx.currentSeason,
     // Where the championship game is played, and when it starts (kickoff, when known).
     venue: venues?.[0]?.location ? { ...venues[0].location, kickoff: venues[0].kickoff ?? null } : null,
     asOf: matchupRes.as_of_date,

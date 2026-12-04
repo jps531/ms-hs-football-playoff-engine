@@ -5,6 +5,13 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.54.1
+
+- **The bracket page:** its class and season were lost in 1.54.0, so a game's sheet said "Class
+  undefinedA" and the Share button couldn't find the bracket's image. Fixed.
+- **A game's own helmet:** its image is a full address, so it shows (it was a broken image), and a
+  share image that can't get it draws the team's usual helmet.
+
 ## 1.54.0
 
 Helmets, season by season and game by game.

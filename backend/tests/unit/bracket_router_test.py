@@ -150,3 +150,18 @@ class TestByePositions:
             }
         }
         assert bye_positions(by_region, self._SLOTS) == set()
+
+
+def test_game_helmets_carry_full_cloudinary_urls(monkeypatch):
+    """The helmets set for games are stored as Cloudinary paths; /bracket gives full URLs, as /teams does
+    (a bare path is a broken image)."""
+    from backend.api.models.responses import GameHelmet
+    from backend.api.routers.bracket import game_helmet_urls
+
+    monkeypatch.setenv("CLOUDINARY_BASE_URL", "https://res.cloudinary.com/x/image/upload/")
+    out = game_helmet_urls(
+        [GameHelmet(school="Raleigh", opponent="PCS", helmet_url="helmets/right/R_1", helmet_left_url="helmets/left/R_1", helmet_right_url="helmets/right/R_1")]
+    )
+    assert out[0].helmet_url == "https://res.cloudinary.com/x/image/upload/helmets/right/R_1"
+    assert out[0].helmet_left_url == "https://res.cloudinary.com/x/image/upload/helmets/left/R_1"
+    assert game_helmet_urls([GameHelmet(school="A", opponent="B", helmet_left_url="helmets/left/A")])[0].helmet_right_url is None

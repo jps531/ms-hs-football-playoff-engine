@@ -1394,3 +1394,20 @@ def test_a_helmet_set_for_a_game_marks_the_team_in_that_game_only():
     played = {"winner": "Raleigh", "loser": "Mize", "winner_score": 35, "loser_score": 7}
     assert "white.png" in _tree_row(BRACKET[0], "a", played, "", ctx)
     assert "maroon.png" in _tree_row(BRACKET[0], "a", None, "", ctx)  # Mize isn't sure to be there yet
+
+
+def test_a_game_helmet_whose_artwork_cant_be_had_leaves_the_usual_helmet(monkeypatch):
+    """The share pipeline's teams: a game's helmet it can't download is left out, so the team keeps its
+    usual artwork rather than falling back to the plain helmet."""
+    from backend.helpers import marks
+    from backend.prefect import share_assets_pipeline as pipeline
+
+    monkeypatch.setattr(marks, "fetch_art", lambda url: url == "https://x/white.png")
+    teams = {"Raleigh": {"school": "Raleigh", "helmet_url": "https://x/maroon.png"}}
+    helmets = [
+        {"school": "Raleigh", "opponent": "Mize", "helmet_url": "https://x/white.png"},
+        {"school": "Raleigh", "opponent": "Magee", "helmet_url": "helmets/right/broken"},
+    ]
+    out = pipeline._game_teams(teams, {"game_helmets": helmets})
+    assert out["Raleigh|Mize"]["helmet_url"] == "https://x/white.png"
+    assert "Raleigh|Magee" not in out and out["Raleigh"]["helmet_url"] == "https://x/maroon.png"
