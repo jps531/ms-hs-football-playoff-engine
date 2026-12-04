@@ -1558,6 +1558,16 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
   background: var(--surface-raised);
   border: 1px solid var(--border); border-radius: 8px;
 }
+/* iOS Safari gives date and time inputs an intrinsic width that ignores width: 100%
+   and pushes them past a narrow sheet: drop the native box, let the grid tracks shrink. */
+.fb-form, .fb-field { grid-template-columns: minmax(0, 1fr); }
+.fb-form input[type="date"], .fb-form input[type="datetime-local"] {
+  -webkit-appearance: none; appearance: none;
+  display: block; min-width: 0; max-width: 100%;
+  min-height: 44px; text-align: left;
+}
+.fb-form input[type="date"]::-webkit-date-and-time-value,
+.fb-form input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 .fb-form textarea { resize: vertical; min-height: 6rem; }
 .fb-scores { display: grid; gap: 10px; }
 .fb-score { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; align-items: center; gap: 12px; }
