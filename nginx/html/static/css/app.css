@@ -1250,7 +1250,7 @@ body:has(.bracket-head) :is(.site-header, .scrubber-bar__inner, .context-bar__in
 .matchup__side { display: grid; justify-items: center; gap: 8px; min-width: 0; text-align: center; }
 .matchup__helmet { width: 100%; max-width: 160px; height: auto; aspect-ratio: 160 / 136; object-fit: contain; }
 .matchup__helmet--plain { display: grid; place-items: center; }
-.matchup__helmet--plain .mark { width: 75%; height: auto; }
+.matchup__helmet--plain .mark { width: 100%; height: auto; } /* as large as the artwork it faces */
 .matchup__helmet--plain.is-flipped .mark--generic { transform: scaleX(-1); }
 .matchup__joiner {
   align-self: start; margin-top: 56px;
