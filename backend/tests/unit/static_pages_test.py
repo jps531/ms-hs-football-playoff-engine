@@ -1353,3 +1353,13 @@ def test_the_front_pages_maps_section_shows_each_view():
     county = body[body.index('href="/maps/counties/jefferson-davis"') :]
     assert county.index('class="landing-preview__head"') < county.index('class="landing-preview__middle"')
     assert county.count("/static/regions/2027/county/jefferson-davis-light.png") == 2
+
+
+def test_a_helmet_mark_asks_cloudinary_for_its_size():
+    """A helmet's artwork is fetched at the size the mark shows (components.js sizedImage), not the upload's."""
+    from backend.helpers.static_pages import _mark, sized_image
+
+    url = "https://res.cloudinary.com/x/image/upload/helmets/right/Raleigh_2020_1"
+    assert sized_image(url, 96) == "https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/helmets/right/Raleigh_2020_1"
+    assert sized_image("https://example.com/h.png", 96) == "https://example.com/h.png"
+    assert 'src="https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/helmets' in _mark("Raleigh", {"helmet_url": url})

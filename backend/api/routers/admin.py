@@ -354,7 +354,7 @@ async def list_school_marks() -> list[TeamModel]:
         + """,
                s.latitude, s.longitude, s.zip, """
         + _SEASON_LOOK_COLORS
-        + """, h.helmet_image
+        + """, h.helmet_image, h.helmet_left, h.helmet_right
         FROM schools_effective s
         JOIN school_seasons ss ON s.school = ss.school AND ss.is_active
         """

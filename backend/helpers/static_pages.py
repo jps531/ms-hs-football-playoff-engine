@@ -299,14 +299,23 @@ def champion_banner(season: int, clazz: int, result: dict, teams: dict, venue: d
     )
 
 
+def sized_image(url: str, width: int) -> str:
+    """An uploaded image (a Cloudinary upload URL) at most *width* px wide, in the browser's best format;
+    any other URL as it is (components.js's ``sizedImage``)."""
+    marker = "/image/upload/"
+    if marker not in url:
+        return url
+    head, tail = url.split(marker, 1)
+    return f"{head}{marker}c_limit,w_{width},f_auto/{tail}"
+
+
 def _mark(school: str, team: dict | None, size: int = 24) -> str:
     """The team's mark as the app's ``teamMark`` draws it: its helmet image, else a helmet in its colors,
     else its initials."""
     helmet = (team or {}).get("helmet_url")
     if helmet:
-        return (
-            f'<img class="mark mark--helmet" src="{_e(helmet)}" alt="" width="{size}" height="{size}" loading="lazy">'
-        )
+        src = sized_image(helmet, 192 if size >= 48 else 96)
+        return f'<img class="mark mark--helmet" src="{_e(src)}" alt="" width="{size}" height="{size}" loading="lazy">'
     colors = team_colors(team)
     if colors:
         return generic_helmet(*colors, size=size)

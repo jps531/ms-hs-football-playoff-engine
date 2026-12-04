@@ -25,3 +25,14 @@ def _update_lock_without_a_database(monkeypatch: pytest.MonkeyPatch) -> None:
     conn = MagicMock()
     conn.cursor.return_value.__enter__.return_value.fetchone.return_value = (True,)
     monkeypatch.setattr(run_lock, "_lock_connection", lambda: conn)
+
+
+@pytest.fixture(autouse=True)
+def _helmet_art_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Helmet artwork (backend.helpers.marks) is never downloaded in tests: every helmet_url counts as
+    fetched, and the images draw the generic helmet in its place. marks_test replaces this."""
+    from backend.helpers import marks
+
+    monkeypatch.setattr(marks, "fetch_art", lambda url: True)
+    monkeypatch.setattr(marks, "_art", lambda url: None)
+    marks.helmet_art.cache_clear()

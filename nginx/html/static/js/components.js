@@ -209,6 +209,41 @@ export function championBanner(season, clazz, result, teams, venue = null) {
 }
 
 /**
+ * An uploaded image (a Cloudinary upload URL) at most *width* px wide, in the browser's best format:
+ * the helmet artwork is uploaded at 2000+ px, far more than a mark or a matchup shows. Any other URL
+ * as it is. static_pages.py's sized_image() writes the same.
+ */
+export function sizedImage(url, width) {
+  const at = url.indexOf("/image/upload/");
+  if (at < 0) return url;
+  const cut = at + "/image/upload/".length;
+  return `${url.slice(0, cut)}c_limit,w_${width},f_auto/${url.slice(cut)}`;
+}
+
+/**
+ * Two teams' helmets facing each other, for a game with both teams known: *left* (the visitor, or the
+ * first-named team at a neutral site) facing right, *joiner* ("at" or "vs"), then *right* (the home team)
+ * facing left. Each is its artwork facing that way, else a helmet in its colors turned that way, else
+ * its initials; the helmets are decorative (the sheet's title names both teams, in this order).
+ * *details* ([left, right], HTML) go under each helmet: a played game's teams, its score and their
+ * seeds, which makes this the game's whole view. Without *details* it's "" unless at least one team has
+ * artwork (two plain helmets add nothing to the rows under them).
+ */
+export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details = null) {
+  if (!details && !leftTeam?.helmet_url && !rightTeam?.helmet_url) return "";
+  const helmet = (name, team, facing) => {
+    const url = facing === "right" ? team?.helmet_right_url : team?.helmet_left_url;
+    if (url) return `<img class="matchup__helmet" src="${esc(sizedImage(url, 320))}" alt="" width="160" height="136">`;
+    const colors = teamRawColors(team);
+    if (colors) return `<span class="matchup__helmet matchup__helmet--plain${facing === "left" ? " is-flipped" : ""}" aria-hidden="true">${genericHelmet(colors, 120)}</span>`;
+    return `<span class="matchup__helmet matchup__helmet--plain" aria-hidden="true"><span class="mark mark--initials mark--lg">${esc(initials(name))}</span></span>`;
+  };
+  const side = (name, team, facing, more) => `<div class="matchup__side">${helmet(name, team, facing)}${more ?? ""}</div>`;
+  return `<div class="matchup${details ? " matchup--full" : ""}">${side(left, leftTeam, "right", details?.[0])}`
+    + `<span class="matchup__joiner" aria-hidden="true">${esc(joiner)}</span>${side(right, rightTeam, "left", details?.[1])}</div>`;
+}
+
+/**
  * Helmet image when one exists, else a generic helmet in the team's colors,
  * else initials in a neutral squircle. Always decorative (alt="") because
  * it's never shown without the team name beside it.
@@ -216,7 +251,7 @@ export function championBanner(season, clazz, result, teams, venue = null) {
 export function teamMark(name, team, { size = 24 } = {}) {
   const lg = size >= 48 ? " mark--lg" : "";
   if (team?.helmet_url) {
-    return `<img class="mark mark--helmet${lg}" src="${esc(team.helmet_url)}" alt="" width="${size}" height="${size}" loading="lazy">`;
+    return `<img class="mark mark--helmet${lg}" src="${esc(sizedImage(team.helmet_url, size >= 48 ? 192 : 96))}" alt="" width="${size}" height="${size}" loading="lazy">`;
   }
   const colors = teamRawColors(team);
   if (colors) return genericHelmet(colors, size);

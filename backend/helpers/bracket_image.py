@@ -22,7 +22,7 @@ from functools import cache
 
 from PIL import Image
 
-from backend.helpers.marks import THEMES, Theme, _curve, helmet  # noqa: F401 (re-exported: the images import them from here too)
+from backend.helpers.marks import THEMES, Theme, _curve, helmet, helmet_art, team_icon  # noqa: F401 (re-exported: the images import them from here too)
 from backend.helpers.share_cards import (
     _inter,
     _nippo,
@@ -45,7 +45,6 @@ from backend.helpers.static_pages import (
     projected_champion,
     round_picks,
     settled_host,
-    team_colors,
     tree_columns,
     venue_name,
 )
@@ -278,12 +277,11 @@ class _Painter:
 
 
 def _mark(img: Image.Image, draw, t: Theme, teams: dict, team: str, x: float, mid: float, size: int) -> None:
-    """*team*'s helmet in its colors, *size* px, its left at *x* and centered on *mid*; its initials in a
-    circle when it has no colors."""
-    colors = team_colors(teams.get(team))
+    """*team*'s helmet (its artwork, else one in its colors), *size* px, its left at *x* and centered on
+    *mid*; its initials in a circle when it has neither."""
     top = round(mid - size / 2)
-    if colors:
-        icon = helmet(colors[0], colors[1], size, t.pale_edge)
+    icon = team_icon(teams.get(team), size, t.pale_edge)
+    if icon is not None:
         img.paste(icon, (round(x), top), icon)
         return
     draw.rounded_rectangle((x, top, x + size, top + size), radius=size / 2, fill=t.rule)
@@ -333,8 +331,27 @@ def has_open_spots(games: list[dict], results: dict, seeds: dict, view: str = "a
     return any(r["kind"] == "pick" for g in shown for r in _rows(g, results, seeds, picks, False))
 
 
-# The trophy over a finished season's championship game, in px.
+# The trophy over a finished season's championship game, in px, and under it (over the card) the champion's
+# helmet artwork when it has some: at most CHAMP_HELMET px wide, CHAMP_HELMET_H tall, CROWN_GAP under the trophy.
 TROPHY_H = 260
+CHAMP_HELMET = 250
+CHAMP_HELMET_H = 214
+CROWN_GAP = 20
+
+
+def _champion_art(results: dict, teams: dict) -> Image.Image | None:
+    """The champion's helmet artwork for over its championship game, or None (not played, or no artwork)."""
+    champion = (results.get("final") or {}).get("winner")
+    url = (teams.get(champion) or {}).get("helmet_url") if champion else None
+    return helmet_art(url, CHAMP_HELMET, CHAMP_HELMET_H) if url else None
+
+
+def crown_height(results: dict, teams: dict) -> int:
+    """How far over the championship card its trophy and the champion's helmet reach (0 before it's played)."""
+    if not (results.get("final") or {}).get("winner"):
+        return 0
+    art = _champion_art(results, teams)
+    return 32 + TROPHY_H + (CROWN_GAP + CHAMP_HELMET_H if art is not None else 0)
 
 
 def _projected_champion(draw, t: Theme, champ: dict, x: float, room: float, y: float, card_w: float) -> None:
@@ -486,7 +503,7 @@ def _under_final(
     projected_line: bool,
 ) -> None:
     """Under the championship game's card at (*x*, *cy*): where it's played, then the champion (its trophy
-    over the card), or with *projected_line* the projected one, each line centered on the card."""
+    over the card, with its helmet artwork between them), or with *projected_line* the projected one, each line centered on the card."""
     base = cy + paint.h / 2
     where = venue_name(venue)
     if where:
@@ -503,7 +520,14 @@ def _under_final(
     champion = (results.get("final") or {}).get("winner")
     if champion:
         cup = trophy(TROPHY_H)
-        img.paste(cup, (round(x + (card_w - cup.width) / 2), round(cy - paint.h / 2 - 32 - cup.height)), cup)
+        art = _champion_art(results, paint.teams)
+        card_top = cy - paint.h / 2
+        cup_top = card_top - 32 - cup.height
+        if art is not None:  # the champion's helmet over the card, the trophy over the helmet
+            art_top = card_top - 32 - art.height
+            cup_top = art_top - CROWN_GAP - cup.height
+            img.paste(art, (round(x + (card_w - art.width) / 2), round(art_top)), art)
+        img.paste(cup, (round(x + (card_w - cup.width) / 2), round(cup_top)), cup)
         font = _inter(30, 600)
         text = fit(draw, f"Champion: {champion}", font, card_w + gap)
         tw = draw.textlength(text, font=font)
@@ -558,7 +582,8 @@ def _portrait_body(
     x = half_w - pad + gap
     cy = sum(semis) / len(semis)
     # The round's name over its card, or over the trophy once it has a champion (_under_final).
-    above = cy - paint.h / 2 - (32 + TROPHY_H + 24 if (results.get("final") or {}).get("winner") else 30)
+    crown = crown_height(results, teams or {})
+    above = cy - paint.h / 2 - (crown + 24 if crown else 30)
     _label(draw, t, final_game["round"], x, card_w, above, _nippo(26))
     picks = {} if blank else picks_for(games, results)
     paint.card(final_game, x, cy, _rows(final_game, results, seeds, picks, blank))

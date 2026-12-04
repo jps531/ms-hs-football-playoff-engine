@@ -1,5 +1,5 @@
-"""What every image to share draws a team with: its helmet in its colors (or its initials), in the
-site's two themes.
+"""What every image to share draws a team with: its helmet artwork when it has some, else a helmet in its
+colors (or its initials), in the site's two themes.
 
 Kept apart from the pages' and images' own code (``static_pages``, ``bracket_image``), which import
 from here, so that an image is redrawn only when the code it draws with changes
@@ -8,15 +8,24 @@ from here, so that an image is redrawn only when the code it draws with changes
 
 from __future__ import annotations
 
+import hashlib
+import io
+import logging
+import os
 import re
+import tempfile
+import time
 from dataclasses import dataclass
 from functools import cache
+from pathlib import Path
 
+import requests
 from PIL import Image, ImageDraw
 
 from backend.helpers.color_contrast import contrast_ratio
 from backend.helpers.share_cards import BG, ODDS_BG, ODDS_TEXT, RULE, TEXT, TEXT_2
 
+_log = logging.getLogger(__name__)
 DROPPED_WORDS = {"county", "high", "school", "academy"}  # as format.js's initials()
 _HEX = re.compile(r"^#?[0-9a-fA-F]{6}$")
 
@@ -142,3 +151,98 @@ def helmet(shell: str, stripe: str, size: int, pale_edge: str) -> Image.Image:
     r = 1.6 * k
     draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=_GREY)
     return img.resize((size, size), Image.LANCZOS)
+
+
+# ------------------------------------------------------------- helmet artwork
+# A team's uploaded helmet (``/teams``'s ``helmet_url``, a Cloudinary image facing right) drawn in place of
+# the generic one. The uploads are large (2000+ px), so Cloudinary is asked for a copy no wider than
+# ART_WIDTH, kept on disk (HELMET_ART_DIR) for ART_MAX_AGE so a run's many images, in several worker
+# processes, download each helmet once. An image's job carries the URL, so a new design redraws it.
+
+ART_WIDTH = 512
+ART_MAX_AGE = 6 * 3600  # seconds: a design re-uploaded at the same URL shows within a day's runs
+_UPLOAD = "/image/upload/"
+
+
+def art_dir() -> Path:
+    """Where downloaded helmet artwork is kept between images and runs."""
+    return Path(os.environ.get("HELMET_ART_DIR") or Path(tempfile.gettempdir()) / "helmet-art")
+
+
+def sized_url(url: str, width: int = ART_WIDTH) -> str:
+    """*url* as a PNG at most *width* px wide, when it's a Cloudinary upload (else as it is)."""
+    if _UPLOAD not in url:
+        return url
+    head, tail = url.split(_UPLOAD, 1)
+    return f"{head}{_UPLOAD}c_limit,w_{width},f_png/{tail}"
+
+
+def _art_file(url: str) -> Path:
+    """The file *url*'s artwork is kept in."""
+    return art_dir() / f"{hashlib.sha256(url.encode()).hexdigest()[:24]}.png"
+
+
+def fetch_art(url: str) -> bool:
+    """Download *url*'s artwork to the cache unless a fresh copy is there; whether it's there now."""
+    path = _art_file(url)
+    if path.exists() and time.time() - path.stat().st_mtime < ART_MAX_AGE:
+        return True
+    try:
+        res = requests.get(sized_url(url), timeout=30)
+        res.raise_for_status()
+        Image.open(io.BytesIO(res.content)).verify()  # a picture, not an error page
+    except (requests.RequestException, OSError, SyntaxError) as exc:
+        _log.warning("Helmet artwork %s: %s", url, exc)
+        return path.exists()  # an older copy still beats the generic helmet
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(fd, "wb") as f:
+        f.write(res.content)
+    os.replace(tmp, path)
+    return True
+
+
+def with_art(teams: list[dict]) -> list[dict]:
+    """*teams* (``/teams`` entries) after fetching their helmet artwork, each one whose artwork couldn't be
+    had without its ``helmet_url``: it's drawn with the generic helmet, and an image's content (and so its
+    job's fingerprint) says so, so the image is drawn again once the artwork is back."""
+    return [t if not t.get("helmet_url") or fetch_art(t["helmet_url"]) else {**t, "helmet_url": None} for t in teams]
+
+
+@cache
+def _art(url: str) -> Image.Image | None:
+    """*url*'s artwork as RGBA, cropped to what's drawn; None when it can't be had."""
+    if not fetch_art(url):
+        return None
+    try:
+        img = Image.open(_art_file(url)).convert("RGBA")
+    except OSError as exc:
+        _log.warning("Helmet artwork %s: %s", url, exc)
+        return None
+    box = img.getbbox()
+    return img.crop(box) if box else None
+
+
+@cache
+def helmet_art(url: str, size: int, height: int | None = None) -> Image.Image | None:
+    """*url*'s artwork fit inside *size* px square (or *size* wide by *height* tall), centered, RGBA; None when
+    it can't be had."""
+    art = _art(url)
+    if art is None:
+        return None
+    w, h = size, height or size
+    scale = min(w / art.width, h / art.height)
+    fitted = art.resize((max(1, round(art.width * scale)), max(1, round(art.height * scale))), Image.LANCZOS)
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.alpha_composite(fitted, ((w - fitted.width) // 2, (h - fitted.height) // 2))
+    return out
+
+
+def team_icon(team: dict | None, size: int, pale_edge: str) -> Image.Image | None:
+    """*team*'s mark, *size* px square (RGBA): its helmet artwork, else a helmet in its colors; None when
+    it has neither (draw its initials)."""
+    url = (team or {}).get("helmet_url")
+    if url and (art := helmet_art(url, size)) is not None:
+        return art
+    colors = team_colors(team)
+    return helmet(colors[0], colors[1], size, pale_edge) if colors else None

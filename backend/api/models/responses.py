@@ -166,6 +166,8 @@ class TeamModel(BaseModel):
     secondary_color_hex: str | None = None
     color_variants: dict | None = None
     helmet_url: str | None = None
+    helmet_left_url: str | None = None
+    helmet_right_url: str | None = None
     latitude: float | None = None
     longitude: float | None = None
     zip: str | None = None

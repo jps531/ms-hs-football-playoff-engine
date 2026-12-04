@@ -10,7 +10,7 @@
 
 import { escapeHtml as esc, formatPct, isCertain, recordText, shortDate, gameDate, calculatedSpan, kickoffText, centralDay } from "./format.js";
 import {
-  oddsCell, provenance, statusBadges, teamMark, teamLabel, scenarioCard, classScrubber, chevronIcon,
+  oddsCell, provenance, statusBadges, teamMark, matchupHelmets, teamLabel, scenarioCard, classScrubber, chevronIcon,
   ODDS_MODES, modeLabel, tableMode, infoButton, gameCard, outcomeScenarioCard, whyTies, breadcrumbs,
   conditionGroups, allOfConditions, conditionsThen, championBanner, finalNote, championLine, venueName,
 } from "./components.js";
@@ -2286,9 +2286,11 @@ function sheetHtml(id) {
       <button type="button" class="game-sheet__close" data-sheet-close>${CLOSE}<span class="visually-hidden">Close</span></button>
     </div>
     <div class="game-sheet__body">
+      ${known[0] && known[1] && !bye && !result ? matchupHelmets(known[0], bracketData.teams[known[0]], known[1], bracketData.teams[known[1]], joiner) : ""}
+      ${result && !bye ? matchupHelmets(known[0], bracketData.teams[known[0]], known[1], bracketData.teams[known[1]], joiner, known.map((t) => matchupResult(t, result))) : ""}
       <div class="bgame bgame--sheet">
-        ${bracketSide(game, order[0], result, host)}
-        ${bye ? "" : `<div class="bgame__vs" aria-hidden="true"><span>${joiner}</span></div>
+        ${result && !bye ? "" : bracketSide(game, order[0], result, host)}
+        ${bye || result ? "" : `<div class="bgame__vs" aria-hidden="true"><span>${joiner}</span></div>
         ${bracketSide(game, order[1], result, host)}`}
         ${host === "neutral" && !bye ? siteLine(game) : ""}
         ${playedReason(game, result, set)}
@@ -2369,6 +2371,24 @@ function pickTeam(team) {
   const { teams, focus } = bracketData;
   const mine = team === focus;
   return `<button type="button" class="bteam__name${mine ? " is-focus" : ""}" data-pick-team="${esc(team)}" aria-pressed="${mine}">${teamMark(team, teams[team])}<span class="team-name">${esc(team)}</span></button>`;
+}
+
+/**
+ * A played game's team under its helmet (matchupHelmets): its name (which picks it), its score, its seed
+ * and its record; the winner's name and score in bold.
+ */
+function matchupResult(team, result) {
+  const { focus } = bracketData;
+  const won = team === result.winner;
+  const score = won ? result.winnerScore : result.loserScore;
+  const seed = seedLabel(team);
+  const record = recordLabel(team);
+  return `<div class="matchup__team${won ? " is-winner" : ""}">`
+    + `<button type="button" class="matchup__name${team === focus ? " is-focus" : ""}" data-pick-team="${esc(team)}" aria-pressed="${team === focus}">${esc(team)}${won ? spoken(", won") : ""}</button>`
+    + (score != null ? `<span class="matchup__score">${spoken("Score ")}${esc(score)}</span>` : "")
+    + (seed ? `<span class="matchup__fact">${esc(seed)}</span>` : "")
+    + (record ? `<span class="matchup__fact">${spoken("Record ")}${esc(record)}</span>` : "")
+    + "</div>";
 }
 
 /** One side of a game card: a result row, a locked team, or the list of who might fill it. */

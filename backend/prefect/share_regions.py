@@ -61,6 +61,7 @@ from backend.helpers.image_jobs import (
     ImageJob,
     draw_images,
 )
+from backend.helpers.marks import with_art
 from backend.helpers.region_files import REGIONS_DIR
 from backend.helpers.region_map_image import region_order
 from backend.helpers.region_pages import (
@@ -96,7 +97,7 @@ def loaded_seasons(fetch: Fetch) -> dict[int, list[dict]]:
     for path in sorted(REGIONS_DIR.glob("*.csv")):
         first = int(path.name[:4])
         for season in (first, first + 1):
-            teams = fetch(f"/teams?season={season}") or []
+            teams = with_art(fetch(f"/teams?season={season}") or [])
             rows = school_rows(teams)
             if rows:
                 seasons[season] = rows
@@ -109,9 +110,14 @@ def loaded_seasons(fetch: Fetch) -> dict[int, list[dict]]:
 
 
 def _colors(teams: list[dict], names: set[str]) -> dict[str, dict]:
-    """What a helmet needs, for the *names* only (so an image's content is just what it shows)."""
+    """What a helmet needs (its artwork, else its colors), for the *names* only (so an image's content is just
+    what it shows)."""
     return {
-        t["school"]: {"color_variants": t.get("color_variants"), "secondary_color_hex": t.get("secondary_color_hex")}
+        t["school"]: {
+            "helmet_url": t.get("helmet_url"),
+            "color_variants": t.get("color_variants"),
+            "secondary_color_hex": t.get("secondary_color_hex"),
+        }
         for t in teams
         if t["school"] in names
     }
@@ -452,7 +458,7 @@ def write_regions(
         season = option["season"]
         # The season before, under each school's name this season (a renamed school is the same school).
         prior = [{**r, "school": school_name_for_season(r["school"], season)} for r in seasons.get(season - 1) or []]
-        teams = teams_by_season[season] = fetch(f"/teams?season={season}") or []
+        teams = teams_by_season[season] = with_art(fetch(f"/teams?season={season}") or [])
         if option is newest:
             by_school = {t["school"]: t for t in teams}
         jobs += image_jobs(option, seasons[season], prior, teams, previews=option is newest)
