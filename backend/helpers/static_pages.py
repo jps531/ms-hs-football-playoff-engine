@@ -322,6 +322,34 @@ def _mark(school: str, team: dict | None, size: int = 24) -> str:
     return f'<span class="mark mark--initials" aria-hidden="true">{_e(initials(school))}</span>'
 
 
+def with_game_helmets(teams: dict, game_helmets: list[dict] | None) -> dict:
+    """*teams* (school -> /teams record) plus, for each helmet a moderator set for a team in one of the
+    bracket's games (``/bracket``'s ``game_helmets``), that team as drawn in that game, under
+    ``"school|opponent"`` (bracket.js's ``gameHelmets``)."""
+    out = dict(teams)
+    for h in game_helmets or []:
+        helmet = {k: h.get(k) for k in ("helmet_url", "helmet_left_url", "helmet_right_url")}
+        out[f"{h['school']}|{h['opponent']}"] = {**(teams.get(h["school"]) or {}), **helmet}
+    return out
+
+
+def known_team(game: dict, side_key: str, result: dict | None) -> str | None:
+    """The team known on *side_key* of *game*: its locked team, or once played, the winner or loser there
+    (app.js's ``knownTeam``)."""
+    team = locked_team(game[f"side_{side_key}"])
+    if team or not result:
+        return team
+    return result["winner"] if side_key == "a" else result["loser"]
+
+
+def team_in_game(teams: dict, team: str | None, opponent: str | None) -> dict | None:
+    """*team*'s record in *teams* as drawn in its game against *opponent* (None: not known yet): with the
+    helmet set for that game (with_game_helmets), else its own (bracket.js's ``teamInGameHelmet``)."""
+    if not team:
+        return None
+    return (teams.get(f"{team}|{opponent}") if opponent else None) or teams.get(team)
+
+
 def region_complete(teams: list[dict]) -> bool:
     """Every team has played every region game (standings.js's ``regionComplete``)."""
     n = len(teams)
@@ -1472,7 +1500,10 @@ def _tree_row(game: dict, side_key: str, result: dict | None, gutter: str, ctx: 
     """One side of a compact card: the result (with the team's seed), the locked team, or the round's pick for it (see
     ``round_picks``; else its likeliest team) with its odds."""
     side = game[f"side_{side_key}"]
-    teams = ctx["teams"]
+    # Once both teams are known, each one's mark is the helmet set for this game, if there is one.
+    opponent = known_team(game, "b" if side_key == "a" else "a", result)
+    mine = known_team(game, side_key, result)
+    teams = {mine: team_in_game(ctx["teams"], mine, opponent)} if mine else ctx["teams"]
     if result:
         team = locked_team(side) or (result["winner"] if side_key == "a" else result["loser"])
         won = team == result["winner"]

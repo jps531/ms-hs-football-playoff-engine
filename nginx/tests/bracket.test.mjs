@@ -407,3 +407,18 @@ test("the championship's designated home team: the North's in even years, the So
   assert.equal(championshipHome(2025), "b");
   assert.equal(championshipHome(2024), "a");
 });
+
+import { gameHelmets, teamInGameHelmet } from "../html/static/js/bracket.js";
+
+test("a helmet set for one game wins over the team's usual one, in that game only", () => {
+  const teams = { Raleigh: { school: "Raleigh", helmet_url: "maroon-r", helmet_left_url: "maroon-l", helmet_right_url: "maroon-r" } };
+  const helmets = gameHelmets([
+    { school: "Raleigh", opponent: "Presbyterian Christian", helmet_url: "white-r", helmet_left_url: "white-l", helmet_right_url: "white-r" },
+  ]);
+  const inGame = teamInGameHelmet(teams, helmets, "Raleigh", "Presbyterian Christian");
+  assert.equal(inGame.helmet_left_url, "white-l");
+  assert.equal(inGame.school, "Raleigh"); // the rest of the team (its colors) kept
+  assert.equal(teamInGameHelmet(teams, helmets, "Raleigh", "Taylorsville"), teams.Raleigh);
+  assert.equal(teamInGameHelmet(teams, helmets, "Raleigh", null), teams.Raleigh); // opponent not known yet
+  assert.equal(gameHelmets(undefined).size, 0);
+});

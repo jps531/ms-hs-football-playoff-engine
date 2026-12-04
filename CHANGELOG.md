@@ -5,6 +5,18 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.54.0
+
+Helmets, season by season and game by game.
+
+- **Primary helmets by season:** a school can have a primary helmet for each stretch of seasons (one
+  for 2022–2024 and another from 2025, say). Making a helmet primary no longer clears the school's
+  primaries for other seasons, only those for the same seasons.
+- **A game's own helmet:** a helmet set for a team in a playoff game is the one the bracket shows for
+  it in that game (its card, its sheet's matchup, the bracket's images, and over the trophy for the
+  champion), in place of its usual helmet.
+- **A team without artwork:** its helmet in a game's matchup is drawn as large as the artwork it faces.
+
 ## 1.53.0
 
 Real helmets: the artwork uploaded for each team, in the images to share and the bracket's games.
