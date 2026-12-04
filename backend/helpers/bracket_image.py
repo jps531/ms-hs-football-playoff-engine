@@ -288,9 +288,10 @@ def _mark(img: Image.Image, draw, t: Theme, teams: dict, team: str, x: float, mi
     draw.text((x + size / 2, mid), initials(team), font=_inter(round(size * 0.4), 600), fill=t.text_2, anchor="mm")
 
 
-def _rows(game: dict, results: dict, seeds: dict, picks: dict, blank: bool) -> list[dict]:
-    """Both sides of a game, top to bottom as the bracket page orders them (home team last)."""
-    order, _ = _game_order(game, settled_host(game, MODE))
+def _rows(game: dict, results: dict, seeds: dict, picks: dict, blank: bool, season: int | None = None) -> list[dict]:
+    """Both sides of a game, top to bottom as the bracket page orders them (home team last; the championship's
+    designated home team, in *season*)."""
+    order, _ = _game_order(game, settled_host(game, MODE), season)
     return [slot(game, k, results, seeds, picks, blank) for k in order]
 
 
@@ -406,9 +407,24 @@ def render_bracket_image(
     top = _header(draw, t, pad, title, _subtitle(final, blank, has_open_spots(games, results, seeds, view)))
     bottom = _footer(draw, t, size, pad, stamp)
     if view == "all":
-        _portrait_body(img, t, pad, top + 20, bottom, games, results, seeds, blank, teams, venue)
+        _portrait_body(img, t, pad, top + 20, bottom, games, results, seeds, blank, teams, venue, season)
     else:
-        _body(img, t, pad, top, bottom, games, results, seeds, view, blank, teams, venue, projected_line=True)
+        _body(
+            img,
+            t,
+            pad,
+            top,
+            bottom,
+            games,
+            results,
+            seeds,
+            view,
+            blank,
+            teams,
+            venue,
+            projected_line=True,
+            season=season,
+        )
     return img
 
 
@@ -427,6 +443,7 @@ def _body(
     venue: dict | None,
     projected_line: bool,
     labels: bool = True,
+    season: int | None = None,
 ) -> None:
     """The bracket itself between *top* and *bottom*: round labels (unless not *labels*: the room's kept),
     cards, connectors, and under the championship game its venue and the champion (or, when
@@ -479,7 +496,7 @@ def _body(
         x = pad + depth * (card_w + gap)
         cy = sum(c for _, _, c in sf_centers) / len(sf_centers)
         _label(draw, t, final_game["round"], x, card_w, top + 30, label_font)
-        paint.card(final_game, x, cy, _rows(final_game, results, seeds, picks, blank))
+        paint.card(final_game, x, cy, _rows(final_game, results, seeds, picks, blank, season))
         for h, sx, sy in sf_centers:
             if h == "S":
                 paint.join(sx, sy, x + card_w, cy)
@@ -548,6 +565,7 @@ def _portrait_body(
     blank: bool,
     teams: dict | None,
     venue: dict | None,
+    season: int | None = None,
 ) -> None:
     """The whole bracket upright, for a post: the north half over the south half, each reading left to
     right, one row of round names between them, and the championship game in a column of its own at
@@ -586,7 +604,7 @@ def _portrait_body(
     above = cy - paint.h / 2 - (crown + 24 if crown else 30)
     _label(draw, t, final_game["round"], x, card_w, above, _nippo(26))
     picks = {} if blank else picks_for(games, results)
-    paint.card(final_game, x, cy, _rows(final_game, results, seeds, picks, blank))
+    paint.card(final_game, x, cy, _rows(final_game, results, seeds, picks, blank, season))
     for sy in semis:
         paint.join(half_w - pad, sy, x, cy)
     _under_final(img, draw, t, paint, final_game, results, x, cy, card_w, gap, venue, not blank)
@@ -693,5 +711,7 @@ def render_bracket_card_image(
         label = "LIKELIEST TO WIN IT ALL"
     top = _card_header(draw, t, pad, f"{season} Class {clazz}A Bracket", "", right, label, teams or {})
     bottom = _card_footer(draw, t, pad, stamp)
-    _body(img, t, pad, top, bottom, games, results, seeds, "all", blank, teams, venue, projected_line=False)
+    _body(
+        img, t, pad, top, bottom, games, results, seeds, "all", blank, teams, venue, projected_line=False, season=season
+    )
     return img.resize((CARD[0] // CARD_SCALE, CARD[1] // CARD_SCALE), Image.LANCZOS)

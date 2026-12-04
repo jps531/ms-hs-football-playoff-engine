@@ -1513,11 +1513,22 @@ def bye_side(game: dict) -> str | None:
     return "a" if game["side_a"].get("bye") else "b" if game["side_b"].get("bye") else None
 
 
-def _game_order(game: dict, host: str | None) -> tuple[list[str], str]:
-    """Sides top to bottom and the word between them; for a bye, the team over "BYE" and no word (app.js's
+def championship_home(season: int) -> str:
+    """The championship game's designated home team, though it's played at a neutral site: "a" (the North
+    half's team) in even years, "b" (the South's) in odd years (bracket.js's ``championshipHome``)."""
+    return "a" if season % 2 == 0 else "b"
+
+
+def _game_order(game: dict, host: str | None, season: int | None = None) -> tuple[list[str], str]:
+    """Sides top to bottom and the word between them; for a bye, the team over "BYE" and no word; for the
+    championship ("vs", a neutral site), its designated home team last once *season* is known (app.js's
     ``gameOrder``)."""
     bye = bye_side(game)
-    return ([("b" if bye == "a" else "a"), bye], "") if bye else _side_order(host)
+    if bye:
+        return [("b" if bye == "a" else "a"), bye], ""
+    if game["id"] == "final" and season:
+        return (["b", "a"] if championship_home(season) == "a" else ["a", "b"]), "vs"
+    return _side_order(host)
 
 
 def _tree_card(game: dict, ctx: dict, selected: bool) -> str:
@@ -1536,7 +1547,7 @@ def _tree_card(game: dict, ctx: dict, selected: bool) -> str:
             else "projected"
         )
     )
-    order, joiner = _game_order(game, settled_host(game, ctx["mode"]))
+    order, joiner = _game_order(game, settled_host(game, ctx["mode"]), ctx.get("season"))
     rows = _tree_row(game, order[0], result, "", ctx) + _tree_row(game, order[1], result, joiner, ctx)
     where = ", ".join(x for x in (game["round"], STATE_LABEL[state]) if x)
     return (
@@ -1712,7 +1723,7 @@ def _sheet(game: dict, ctx: dict) -> str:
     """The game sheet as it opens over the bracket: both sides, then their possible matchups."""
     host = settled_host(game, ctx["mode"])
     bye = bye_side(game)
-    order, joiner = _game_order(game, host)
+    order, joiner = _game_order(game, host, ctx.get("season"))
     kicker = " · ".join(x for x in (game["round"], HALF_NAMES.get(game.get("half"))) if x)
     rows = []
     for m in game_matchups(game, ctx["mode"])[:SHEET_MATCHUPS]:

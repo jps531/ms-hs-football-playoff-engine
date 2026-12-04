@@ -74,24 +74,21 @@ test("helmet artwork is asked of Cloudinary at the size it's shown", () => {
   assert.match(teamMark("Tupelo", { helmet_url: url }, { size: 48 }), /w_192/);
 });
 
-test("matchup: the visitor's helmet facing right, the home team's facing left", () => {
+test("matchup: the visitor's helmet facing right, the home team's facing left, each team under its helmet", () => {
   const base = "https://res.cloudinary.com/demo/image/upload/";
   const art = (n) => ({ helmet_url: `${base}helmets/right/${n}`, helmet_right_url: `${base}helmets/right/${n}`, helmet_left_url: `${base}helmets/left/${n}` });
-  const html = matchupHelmets("Brandon", art("Brandon"), "Tupelo", art("Tupelo"), "at");
+  const html = matchupHelmets("Brandon", art("Brandon"), "Tupelo", art("Tupelo"), "at", ["<p>Brandon</p>", "<p>Tupelo</p>"]);
   const srcs = [...html.matchAll(/src="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(srcs.map((u) => u.split("/upload/")[1]), ["c_limit,w_320,f_auto/helmets/right/Brandon", "c_limit,w_320,f_auto/helmets/left/Tupelo"]);
-  assert.equal(text(html), "at");
-  // One team without artwork: a helmet in its colors, turned to face the other.
+  assert.equal(text(html), "Brandon at Tupelo");
+  // Without artwork: a helmet in its colors, turned to face the other; without colors, its initials.
   const colors = { color_variants: { primary: { raw: "#B22234" } } };
-  const mixed = matchupHelmets("Kosciusko", colors, "Louisville", art("Louisville"), "at");
+  const mixed = matchupHelmets("Kosciusko", colors, "Louisville", art("Louisville"), "at", ["", ""]);
   assert.match(mixed, /matchup__helmet--plain"[^>]*>.*mark--generic/);
-  assert.match(matchupHelmets("Louisville", art("Louisville"), "Kosciusko", colors, "at"), /matchup__helmet--plain is-flipped/);
-  // Neither has artwork: nothing over a set game's rows; a played game's view still draws them.
-  assert.equal(matchupHelmets("A", colors, "B", colors, "vs"), "");
-  const played = matchupHelmets("A", colors, "B", {}, "vs", ["<p>A 7</p>", "<p>B 3</p>"]);
-  assert.match(played, /matchup--full/);
-  assert.equal(text(played), "A 7 vs B B 3"); // B, without colors: its initials, then its details
-  assert.match(played, /mark--initials/);
+  assert.match(matchupHelmets("Louisville", art("Louisville"), "Kosciusko", colors, "at", ["", ""]), /matchup__helmet--plain is-flipped/);
+  const plain = matchupHelmets("A", colors, "B", {}, "vs", ["<p>A 7</p>", "<p>B 3</p>"]);
+  assert.match(plain, /mark--initials/);
+  assert.equal(text(plain), "A 7 vs B B 3"); // B, without colors: its initials, then its details
 });
 
 test("provenance carries the odds mode by glyph and type, not color", () => {

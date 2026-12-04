@@ -221,16 +221,14 @@ export function sizedImage(url, width) {
 }
 
 /**
- * Two teams' helmets facing each other, for a game with both teams known: *left* (the visitor, or the
- * first-named team at a neutral site) facing right, *joiner* ("at" or "vs"), then *right* (the home team)
- * facing left. Each is its artwork facing that way, else a helmet in its colors turned that way, else
- * its initials; the helmets are decorative (the sheet's title names both teams, in this order).
- * *details* ([left, right], HTML) go under each helmet: a played game's teams, its score and their
- * seeds, which makes this the game's whole view. Without *details* it's "" unless at least one team has
- * artwork (two plain helmets add nothing to the rows under them).
+ * A game with both teams known, as its sheet shows it: the two teams' helmets facing each other, *left*
+ * (the visitor, or at a neutral site the team that isn't the designated home team) facing right,
+ * *joiner* ("at" or "vs"), then *right* (the home team) facing left, and under each helmet *details*
+ * ([left, right], HTML: the team's name, score, seed, record). A helmet is the team's artwork facing that
+ * way, else a helmet in its colors turned that way, else its initials; decorative, as the details name
+ * the team.
  */
-export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details = null) {
-  if (!details && !leftTeam?.helmet_url && !rightTeam?.helmet_url) return "";
+export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details) {
   const helmet = (name, team, facing) => {
     const url = facing === "right" ? team?.helmet_right_url : team?.helmet_left_url;
     if (url) return `<img class="matchup__helmet" src="${esc(sizedImage(url, 320))}" alt="" width="160" height="136">`;
@@ -238,9 +236,9 @@ export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details
     if (colors) return `<span class="matchup__helmet matchup__helmet--plain${facing === "left" ? " is-flipped" : ""}" aria-hidden="true">${genericHelmet(colors, 120)}</span>`;
     return `<span class="matchup__helmet matchup__helmet--plain" aria-hidden="true"><span class="mark mark--initials mark--lg">${esc(initials(name))}</span></span>`;
   };
-  const side = (name, team, facing, more) => `<div class="matchup__side">${helmet(name, team, facing)}${more ?? ""}</div>`;
-  return `<div class="matchup${details ? " matchup--full" : ""}">${side(left, leftTeam, "right", details?.[0])}`
-    + `<span class="matchup__joiner" aria-hidden="true">${esc(joiner)}</span>${side(right, rightTeam, "left", details?.[1])}</div>`;
+  const side = (name, team, facing, more) => `<div class="matchup__side">${helmet(name, team, facing)}${more}</div>`;
+  return `<div class="matchup">${side(left, leftTeam, "right", details[0])}`
+    + `<span class="matchup__joiner" aria-hidden="true">${esc(joiner)}</span>${side(right, rightTeam, "left", details[1])}</div>`;
 }
 
 /**

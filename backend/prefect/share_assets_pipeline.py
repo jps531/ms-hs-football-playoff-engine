@@ -90,6 +90,7 @@ from backend.helpers.image_jobs import (
     draw_images,
     sweep,
 )
+from backend.helpers.marks import with_art
 from backend.helpers.region_image import playoff_road, region_playoffs, region_seeds
 from backend.helpers.share_cards import (
     SITE_CARD_ALT,
@@ -141,7 +142,6 @@ from backend.helpers.static_pages import (
     sitemap_xml,
     website_ld,
 )
-from backend.helpers.marks import with_art
 from backend.prefect.share_regions import maps_example, write_regions
 
 API_URL = os.environ.get("SHARE_API_URL", "http://api:8000/api/v1")

@@ -269,6 +269,15 @@ export function quarterfinalHost(x, homesX, y, homesY, season) {
 }
 
 /**
+ * The championship game's designated home team, though it's played at a neutral site: "a" (the North
+ * half's team) in even years, "b" (the South's) in odd years. static_pages.py's championship_home()
+ * says the same.
+ */
+export function championshipHome(season) {
+  return season % 2 === 0 ? "a" : "b";
+}
+
+/**
  * Why one of two positions hosts a game: the MHSAA rule that decides it, as
  * data, { host: "x" | "y", rule, homesX, homesY, homeGames }. The same rules, in the same
  * order, as secondRoundHost, quarterfinalHost and semifinalHost (a test holds

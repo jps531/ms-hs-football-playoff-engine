@@ -1360,6 +1360,19 @@ def test_a_helmet_mark_asks_cloudinary_for_its_size():
     from backend.helpers.static_pages import _mark, sized_image
 
     url = "https://res.cloudinary.com/x/image/upload/helmets/right/Raleigh_2020_1"
-    assert sized_image(url, 96) == "https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/helmets/right/Raleigh_2020_1"
+    sized = "https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/helmets/right/Raleigh_2020_1"
+    assert sized_image(url, 96) == sized
     assert sized_image("https://example.com/h.png", 96) == "https://example.com/h.png"
-    assert 'src="https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/helmets' in _mark("Raleigh", {"helmet_url": url})
+    assert f'src="{sized}"' in _mark("Raleigh", {"helmet_url": url})
+
+
+def test_the_championships_designated_home_team_is_listed_last_at_its_neutral_site():
+    """The championship is "vs" at a neutral site, but its designated home team (the North's in even years,
+    the South's in odd years) goes last, as app.js's gameOrder puts it; without a season, as before."""
+    from backend.helpers.static_pages import _game_order, championship_home
+
+    final = next(g for g in BRACKET if g["id"] == "final")
+    assert (championship_home(2026), championship_home(2025)) == ("a", "b")
+    assert _game_order(final, "neutral", 2026) == (["b", "a"], "vs")
+    assert _game_order(final, "neutral", 2025) == (["a", "b"], "vs")
+    assert _game_order(final, "neutral") == (["a", "b"], "vs")
