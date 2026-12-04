@@ -5,6 +5,11 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.52.1
+
+- **Reporting a score on a phone:** the date field fits the sheet, rather than running off its right
+  edge.
+
 ## 1.52.0
 
 The Maps' Timeline and maps, on a phone especially.
