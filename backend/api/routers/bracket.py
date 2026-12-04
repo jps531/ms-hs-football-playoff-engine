@@ -149,6 +149,7 @@ async def get_bracket(
         season=season, class_=class_,
         bracket_layout=bracket_layout,
         teams=entries,
+        game_helmets=state.game_helmets if state is not None else [],
     )
 
 
@@ -364,4 +365,5 @@ async def simulate_bracket(
         season=season, class_=class_,
         bracket_layout=bracket_layout,
         teams=entries,
+        game_helmets=state.game_helmets if state is not None else [],
     )

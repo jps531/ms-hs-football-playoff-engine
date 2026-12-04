@@ -34,7 +34,7 @@ import {
 import {
   sideLabel, layoutResults, occupants, lockedTeam, gameState, hosting, matchups as gameMatchups,
   teamInGame, opponentsFor, pathGames, bracketStructure, positionName, treeColumns, treeLayout, roundPicks, shownFirst, byeSide, pathTo,
-  matchupWays, championOdds, projectedChampion, hostRule, hostReason, championshipHome,
+  matchupWays, championOdds, projectedChampion, hostRule, hostReason, championshipHome, gameHelmets, teamInGameHelmet,
 } from "./bracket.js";
 import {
   outcomeCards, insightCards, oddsFor, hasProjectedOdds, completeScenarioCards, seedNeeds, allOf, seedsTogether,
@@ -1421,7 +1421,8 @@ async function bracketView(ctx) {
     if (first) bracketUi.half = first.half;
   }
   bracketData = {
-    games, results: layoutResults(layoutRes?.bracket_layout), teams, seeds, records, mode, focus: ctx.team, clazz, season, date, currentSeason: ctx.currentSeason,
+    games, results: layoutResults(layoutRes?.bracket_layout), teams, seeds, records, mode,
+    helmets: gameHelmets(layoutRes?.game_helmets), // a helmet set for one game wins over the team's usual one focus: ctx.team, clazz, season, date, currentSeason: ctx.currentSeason,
     // Where the championship game is played, and when it starts (kickoff, when known).
     venue: venues?.[0]?.location ? { ...venues[0].location, kickoff: venues[0].kickoff ?? null } : null,
     asOf: matchupRes.as_of_date,
@@ -1578,9 +1579,14 @@ function treeCard(game, path) {
  * with the chance of that exact game. The home team still goes last.
  */
 function focusRows(game, here) {
-  const { focus, teams } = bracketData;
+  const { focus } = bracketData;
   const opp = opponentsFor(game, focus, bracketData.mode);
   const top = opp[0];
+  // A set game (both teams locked in) draws each with the helmet set for it, if there is one.
+  const set = Boolean(lockedTeam(game.side_a) && lockedTeam(game.side_b)) && top;
+  const teams = set
+    ? { [focus]: gameTeam(focus, top.opponent), [top.opponent]: gameTeam(top.opponent, focus) }
+    : bracketData.teams;
   // First round: each side is one region/seed, so say which finish puts the
   // team (and its opponent) here.
   const firstRound = game.side_a.feeders.length === 1 && game.side_b.feeders.length === 1;
@@ -1598,6 +1604,16 @@ function focusRows(game, here) {
   return `${teamRow("")}${oppRow("vs")}`;
 }
 
+/** The team known on *sideKey* of *game*: its locked team, or once played, the winner or loser there. */
+function knownTeam(game, sideKey, result) {
+  return lockedTeam(sideKey === "a" ? game.side_a : game.side_b) ?? (result ? (sideKey === "a" ? result.winner : result.loser) : null);
+}
+
+/** *team* as drawn in its game against *opponent* (null: not known yet): the helmet set for that game, else its own. */
+function gameTeam(team, opponent) {
+  return teamInGameHelmet(bracketData.teams, bracketData.helmets, team, opponent);
+}
+
 /** One row of a compact card. */
 function treeLine(gutter, team, name, teams, sub, value, cls) {
   return `<span class="trow${cls}">
@@ -1611,7 +1627,9 @@ function treeLine(gutter, team, name, teams, sub, value, cls) {
 function treeRow(game, sideKey, result, gutter) {
   const { mode, focus, teams } = bracketData;
   const side = sideKey === "a" ? game.side_a : game.side_b;
-  const row = (cls, team, name, sub, value) => treeLine(gutter, team, name, teams, sub, value, `${cls}${team && team === focus ? " is-focus" : ""}`);
+  // Once both teams are known, each one's mark is the helmet set for this game, if there is one.
+  const opponent = knownTeam(game, sideKey === "a" ? "b" : "a", result);
+  const row = (cls, team, name, sub, value) => treeLine(gutter, team, name, team ? { [team]: gameTeam(team, opponent) } : teams, sub, value, `${cls}${team && team === focus ? " is-focus" : ""}`);
   if (result) {
     const team = lockedTeam(side) ?? (sideKey === "a" ? result.winner : result.loser);
     const won = team === result.winner;
@@ -2294,7 +2312,7 @@ function sheetHtml(id) {
       <button type="button" class="game-sheet__close" data-sheet-close>${CLOSE}<span class="visually-hidden">Close</span></button>
     </div>
     <div class="game-sheet__body">
-      ${matchup ? matchupHelmets(known[0], bracketData.teams[known[0]], known[1], bracketData.teams[known[1]], joiner, known.map((t) => matchupTeam(t, result))) : ""}
+      ${matchup ? matchupHelmets(known[0], gameTeam(known[0], known[1]), known[1], gameTeam(known[1], known[0]), joiner, known.map((t) => matchupTeam(t, result))) : ""}
       <div class="bgame bgame--sheet">
         ${matchup ? "" : bracketSide(game, order[0], result, host)}
         ${bye || matchup ? "" : `<div class="bgame__vs" aria-hidden="true"><span>${joiner}</span></div>

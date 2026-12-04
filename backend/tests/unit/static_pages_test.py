@@ -1376,3 +1376,21 @@ def test_the_championships_designated_home_team_is_listed_last_at_its_neutral_si
     assert _game_order(final, "neutral", 2026) == (["b", "a"], "vs")
     assert _game_order(final, "neutral", 2025) == (["a", "b"], "vs")
     assert _game_order(final, "neutral") == (["a", "b"], "vs")
+
+
+def test_a_helmet_set_for_a_game_marks_the_team_in_that_game_only():
+    """with_game_helmets keys a team as drawn in one game "school|opponent" (bracket.js's gameHelmets); the
+    tree's cards use it once both teams are known."""
+    from backend.helpers.static_pages import _tree_row, team_in_game, with_game_helmets
+
+    teams = with_game_helmets(
+        {"Raleigh": {"school": "Raleigh", "helmet_url": "https://x/maroon.png"}},
+        [{"school": "Raleigh", "opponent": "Mize", "helmet_url": "https://x/white.png", "helmet_left_url": None, "helmet_right_url": "https://x/white.png"}],
+    )
+    assert team_in_game(teams, "Raleigh", "Mize")["helmet_url"] == "https://x/white.png"
+    assert team_in_game(teams, "Raleigh", "Magee")["helmet_url"] == "https://x/maroon.png"
+    assert team_in_game(teams, "Raleigh", None)["helmet_url"] == "https://x/maroon.png"
+    ctx = {**BRACKET_CTX, "teams": teams}
+    played = {"winner": "Raleigh", "loser": "Mize", "winner_score": 35, "loser_score": 7}
+    assert "white.png" in _tree_row(BRACKET[0], "a", played, "", ctx)
+    assert "maroon.png" in _tree_row(BRACKET[0], "a", None, "", ctx)  # Mize isn't sure to be there yet

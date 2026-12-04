@@ -317,7 +317,7 @@ A new season's playoff bracket format (`playoff_formats` and `playoff_format_slo
 | PATCH | `/helmets/{id}` | Partial update of any metadata field (not image columns), including `is_primary`. Only provided fields are written |
 | DELETE | `/helmets/{id}` | Delete a helmet design. Any games referencing it have `helmet_design_id` set to NULL automatically |
 
-**Primary helmet & display resolution order** — `is_primary` marks a school's default design; the DB enforces at most one primary per school (partial unique index), and setting `is_primary: true` via `POST`/`PATCH` atomically clears any existing primary for that school first. This is the single source of truth for how the frontend and OG share-card rendering should pick a helmet to display, in order:
+**Primary helmet & display resolution order** — `is_primary` marks a school's default design **for the seasons it covers**: a school can have one primary per season (e.g. a 2022–2024 primary and a 2025– primary). Making a design primary via `POST`/`PATCH` (or changing a primary design's seasons) clears `is_primary` on the school's other designs that cover any of the same seasons; primaries for other seasons are kept. This is the single source of truth for how the frontend and OG share-card rendering should pick a helmet to display, in order:
 
 1. The game's explicit `helmet_design_id` assignment (`GET /games`'s `helmet_a`/`helmet_b`, or `PUT /games/{school}/{date}/helmet`) — never overridden by primary/fallback logic.
 2. The school's primary design that covers the relevant season — `GET /teams/{team}/helmets/resolved?season=`.

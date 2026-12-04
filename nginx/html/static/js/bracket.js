@@ -703,3 +703,24 @@ export function treeLayout(cols, focus, pitch, card) {
   const height = Math.max(0, ...centers.slice(k).map(bottom));
   return { centers, height };
 }
+
+/**
+ * The helmets moderators set for teams in this bracket's games (/bracket's game_helmets), by
+ * "school|opponent": { helmet_url, helmet_left_url, helmet_right_url }.
+ */
+export function gameHelmets(list) {
+  const out = new Map();
+  for (const h of list ?? []) {
+    out.set(`${h.school}|${h.opponent}`, { helmet_url: h.helmet_url, helmet_left_url: h.helmet_left_url, helmet_right_url: h.helmet_right_url });
+  }
+  return out;
+}
+
+/**
+ * *team*'s record from *teams* as drawn in its game against *opponent*: with the helmet set for that
+ * game, when *helmets* (gameHelmets) has one, else its usual helmet.
+ */
+export function teamInGameHelmet(teams, helmets, team, opponent) {
+  const set = opponent ? helmets?.get(`${team}|${opponent}`) : null;
+  return set ? { ...teams?.[team], ...set } : teams?.[team];
+}

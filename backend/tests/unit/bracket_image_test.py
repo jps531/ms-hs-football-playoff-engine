@@ -214,3 +214,28 @@ def test_the_champions_helmet_artwork_sits_between_the_trophy_and_the_championsh
     assert max(cup) < min(art)  # the trophy over the helmet
     plain = render_bracket_image(3, 2025, BRACKET, results, SEEDS, "all", True, "x", {})
     assert not any(px == blue for px in plain.getdata())
+
+
+def test_a_helmet_set_for_a_game_is_drawn_in_that_game_and_over_the_trophy():
+    """Both teams known: each row carries its opponent, so its mark is the helmet set for that game (a
+    "school|opponent" entry in teams); the champion's artwork is the one set for the final."""
+    from backend.helpers import bracket_image
+    from backend.helpers.static_pages import with_game_helmets
+
+    results = {"N-0-0": {"winner": "Raleigh", "loser": "Mize", "winner_score": 35, "loser_score": 7}}
+    rows = bracket_image._rows(BRACKET[0], results, SEEDS, picks_for(BRACKET, results), True)
+    assert {r["name"]: r["vs"] for r in rows} == {"Raleigh": "Mize", "Mize": "Raleigh"}
+    open_rows = bracket_image._rows(BRACKET[0], {}, SEEDS, picks_for(BRACKET, {}), False)
+    assert not any("vs" in r for r in open_rows)  # Mize is only a pick: no game helmet yet
+
+    teams = with_game_helmets(
+        {"Raleigh": {"school": "Raleigh", "helmet_url": "maroon"}},
+        [{"school": "Raleigh", "opponent": "Mize", "helmet_url": "white", "helmet_left_url": None, "helmet_right_url": "white"}],
+    )
+    seen = []
+    from unittest.mock import patch
+
+    with patch.object(bracket_image, "helmet_art", lambda url, *a: seen.append(url)):
+        bracket_image._champion_art({"final": {"winner": "Raleigh", "loser": "Mize"}}, teams)
+        bracket_image._champion_art({"final": {"winner": "Raleigh", "loser": "Magee"}}, teams)
+    assert seen == ["white", "maroon"]

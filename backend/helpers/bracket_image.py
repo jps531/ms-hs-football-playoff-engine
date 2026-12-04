@@ -45,6 +45,7 @@ from backend.helpers.static_pages import (
     projected_champion,
     round_picks,
     settled_host,
+    team_in_game,
     tree_columns,
     venue_name,
 )
@@ -207,9 +208,10 @@ class _Painter:
         for i, view in enumerate(rows):
             self._row(view, x, top + 3 + i * self.row_h)
 
-    def _mark(self, team: str, x: float, mid: float) -> None:
-        """A team's helmet in its colors; its initials when it has no colors."""
-        _mark(self.img, self.draw, self.theme, self.teams, team, x, mid, self.mark)
+    def _mark(self, team: str, x: float, mid: float, opponent: str | None = None) -> None:
+        """A team's helmet (the one set for its game against *opponent*, if any) or one in its colors; its
+        initials when it has no colors."""
+        _mark(self.img, self.draw, self.theme, self.teams, team, x, mid, self.mark, opponent)
 
     def _row(self, view: dict, x: float, top: float) -> None:
         """One side: its helmet and name (and seed or position under it), then its score or chance on the right."""
@@ -219,7 +221,7 @@ class _Painter:
         mid = top + self.row_h / 2
         value_w = 0.0
         if view["kind"] in ("won", "lost", "locked", "pick") and view["name"]:
-            self._mark(view["name"], x + pad, mid)
+            self._mark(view["name"], x + pad, mid, view.get("vs"))
             x += self.mark + 10
         if view["score"] is not None:
             font = self.name if view["kind"] == "won" else self.name_light
@@ -276,11 +278,14 @@ class _Painter:
         )
 
 
-def _mark(img: Image.Image, draw, t: Theme, teams: dict, team: str, x: float, mid: float, size: int) -> None:
-    """*team*'s helmet (its artwork, else one in its colors), *size* px, its left at *x* and centered on
-    *mid*; its initials in a circle when it has neither."""
+def _mark(
+    img: Image.Image, draw, t: Theme, teams: dict, team: str, x: float, mid: float, size: int, opponent: str | None = None
+) -> None:
+    """*team*'s helmet (its artwork, the one set for its game against *opponent* when *teams* has one, else
+    one in its colors), *size* px, its left at *x* and centered on *mid*; its initials in a circle when it
+    has neither."""
     top = round(mid - size / 2)
-    icon = team_icon(teams.get(team), size, t.pale_edge)
+    icon = team_icon(team_in_game(teams, team, opponent), size, t.pale_edge)
     if icon is not None:
         img.paste(icon, (round(x), top), icon)
         return
@@ -292,7 +297,11 @@ def _rows(game: dict, results: dict, seeds: dict, picks: dict, blank: bool, seas
     """Both sides of a game, top to bottom as the bracket page orders them (home team last; the championship's
     designated home team, in *season*)."""
     order, _ = _game_order(game, settled_host(game, MODE), season)
-    return [slot(game, k, results, seeds, picks, blank) for k in order]
+    views = [slot(game, k, results, seeds, picks, blank) for k in order]
+    # Both teams known (played or locked in): each is drawn in the helmet set for this game, if any.
+    if all(v["kind"] in ("won", "lost", "locked") and v["name"] for v in views):
+        views[0]["vs"], views[1]["vs"] = views[1]["name"], views[0]["name"]
+    return views
 
 
 def _header(draw, t: Theme, pad: int, title: str, subtitle: str) -> float:
@@ -342,8 +351,10 @@ CROWN_GAP = 20
 
 def _champion_art(results: dict, teams: dict) -> Image.Image | None:
     """The champion's helmet artwork for over its championship game, or None (not played, or no artwork)."""
-    champion = (results.get("final") or {}).get("winner")
-    url = (teams.get(champion) or {}).get("helmet_url") if champion else None
+    final = results.get("final") or {}
+    champion = final.get("winner")
+    # The helmet it wore in the championship game, when one was set for it.
+    url = (team_in_game(teams, champion, final.get("loser")) or {}).get("helmet_url") if champion else None
     return helmet_art(url, CHAMP_HELMET, CHAMP_HELMET_H) if url else None
 
 
