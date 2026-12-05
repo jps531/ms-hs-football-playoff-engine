@@ -62,7 +62,7 @@ import json
 import os
 import tempfile
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -121,6 +121,7 @@ from backend.helpers.share_cards import (
     team_title,
 )
 from backend.helpers.static_pages import (
+    CENTRAL,
     bracket_body,
     bracket_path,
     bracket_preview_html,
@@ -423,7 +424,14 @@ def build_share_assets(
     )
     _write_text(
         out_dir / "body" / "site.html",
-        landing_body(featured, teams, scenario_example, insight_example, regions_example),
+        landing_body(
+            featured,
+            teams,
+            scenario_example,
+            insight_example,
+            regions_example,
+            _champions(fetch, season, all_seasons, class_dates, teams, today),
+        ),
     )
     if written["regions"]:
         _write_text(out_dir / "sitemap.xml", sitemap_xml(site_url, sitemap))
@@ -728,6 +736,69 @@ def _payloads_on(
             "date": day,
         }
     return out
+
+
+def _central_day(iso: str | None) -> date | None:
+    """The day, in Mississippi, of an ISO time (a kickoff); None when there's none or it can't be read."""
+    try:
+        return datetime.fromisoformat(str(iso)).astimezone(CENTRAL).date() if iso else None
+    except ValueError:
+        return None
+
+
+def _champions(
+    fetch: Fetch, season: int, all_seasons: list[int], class_dates: dict[int, list[dict]], teams: dict, today: date
+) -> dict | None:
+    """The state champions for the front page (static_pages.champions_section), or None. *season*'s, from
+    the day its first championship game kicks off (or one has a score); before that, the season before's,
+    until *season*'s first games (*class_dates*). Each class's championship from its bracket, and each
+    team as drawn in it: the helmet set for that game, else its usual one (*teams*, for *season*)."""
+    started = any(
+        d.get("kind") == "games" and str(d.get("date")) <= today.isoformat()
+        for dates in class_dates.values()
+        for d in dates
+    )
+    for shown, past in ((season, False), (season - 1, True)):
+        if past and (started or shown not in all_seasons):
+            return None
+        rows = fetch(f"/championships?season={shown}") or []
+        games, helmets = [], []
+        for row in sorted(rows, key=lambda r: r["class_"]):
+            bracket = fetch(f"/bracket?season={shown}&class={row['class_']}") or {}
+            final = (bracket.get("bracket_layout") or {}).get("championship") or {}
+            result = final.get("result") or None
+            games.append(
+                {
+                    "clazz": row["class_"],
+                    "north": (final.get("north_participant") or {}).get("school"),
+                    "south": (final.get("south_participant") or {}).get("school"),
+                    "result": {
+                        "winner": result["winner"]["school"],
+                        "loser": (result.get("loser") or {}).get("school"),
+                        "winner_score": result.get("winner_score"),
+                        "loser_score": result.get("loser_score"),
+                    }
+                    if result and (result.get("winner") or {}).get("school")
+                    else None,
+                    "kickoff": row.get("kickoff"),
+                    "venue": row.get("location"),
+                }
+            )
+            helmets += bracket.get("game_helmets") or []
+        days = [d for g in games if (d := _central_day(g["kickoff"]))]
+        if not past and not (any(g["result"] for g in games) or (days and min(days) <= today)):
+            continue
+        if not games:
+            return None
+        usual = teams if not past else {t["school"]: t for t in fetch(f"/teams?season={shown}") or []}
+        return {
+            "season": shown,
+            "games": games,
+            "teams": with_game_helmets(usual, helmets),
+            "today": today,
+            "past": past,
+        }
+    return None
 
 
 def _game_teams(teams: dict, bracket: dict | None) -> dict:
