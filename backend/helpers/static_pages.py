@@ -2516,7 +2516,7 @@ def region_shot(season: int, clazz: int, region: int, payload: dict, mode: str) 
 
     return share_shot(
         "region",
-        "Share this region race",
+        "Share this region",
         src("light"),
         src("dark"),
         name=f"region-{region}-{clazz}a-overview-{season}{'-tossup' if m == 'tossup' else ''}.png",

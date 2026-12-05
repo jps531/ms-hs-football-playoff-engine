@@ -17,7 +17,7 @@ Search engines: past seasons, helmets and images.
   mascot ("South Panola Tigers helmet").
 - **The sitemap lists each page's pictures** for image search: its link preview, a bracket's whole
   bracket, a region's overview, the helmets on a region page and the front page's champions.
-- **Share this bracket, Share this region race:** at the foot of every bracket and region page, its
+- **Share this bracket, Share this region:** at the foot of every bracket and region page, its
   picture to share (the whole bracket, the region's standings), saying what it shows ("The 2026
   Class 6A bracket with every round's results through South Panola's 34–3 state title win over
   Picayune"), with Share image (the share sheet) and Download. In the page's light or dark theme.

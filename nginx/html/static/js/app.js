@@ -1019,7 +1019,7 @@ function regionShot(headline, final) {
   const c = regionShareDefaults({ mode, modes, dark: false });
   const src = (theme) => `${regionImagePath(season, clazz, region, { ...c, theme })}?v=${encodeURIComponent(asOf ?? "")}`;
   return shareShot({
-    what: "region", title: "Share this region race", light: src("light"), dark: src("dark"),
+    what: "region", title: "Share this region", light: src("light"), dark: src("dark"),
     name: regionImageName(season, clazz, region, c), ...regionShotText(season, clazz, region, { headline, final }),
   });
 }

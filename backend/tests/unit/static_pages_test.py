@@ -1592,7 +1592,7 @@ class TestShareShot:
 
     def test_the_region_page_ends_with_its_overview(self):
         html = region_body(3, 6, _region(), STAMP, "projected", {}, None, 2026)
-        assert "Share this region race" in html
+        assert "Share this region" in html
         assert 'src="/static/region/2026/3a-6-overview-projected-light.png?v=2026-10-09"' in html
         assert 'download="region-6-3a-overview-2026.png"' in html
         assert "Region 6-3A’s standings: Raleigh clinches the region with a win over Seminary &lt;Friday&gt;." in html
