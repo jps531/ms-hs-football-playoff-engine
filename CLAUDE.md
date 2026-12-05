@@ -18,7 +18,8 @@ applies; this file adds what it doesn't say. Every doc is listed in [docs/README
   `nginx/html/static/js/combobox.js`) rather than making new ones, and check the headings and
   subheadings around a change for anything that now reads oddly.
 - Don't offer an option that can't apply: leave it out rather than greying it out.
-- The site says **"Regions"** for every season, including 1984–1986, when the MHSAA called them districts.
+- The site says **"Regions"** for every season, including the mid-1980s ones that newspapers and AHSFHS
+  call districts.
 
 ## Pull requests
 
