@@ -14,6 +14,7 @@ import {
   oddsCell, provenance, statusBadges, teamMark, matchupHelmets, teamLabel, scenarioCard, classScrubber, chevronIcon,
   ODDS_MODES, modeLabel, tableMode, infoButton, gameCard, outcomeScenarioCard, whyTies, breadcrumbs,
   conditionGroups, allOfConditions, conditionsThen, championBanner, finalNote, championLine, venueName,
+  SHARE_ICON, shareShot, bracketShotText, regionShotText,
 } from "./components.js";
 import { combobox, comboboxForm } from "./combobox.js";
 import {
@@ -1005,7 +1006,22 @@ async function regionView(ctx) {
     ${remaining.length ? scenariosSection(data, teams, cardProv, mode, focus, !data.scenarios?.length) : ""}
     ${data.scenarios?.length ? allScenariosSection(data.scenarios, teams, focus, mode, cardProv.odds, `Region ${region}-${clazz}A`) + scenarioReport(focus) : ""}
     ${results.length ? gamesSection("results", "Completed games", results, teams, focus) : ""}
+    ${regionShare ? regionShot(data.headline, !remaining.length) : ""}
   </div>`;
+}
+
+/**
+ * The foot of a region page: its overview image (the one its share sheet opens on), "Region 1-6A’s final
+ * standings: <headline>", Share and Download. *final*: its region games are all played.
+ */
+function regionShot(headline, final) {
+  const { season, clazz, region, asOf, modes, mode } = regionShare;
+  const c = regionShareDefaults({ mode, modes, dark: false });
+  const src = (theme) => `${regionImagePath(season, clazz, region, { ...c, theme })}?v=${encodeURIComponent(asOf ?? "")}`;
+  return shareShot({
+    what: "region", title: "Share this region race", light: src("light"), dark: src("dark"),
+    name: regionImageName(season, clazz, region, c), ...regionShotText(season, clazz, region, { headline, final }),
+  });
 }
 
 // label: the column header; seed: the same odds in the expanded row; full:
@@ -1465,7 +1481,21 @@ async function bracketView(ctx) {
       ${focusNote}
     </header>
     <div id="bracket-host">${bracketHtml()}</div>
+    ${bracketData.share ? bracketShot() : ""}
   </div>`;
+}
+
+/** The foot of a bracket page: the whole bracket's image (as its share sheet opens on it), what it shows, Share and Download. */
+function bracketShot() {
+  const { mode, share, season, clazz, asOf, results } = bracketData;
+  const c = { ...shareDefaults({ half: "both", mode, versions: share, dark: false }), view: "all" };
+  const src = (theme) => `${bracketImagePath(season, clazz, { ...c, theme })}?v=${encodeURIComponent(asOf ?? "")}`;
+  const played = Object.keys(results).length > 0;
+  return shareShot({
+    what: "bracket", title: "Share this bracket", light: src("light"), dark: src("dark"),
+    name: bracketImageName(season, clazz, c),
+    ...bracketShotText(season, clazz, { final: results.final ?? null, odds: c.version === "odds", played }),
+  });
 }
 
 const HALF_NAMES = { N: "North", S: "South" };
@@ -1814,7 +1844,7 @@ function rerenderBracket() {
 // can, else a download, or the image's link copied. Each page describes its
 // images with a spec (bracketShareSpec, regionShareSpec); the sheet is one.
 
-const SHARE_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3"/><path d="M6.5 6.5 10 3l3.5 3.5"/><path d="M5 9.5H4.5A1.5 1.5 0 0 0 3 11v4.5A1.5 1.5 0 0 0 4.5 17h11a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H15"/></svg>';
+// SHARE_ICON is components.js's (the page's own Share sections use it too).
 
 let shareSheet = null;
 let shareSpec = null; // what the open sheet shares (a page's spec)

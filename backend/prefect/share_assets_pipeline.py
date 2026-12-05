@@ -341,7 +341,7 @@ def build_share_assets(
             }
             if played:
                 region_game_days[(clazz, region)] = sorted(date.fromisoformat(str(d)[:10]) for d, _ in played)
-            body = region_body(clazz, region, payload, f"{season} season · {r_stamp}", r_mode, teams, games)
+            body = region_body(clazz, region, payload, f"{season} season · {r_stamp}", r_mode, teams, games, season)
             region_payloads[(clazz, region)] = {
                 "standings": payload,
                 "stamp": f"{season} season · {r_stamp}",
@@ -576,6 +576,8 @@ def _write_past_season(
                 "teams": _game_teams(teams, layout_payload),
                 "season": season,
                 "venue": _venue(fetch, season, clazz),
+                "as_of": matchups.get("as_of_date"),
+                "current": False,
             }
             body = bracket_body(clazz, games, ctx, stamp)
             if body:
@@ -613,7 +615,7 @@ def _write_past_season(
             r_stamp = f"{season} season · {provenance(r_as_of, dates, r_mode, today)}"
             _write_text(
                 out_dir / "body" / f"{name}.html",
-                season_links(region_body(clazz, region, payload, r_stamp, r_mode, teams, region_games), season),
+                season_links(region_body(clazz, region, payload, r_stamp, r_mode, teams, region_games, season), season),
             )
             pages.append((path, r_as_of, _region_images(site_url, clazz, region, season, payload, teams, past=True)))
             jobs += _region_image_jobs(
@@ -1049,6 +1051,8 @@ def _write_bracket_assets(
             "teams": teams_by_school or {},
             "season": season,
             "venue": venue,
+            "as_of": matchups.get("as_of_date"),
+            "current": True,
         }
         page_body = bracket_body(clazz, games, ctx, f"{season} season · {stamp}")
         if page_body:

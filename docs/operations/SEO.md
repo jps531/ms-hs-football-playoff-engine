@@ -39,6 +39,9 @@ outside the code.
   (`/static/bracket/{season}/{class}a-all-*-light.png`), a region page's overview
   (`/static/region/{season}/{class}a-{region}-overview-*-light.png`) and its teams' helmets, the
   front page's champions' helmets, and each Regions page its map (`/static/regions/{season}/{class}a-light.png`).
+- **Each bracket and region page shows its image to share** at its foot ("Share this bracket", "Share
+  this region race"; `static_pages.share_shot`, `components.js` `shareShot`), its alt text naming the
+  class, year and result, so the image is on the page that describes it.
 - **Helmets say whose they are.** Every helmet image's alt text names the school and its mascot
   ("South Panola Tigers helmet"; `static_pages.helmet_alt`, `components.js` `helmetAlt`).
 - **Not indexed:** the API, its docs, `/moderate`, `/feedback` (an

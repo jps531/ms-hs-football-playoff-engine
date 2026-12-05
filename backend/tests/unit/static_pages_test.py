@@ -12,6 +12,7 @@ from backend.helpers.static_pages import (
     PITCH,
     bracket_body,
     bracket_preview_html,
+    bracket_shot_text,
     bracket_trail,
     breadcrumb_ld,
     breadcrumb_nav,
@@ -28,6 +29,7 @@ from backend.helpers.static_pages import (
     locked_seeds,
     pick_featured,
     region_body,
+    region_shot_text,
     region_trail,
     round_picks,
     side_label,
@@ -1550,3 +1552,50 @@ def test_the_sitemap_lists_the_helmets_the_page_shows():
     images = champions_images(_champions())
     assert images and all("c_limit,w_320,f_auto" in u or "c_limit,w_160,f_auto" in u for u in images)
     assert champions_images(None) == []
+
+
+class TestShareShot:
+    """The page's image to share at its foot, word for word as components.js's shareShot draws it."""
+
+    def test_a_finished_bracket_names_the_title_game(self):
+        final = {"winner": "South Panola", "loser": "Picayune", "winner_score": 34, "loser_score": 3}
+        assert bracket_shot_text(2026, 6, final, played=True) == {
+            "alt": "2026 MHSAA Class 6A football playoff bracket: South Panola beat Picayune 34–3 in the state championship.",
+            "caption": "The 2026 Class 6A bracket with every round’s results through South Panola’s 34–3 state title "
+            "win over Picayune. Share it or save it.",
+        }
+        assert (
+            bracket_shot_text(2026, 3, None, odds=True, played=True)["caption"]
+            == "The 2026 Class 3A bracket with the results so far and the Projected odds. Share it or save it."
+        )
+
+    def test_a_region_says_whether_its_standings_are_final(self):
+        assert region_shot_text(2026, 6, 1, "A won the region.", True)["caption"] == (
+            "Region 1-6A’s final standings: A won the region. Share it or save it."
+        )
+        assert region_shot_text(2026, 6, 1, None, False)["caption"] == "Region 1-6A’s standings. Share it or save it."
+
+    def test_the_bracket_page_ends_with_its_image(self):
+        ctx = {**BRACKET_CTX, "season": 2026, "as_of": "2026-11-07", "current": True}
+        html = bracket_body(3, BRACKET, ctx, "x")
+        assert html.endswith("</section></div>\n")
+        assert '<h2 class="section-title share-shot__title" id="share-shot-title">Share this bracket</h2>' in html
+        assert 'src="/static/bracket/2026/3a-all-odds-light.png?v=2026-11-07"' in html
+        assert 'src="/static/bracket/2026/3a-all-odds-dark.png?v=2026-11-07"' in html
+        assert 'download="class-3a-bracket-2026.png"' in html
+        assert 'data-share-open="bracket"' in html
+        # A past season's is drawn without odds; no date, no image.
+        past = bracket_body(3, BRACKET, {**ctx, "season": 2025, "current": False}, "x")
+        assert "/static/bracket/2025/3a-all-blank-light.png" in past
+        assert 'download="class-3a-bracket-2025-blank.png"' in past
+        assert "share-shot" not in bracket_body(3, BRACKET, {**BRACKET_CTX, "season": 2026}, "x")
+
+    def test_the_region_page_ends_with_its_overview(self):
+        html = region_body(3, 6, _region(), STAMP, "projected", {}, None, 2026)
+        assert "Share this region race" in html
+        assert 'src="/static/region/2026/3a-6-overview-projected-light.png?v=2026-10-09"' in html
+        assert 'download="region-6-3a-overview-2026.png"' in html
+        assert "Region 6-3A’s standings: Raleigh clinches the region with a win over Seminary &lt;Friday&gt;." in html
+        done = region_body(3, 6, _region(remaining_games=[]), STAMP, "tossup", {}, None, 2026)
+        assert "Region 6-3A’s final standings" in done and "overview-tossup-dark.png" in done
+        assert "share-shot" not in region_body(3, 6, _region(), STAMP, "projected", {})

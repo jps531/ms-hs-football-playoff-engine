@@ -2050,6 +2050,27 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .share-sheet__pager { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 14px; }
 .share-sheet__pager .share-sheet__secondary { flex: none; min-width: 44px; padding: 0 12px; font-size: 20px; }
 
+/* The foot of a bracket or region page: its image to share (components.js shareShot), what it shows,
+   Share and Download. The page's theme shows one of the two images, and the Download link for it. */
+.share-shot {
+  margin: 32px 0 8px; padding: 20px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-card);
+  display: grid; grid-template-columns: minmax(0, 300px) minmax(220px, 1fr); gap: 20px; align-items: start;
+}
+.share-shot__img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-raised); }
+.share-shot__title { margin: 0 0 6px; }
+.share-shot__caption { margin: 0 0 16px; font-size: 15px; line-height: 22px; color: var(--text-secondary); }
+.share-shot__actions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 320px; }
+.share-shot__download { text-decoration: none; }
+.share-shot__actions svg { width: 18px; height: 18px; flex: none; }
+.share-shot__img--dark, .share-shot__download--dark, .dark .share-shot__img--light, .dark .share-shot__download--light { display: none; }
+.dark .share-shot__img--dark { display: block; }
+.dark .share-shot__download--dark { display: inline-flex; }
+@media (max-width: 720px) {
+  .share-shot { grid-template-columns: 1fr; padding: 16px; }
+  .share-shot__img { max-width: 300px; }
+}
+
 /* ------------------------------------------------------------- regions (regions.js) */
 .regions-sub { margin: 6px 0 0; color: var(--text-secondary); }
 .regions-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 16px; }
