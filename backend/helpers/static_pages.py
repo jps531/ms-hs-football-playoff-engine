@@ -90,6 +90,28 @@ def bracket_path(clazz: int) -> str:
     return f"/brackets/{clazz}a"
 
 
+_SEASON_PAGE = re.compile(r'href="(/(?:standings/[1-7]a(?:/[1-8])?|brackets/[1-7]a))(?=[?#"])')
+
+
+def season_path(path: str, season: int | None) -> str:
+    """A standings or bracket page's address in *season* (``/brackets/7a/2025``; routes.js's ``buildPath``),
+    or *path* itself without one."""
+    return f"{path}/{season}" if season else path
+
+
+def season_links(page: str, season: int | None) -> str:
+    """*page*'s links to standings and bracket pages, made that *season*'s (a past season's page links
+    within its season; ``?team=`` and ``#`` kept)."""
+    if not season:
+        return page
+    return _SEASON_PAGE.sub(lambda m: f'href="{season_path(m.group(1), season)}', page)
+
+
+def season_trail(trail: Trail, season: int | None) -> Trail:
+    """*trail* with its standings and bracket pages in *season* (Home stays Home)."""
+    return [(label, season_path(path, season) if path != "/" else path) for label, path in trail]
+
+
 # ---------------------------------------------------------- breadcrumbs, structured data
 
 Trail = list[tuple[str, str]]  # [(label, path), …], home first, this page last
@@ -299,14 +321,53 @@ def champion_banner(season: int, clazz: int, result: dict, teams: dict, venue: d
     )
 
 
+def _champs_helmet_url(team: dict | None, facing: str) -> str | None:
+    """The team's helmet artwork facing *facing*, or None (the usual helmet faces right)."""
+    team = team or {}
+    return team.get(f"helmet_{facing}_url") or (team.get("helmet_url") if facing == "right" else None)
+
+
+def champions_images(champions: dict | None) -> list[str]:
+    """The helmet images ``champions_section`` shows (at the wide row's sizes), for the sitemap: each
+    champion's, or before its game both teams'."""
+    if not champions or not champions.get("games"):
+        return []
+    teams, out = champions["teams"], []
+    for game in champions["games"]:
+        result = game.get("result") or {}
+        if result.get("winner"):
+            url = _champs_helmet_url(team_in_game(teams, result["winner"], result.get("loser")), "right")
+            out += [sized_image(url, 320)] if url else []
+            continue
+        sides = {"a": game.get("north"), "b": game.get("south")}
+        home_key = championship_home(champions["season"])
+        away, home = sides["b" if home_key == "a" else "a"], sides[home_key]
+        if away and home:
+            for team, opponent, facing in ((away, home, "right"), (home, away, "left")):
+                url = _champs_helmet_url(team_in_game(teams, team, opponent), facing)
+                out += [sized_image(url, 160)] if url else []
+    return list(dict.fromkeys(out))
+
+
+def helmet_images(schools: Iterable[str], teams: dict, size: int = 24) -> list[str]:
+    """The helmet images a page's team marks (``_mark``, *size* px) show for *schools*, for the sitemap."""
+    urls = [
+        sized_image(teams[s]["helmet_url"], 192 if size >= 48 else 96)
+        for s in schools
+        if (teams.get(s) or {}).get("helmet_url")
+    ]
+    return list(dict.fromkeys(urls))
+
+
 def _champs_helmet(school: str, team: dict | None, facing: str, width: int, cls: str) -> str:
     """*school*'s helmet artwork facing *facing* ("right" or "left"), *width* px wide; without artwork, a
     helmet in its colors (turned to face left when it must); without colors, nothing."""
     team = team or {}
-    url = team.get(f"helmet_{facing}_url") or (team.get("helmet_url") if facing == "right" else None)
+    url = _champs_helmet_url(team, facing)
     if url:
         return (
-            f'<img class="{cls}" src="{_e(sized_image(url, width * 2))}" alt="" width="{width}" '
+            f'<img class="{cls}" src="{_e(sized_image(url, width * 2))}" alt="{_e(helmet_alt(school, team))}" '
+            f'width="{width}" '
             f'height="{round(width * 136 / 160)}" loading="lazy">'
         )
     colors = team_colors(team)
@@ -321,7 +382,7 @@ def _champs_card(season: int, game: dict, teams: dict, today: date, past: bool) 
     it's played the two teams' helmets facing each other (the designated home team's on the right) and the
     kickoff. Links to the class's bracket."""
     clazz, result = game["clazz"], game.get("result")
-    href = bracket_path(clazz) + (f"?season={season}" if past else "")
+    href = bracket_path(clazz) + (f"/{season}" if past else "")
     if result and result.get("winner"):
         winner, loser = result["winner"], result.get("loser")
         team = team_in_game(teams, winner, loser)
@@ -424,13 +485,23 @@ def sized_image(url: str, width: int) -> str:
     return f"{head}{marker}c_limit,w_{width},f_auto/{tail}"
 
 
+def helmet_alt(school: str, team: dict | None) -> str:
+    """A helmet image's alt text: "South Panola Tigers helmet" (the mascot when known), as components.js's
+    ``helmetAlt`` writes it. It names the team, so image search can tell whose helmet it is."""
+    mascot = ((team or {}).get("mascot") or "").strip()
+    return f"{school} {mascot} helmet" if mascot else f"{school} helmet"
+
+
 def _mark(school: str, team: dict | None, size: int = 24) -> str:
     """The team's mark as the app's ``teamMark`` draws it: its helmet image, else a helmet in its colors,
     else its initials."""
     helmet = (team or {}).get("helmet_url")
     if helmet:
         src = sized_image(helmet, 192 if size >= 48 else 96)
-        return f'<img class="mark mark--helmet" src="{_e(src)}" alt="" width="{size}" height="{size}" loading="lazy">'
+        return (
+            f'<img class="mark mark--helmet" src="{_e(src)}" alt="{_e(helmet_alt(school, team))}" '
+            f'width="{size}" height="{size}" loading="lazy">'
+        )
     colors = team_colors(team)
     if colors:
         return generic_helmet(*colors, size=size)
@@ -2186,7 +2257,7 @@ def landing_body(
         '<div class="landing-intro">'
         '<p class="landing-kicker">Welcome to</p>'
         '<h1 class="landing-title">Mississippi High School Football</h1>'
-        '<img class="landing-helmet" src="/static/helmet.webp" width="1000" height="851" alt="">'
+        '<img class="landing-helmet" src="/static/helmet.webp" width="1000" height="851" alt="Mississippi High School Football helmet">'
         f"{champions_section(champions, 'narrow')}"
         f"{class_grid()}"
         + _section("about", "About the site", "".join(f"<p>{p}</p>" for p in ABOUT_THE_SITE_HTML))

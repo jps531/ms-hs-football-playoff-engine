@@ -9,7 +9,7 @@ writes into ``SHARE_OUTPUT_DIR`` (a volume nginx serves):
                               team card (a region link with ?team=<slug>)
     og/{class}.png            class card
     og/bracket-{season}-{class}.png
-                              class bracket card (/brackets/{class}a, and ?season={season}): the
+                              class bracket card (/brackets/{class}a, and /brackets/{class}a/{season}): the
                               whole bracket, with the two teams likeliest to win it all; past
                               seasons get theirs (the final bracket) once
     og/bracket-{class}/{team}.png
@@ -20,6 +20,10 @@ writes into ``SHARE_OUTPUT_DIR`` (a volume nginx serves):
                               <title>, description, Open Graph / Twitter tags
     body/{class}-{region}.html, body/{class}.html, body/bracket-{class}.html, body/site.html
                               the page's content as static HTML (backend.helpers.static_pages)
+    meta/ and body/{season}-{class}-{region}.html, {season}-{class}.html, bracket-{season}-{class}.html
+                              each season's pages at their own addresses (/standings/{class}a/{region}/{season},
+                              /standings/{class}a/{season}, /brackets/{class}a/{season}): a past season's as it
+                              finished, the current one's the same as its plain pages
     bracket/{season}/{class}a-{view}-{version}-{theme}.png
                               the whole bracket as one image, to share: view "north" or "south"
                               (that half, square) or "all" (both halves, wide); version "odds"
@@ -45,11 +49,13 @@ writes into ``SHARE_OUTPUT_DIR`` (a volume nginx serves):
                               the Regions pages: their data, content, previews and images to share
                               (backend.prefect.share_regions)
     sitemap.xml               the front page, About, and every region, class, bracket and Regions
-                              page (a bracket page lists its whole-bracket image, a Regions page its map)
+                              page, each season's, with the images each shows for image search: its link
+                              preview, a bracket's whole-bracket image, a region's overview and its teams'
+                              helmets, the front page's champions' helmets, a Regions page's map
 
 nginx splices the matching ``meta/*.html`` into the app's ``index.html``
-<head> for /standings/{class}a/{region}[?team=<slug>], /standings/{class}a and
-/brackets/{class}a[?season=<year>][&team=<slug>], /maps/regions/{class}a[?team=<slug>] (server-side include). A team without a file falls back to its region's tags,
+<head> for /standings/{class}a/{region}[/{season}][?team=<slug>], /standings/{class}a[/{season}] and
+/brackets/{class}a[/{season}][?team=<slug>], /maps/regions/{class}a[?team=<slug>] (server-side include). A team without a file falls back to its region's tags,
 anything else to the generic tags in ``index.html``. It also splices the
 matching ``body/*.html`` into ``<main>``, so the page reads without
 JavaScript; the app replaces it on load. Cards, tags and content all come
@@ -127,9 +133,11 @@ from backend.helpers.static_pages import (
     bracket_preview_html,
     bracket_trail,
     breadcrumb_ld,
+    champions_images,
     class_body,
     class_path,
     class_trail,
+    helmet_images,
     json_ld,
     landing_body,
     layout_results,
@@ -140,6 +148,9 @@ from backend.helpers.static_pages import (
     region_body,
     region_path,
     region_trail,
+    season_links,
+    season_path,
+    season_trail,
     sitemap_xml,
     website_ld,
     with_game_helmets,
@@ -193,7 +204,8 @@ def build_share_assets(
     (default: the newest), plus the front page's content and the sitemap.
 
     Returns counts of what was written: {"regions", "classes", "teams", "brackets", "bracket_teams",
-    "past_brackets", "past_region_images" (past seasons' final region images, drawn or kept), "cards"
+    "past_brackets", "past_pages" (past seasons' standings and bracket pages, at their own addresses),
+    "past_region_images" (past seasons' final region images, drawn or kept), "cards"
     and "region_images" (the link previews and bracket images, and the region images, drawn),
     "cards_kept" and "region_images_kept" (unchanged, so not drawn again), the Regions pages'
     "region_maps", "region_map_images" and "region_map_images_kept" (share_regions), and
@@ -206,6 +218,7 @@ def build_share_assets(
         "brackets",
         "bracket_teams",
         "past_brackets",
+        "past_pages",
         "past_region_images",
         "cards",
         "cards_kept",
@@ -263,8 +276,11 @@ def build_share_assets(
                 f"og/{clazz}.png", CLASS_CARD, {"clazz": clazz, "payload": standings, "stamp": stamp, "mode": mode}
             )
         )
-        _write_text(
-            out_dir / "meta" / f"{clazz}.html",
+        # Under the page's own name and the season's (/standings/3a/2026: the same page, its canonical the plain one).
+        _write_current(
+            out_dir,
+            season,
+            f"{clazz}",
             meta_tags(
                 class_title(clazz),
                 class_description(clazz),
@@ -273,10 +289,9 @@ def build_share_assets(
                 json_ld(breadcrumb_ld(site_url, class_trail(clazz))),
                 image_alt=class_card_alt(clazz),
             ),
+            class_body(clazz, standings, f"{season} season · {stamp}", mode, teams),
         )
-        class_page = class_body(clazz, standings, f"{season} season · {stamp}", mode, teams)
-        _write_text(out_dir / "body" / f"{clazz}.html", class_page)
-        sitemap.append((class_path(clazz), as_of))
+        sitemap.append((class_path(clazz), as_of, [f"{site_url}/static/og/{clazz}.png"]))
         written["classes"] += 1
 
         image_stamps = {
@@ -289,7 +304,8 @@ def build_share_assets(
         written["brackets"] += bracket["brackets"]
         written["bracket_teams"] += bracket["bracket_teams"]
         if bracket["brackets"]:
-            sitemap.append((bracket_path(clazz), as_of, [bracket["image"]] if bracket["image"] else []))
+            card_url = f"{site_url}/static/og/bracket-{season}-{clazz}.png"
+            sitemap.append((bracket_path(clazz), as_of, [*([bracket["image"]] if bracket["image"] else []), card_url]))
 
         for region in sorted(r["region"] for r in standings["regions"]):
             payload = fetch(f"/standings/{clazz}/{region}?season={season}")
@@ -309,16 +325,13 @@ def build_share_assets(
             headline = payload.get("headline") or (
                 f"Region {region}-{clazz}A standings, playoff odds, and what every team needs to happen next."
             )
-            _write_text(
-                out_dir / "meta" / f"{name}.html",
-                meta_tags(
-                    region_title(clazz, region),
-                    description(headline),
-                    f"{site_url}/static/og/{name}.png?v={r_as_of:%Y%m%d}",
-                    f"{site_url}/standings/{clazz}a/{region}",
-                    json_ld(breadcrumb_ld(site_url, region_trail(clazz, region))),
-                    image_alt=region_card_alt(clazz, region),
-                ),
+            region_meta = meta_tags(
+                region_title(clazz, region),
+                description(headline),
+                f"{site_url}/static/og/{name}.png?v={r_as_of:%Y%m%d}",
+                f"{site_url}/standings/{clazz}a/{region}",
+                json_ld(breadcrumb_ld(site_url, region_trail(clazz, region))),
+                image_alt=region_card_alt(clazz, region),
             )
             games = fetch(f"/games?season={season}&class={clazz}&region={region}") or []
             played = {
@@ -335,7 +348,7 @@ def build_share_assets(
                 "plain_stamp": f"{season} season · {provenance(r_as_of, dates, None, today)}",
                 "mode": r_mode,
             }
-            _write_text(out_dir / "body" / f"{name}.html", body)
+            _write_current(out_dir, season, name, region_meta, body)
             # Each team's "What has to happen" needs its paths, which only a region with games left has.
             paths = (
                 fetch(f"/standings/{clazz}/{region}?season={season}&include_team_scenarios=true")
@@ -345,7 +358,8 @@ def build_share_assets(
             image_jobs += _region_image_jobs(
                 clazz, region, season, payload, games, dates, r_as_of, today, teams, bracket, paths
             )
-            sitemap.append((region_path(clazz, region), r_as_of))
+            images = _region_images(site_url, clazz, region, season, payload, teams)
+            sitemap.append((region_path(clazz, region), r_as_of, images))
             written["regions"] += 1
             written["teams"] += _write_team_assets(
                 out_dir, site_url, clazz, region, payload, r_stamp, r_mode, r_as_of, card_jobs, teams
@@ -422,26 +436,27 @@ def build_share_assets(
         if regions_season
         else None
     )
+    champions = _champions(fetch, season, all_seasons, class_dates, teams, today)
     _write_text(
         out_dir / "body" / "site.html",
-        landing_body(
-            featured,
-            teams,
-            scenario_example,
-            insight_example,
-            regions_example,
-            _champions(fetch, season, all_seasons, class_dates, teams, today),
-        ),
+        landing_body(featured, teams, scenario_example, insight_example, regions_example, champions),
     )
-    if written["regions"]:
-        _write_text(out_dir / "sitemap.xml", sitemap_xml(site_url, sitemap))
+    # The front page's images: its link preview and the champions' helmets.
+    sitemap[0] = ("/", today, [f"{site_url}/static/og/site.png", *champions_images(champions)])
     written["past_brackets"] = _write_past_brackets(
         fetch, out_dir, [s for s in all_seasons if s < season], today, site_url
     )
-    # The region and team images of each past season as it finished: like the bracket, every season's
-    # latest numbers have their images, so its region page's Share button has them.
-    past_region_jobs = {s: _past_region_jobs(fetch, s, today) for s in all_seasons if s < season}
+    # Each past season as it finished: its standings and bracket pages at their own addresses
+    # (/standings/3a/6/2025), for search engines, and its region and team images: like the bracket, every
+    # season's latest numbers have their images, so its region page's Share button has them.
+    past_region_jobs: dict[int, list[ImageJob]] = {}
+    for s in (s for s in all_seasons if s < season):
+        past_region_jobs[s], pages = _write_past_season(fetch, out_dir, site_url, s, today)
+        sitemap += pages
+        written["past_pages"] += len(pages)
     written["past_region_images"] = sum(len(jobs) for jobs in past_region_jobs.values())
+    if written["regions"]:
+        _write_text(out_dir / "sitemap.xml", sitemap_xml(site_url, sitemap))
     # The images, last: only those whose content changed are drawn, several at a time. First the link
     # previews and bracket images, then the region images and each region's index: which images it has
     # and how many pages each, for the page's share sheet.
@@ -468,29 +483,143 @@ def build_share_assets(
     return written
 
 
-def _past_region_jobs(fetch: Fetch, season: int, today: date) -> list[ImageJob]:
-    """A past season's region and team images, as its region pages show it at the end: each region's
-    latest standings (the playoffs included), its games, and its teams' roads through the bracket."""
+def _region_images(
+    site_url: str, clazz: int, region: int, season: int, payload: dict, teams: dict, past: bool = False
+) -> list[str]:
+    """A region page's images, for the sitemap: its link preview (this season's), its overview to share (the
+    light one, in the mode its page opens in) and its teams' helmets, as its table shows them."""
+    mode = odds_mode(payload["teams"])
+    return [
+        *([] if past else [f"{site_url}/static/og/{clazz}-{region}.png"]),
+        f"{site_url}/static/{region_image_path(season, clazz, region, 'overview', mode, 'light')}",
+        *helmet_images((t["school"] for t in payload["teams"]), teams),
+    ]
+
+
+def _write_current(out_dir: Path, season: int, name: str, meta: str, body: str) -> None:
+    """The current season's page *name*'s head and content under its own name and the season's
+    (``3-6`` and ``2026-3-6``): a link to /standings/3a/6/2026 (an old ?season=2026 one, redirected) shows the
+    same page, its canonical the plain address."""
+    for key in (name, f"{season}-{name}"):
+        _write_text(out_dir / "meta" / f"{key}.html", meta)
+        _write_text(out_dir / "body" / f"{key}.html", body)
+
+
+def _write_past_season(
+    fetch: Fetch, out_dir: Path, site_url: str, season: int, today: date
+) -> tuple[list[ImageJob], list[tuple]]:
+    """A past season as it finished, from each class's and region's latest standings (the playoffs
+    included), its games, and its bracket:
+
+    - its class, region and bracket pages' heads and content, at the season's own addresses
+      (``meta/2025-3.html``, ``body/2025-3-6.html``, ``body/bracket-2025-3.html``, for /standings/3a/2025,
+      /standings/3a/6/2025 and /brackets/3a/2025), their links kept within the season and their preview the
+      season's bracket card (``_write_past_brackets``);
+    - its region and team images (returned, to be drawn with the others).
+
+    Returns (the image jobs, the pages for the sitemap: (path, as of[, image URLs]))."""
     teams = {t["school"]: t for t in with_art(fetch(f"/teams?season={season}") or [])}
     jobs: list[ImageJob] = []
+    pages: list[tuple] = []
     for clazz in CLASSES:
         standings = fetch(f"/standings/{clazz}?season={season}")
         if not standings or not standings.get("regions"):
             continue
         dates = (fetch(f"/seasons/{season}/dates?class={clazz}") or {}).get("dates", [])
-        games = (fetch(f"/bracket/matchups?season={season}&class={clazz}") or {}).get("games") or []
-        layout = (fetch(f"/bracket?season={season}&class={clazz}") or {}).get("bracket_layout") if games else None
-        bracket = {"games": games, "results": layout_results(layout) if games else {}}
+        matchups = fetch(f"/bracket/matchups?season={season}&class={clazz}") or {}
+        games = matchups.get("games") or []
+        layout_payload = (fetch(f"/bracket?season={season}&class={clazz}") or {}) if games else {}
+        results = layout_results(layout_payload.get("bracket_layout")) if games else {}
+        bracket = {"games": games, "results": results}
+        mode = odds_mode([t for r in standings["regions"] for t in r["teams"]])
+        as_of = date.fromisoformat(standings["as_of_date"]) if standings.get("as_of_date") else None
+        stamp = f"{season} season · {provenance(as_of, dates, mode, today)}"
+        # The preview: the season's bracket card, once it has a bracket (else the site's).
+        card = out_dir / "og" / f"bracket-{season}-{clazz}.png"
+        version = f"{as_of:%Y%m%d}" if as_of else f"{today:%Y%m%d}"
+        image, image_alt = (
+            (f"{site_url}/static/og/bracket-{season}-{clazz}.png?v={version}", bracket_card_alt(clazz, season, True))
+            if games and card.exists()
+            else (f"{site_url}/static/og/site.png", SITE_CARD_ALT)
+        )
+
+        def head(title: str, desc: str, path: str, trail: list, image=image, image_alt=image_alt) -> str:
+            return meta_tags(
+                title,
+                description(desc),
+                image,
+                f"{site_url}{path}",
+                json_ld(breadcrumb_ld(site_url, season_trail(trail, season))),
+                image_alt=image_alt,
+            )
+
+        path = season_path(class_path(clazz), season)
+        _write_text(
+            out_dir / "meta" / f"{season}-{clazz}.html",
+            head(
+                class_title(clazz, season),
+                f"Every MHSAA Class {clazz}A region race of the {season} season, as it finished.",
+                path,
+                class_trail(clazz),
+            ),
+        )
+        _write_text(
+            out_dir / "body" / f"{season}-{clazz}.html",
+            season_links(class_body(clazz, standings, stamp, mode, teams), season),
+        )
+        pages.append((path, as_of, [image.split("?")[0]] if games and card.exists() else []))
+        if games:
+            ctx = {
+                "mode": "projected" if mode == "projected" else "tossup",
+                "results": results,
+                "seeds": locked_seeds(standings, games),
+                "teams": _game_teams(teams, layout_payload),
+                "season": season,
+                "venue": _venue(fetch, season, clazz),
+            }
+            body = bracket_body(clazz, games, ctx, stamp)
+            if body:
+                path = season_path(bracket_path(clazz), season)
+                _write_text(out_dir / "body" / f"bracket-{season}-{clazz}.html", season_links(body, season))
+                _write_text(
+                    out_dir / "meta" / f"bracket-{season}-{clazz}.html",
+                    head(
+                        bracket_title(clazz, season),
+                        past_bracket_description(clazz, season, results),
+                        path,
+                        bracket_trail(clazz),
+                    ),
+                )
+                shown = [f"{site_url}/static/bracket/{season}/{clazz}a-all-blank-light.png", image.split("?")[0]]
+                pages.append((path, as_of, shown))
         for region in sorted(r["region"] for r in standings["regions"]):
             payload = fetch(f"/standings/{clazz}/{region}?season={season}")
             if not payload or not payload.get("teams") or not payload.get("as_of_date"):
                 continue
             region_games = fetch(f"/games?season={season}&class={clazz}&region={region}") or []
-            as_of = date.fromisoformat(payload["as_of_date"])
-            jobs += _region_image_jobs(
-                clazz, region, season, payload, region_games, dates, as_of, today, teams, bracket, finished=True
+            r_as_of = date.fromisoformat(payload["as_of_date"])
+            r_mode = odds_mode(payload["teams"])
+            path = season_path(region_path(clazz, region), season)
+            name = f"{season}-{clazz}-{region}"
+            _write_text(
+                out_dir / "meta" / f"{name}.html",
+                head(
+                    region_title(clazz, region, season),
+                    payload.get("headline") or f"The {season} Region {region}-{clazz}A standings, as they finished.",
+                    path,
+                    region_trail(clazz, region),
+                ),
             )
-    return jobs
+            r_stamp = f"{season} season · {provenance(r_as_of, dates, r_mode, today)}"
+            _write_text(
+                out_dir / "body" / f"{name}.html",
+                season_links(region_body(clazz, region, payload, r_stamp, r_mode, teams, region_games), season),
+            )
+            pages.append((path, r_as_of, _region_images(site_url, clazz, region, season, payload, teams, past=True)))
+            jobs += _region_image_jobs(
+                clazz, region, season, payload, region_games, dates, r_as_of, today, teams, bracket, finished=True
+            )
+    return jobs, pages
 
 
 def _past_bracket_files(out_dir: Path, seasons: list[int]) -> set[str]:
@@ -905,10 +1034,11 @@ def _write_bracket_assets(
     _write_text(
         out_dir / "meta" / f"{name}.html", meta_tags(bracket_title(clazz), desc, image_url, page, trail, image_alt=alt)
     )
-    # A link that names the season: its own address, so it still leads to this season's bracket later.
+    # The season's own address (/brackets/3a/2026): this season's bracket, its canonical the plain page's
+    # while it's the current season (_write_past_season writes it once it's past).
     _write_text(
         out_dir / "meta" / f"{card}.html",
-        meta_tags(bracket_title(clazz, season), desc, image_url, f"{page}?season={season}", trail, image_alt=alt),
+        meta_tags(bracket_title(clazz, season), desc, image_url, page, trail, image_alt=alt),
     )
     image = None
     if games:
@@ -923,6 +1053,7 @@ def _write_bracket_assets(
         page_body = bracket_body(clazz, games, ctx, f"{season} season · {stamp}")
         if page_body:
             _write_text(out_dir / "body" / f"{name}.html", page_body)
+            _write_text(out_dir / "body" / f"{card}.html", page_body)
         image = _write_bracket_images(
             out_dir,
             jobs,
@@ -1083,8 +1214,8 @@ PAST_BRACKETS = Path("state") / "past_brackets.json"  # the drawing code each pa
 
 
 def _write_past_brackets(fetch: Fetch, out_dir: Path, seasons: list[int], today: date, site_url: str) -> int:
-    """Each past season's final bracket images (blank: results only) and its link preview (a link to
-    /brackets/3a?season=2025), once: what's already drawn is skipped, until the drawing code changes
+    """Each past season's final bracket images (blank: results only) and its link preview card (its
+    page's head, /brackets/3a/2025, is _write_past_season's), once: what's already drawn is skipped, until the drawing code changes
     (``image_jobs.code_fingerprint``, kept per bracket in ``state/past_brackets.json``). As of the end
     of the class's last week of games, as its bracket page shows it. The images are drawn together,
     several at a time (``image_jobs.draw_images``)."""
@@ -1105,7 +1236,7 @@ def _write_past_brackets(fetch: Fetch, out_dir: Path, seasons: list[int], today:
                 folder / f"{clazz}a-{view}-blank-{theme}.png" for view in BRACKET_VIEWS for theme in BRACKET_THEMES
             ]
             card = f"bracket-{season}-{clazz}"
-            card_paths = [out_dir / "og" / f"{card}.png", out_dir / "meta" / f"{card}.html"]
+            card_paths = [out_dir / "og" / f"{card}.png"]
             current = drawn_with.get(card) == code
             need_images = not current or not all(p.exists() for p in paths)
             need_card = not current or not all(p.exists() for p in card_paths)
@@ -1171,17 +1302,6 @@ def _write_past_brackets(fetch: Fetch, out_dir: Path, seasons: list[int], today:
                             "venue": venue,
                         },
                     )
-                )
-                _write_text(
-                    card_paths[1],
-                    meta_tags(
-                        bracket_title(clazz, season),
-                        description(past_bracket_description(clazz, season, results)),
-                        f"{site_url}/static/og/{card}.png?v={end:%Y%m%d}",
-                        f"{site_url}/brackets/{clazz}a?season={season}",
-                        json_ld(breadcrumb_ld(site_url, bracket_trail(clazz))),
-                        image_alt=bracket_card_alt(clazz, season, picture=True),
-                    ),
                 )
             written += 1
             drawn_with[card] = code

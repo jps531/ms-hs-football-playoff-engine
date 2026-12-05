@@ -15,7 +15,10 @@ from backend.helpers.static_pages import (
     bracket_trail,
     breadcrumb_ld,
     breadcrumb_nav,
+    champions_images,
     class_body,
+    helmet_alt,
+    helmet_images,
     initials,
     insight_lines,
     json_ld,
@@ -134,7 +137,9 @@ class TestRegionBody:
         row = body[body.index("Raleigh</span>") : body.index("</tr>", body.index("Raleigh</span>"))]
         assert "3–1" in row and "6–2" in row and ">80%<" in row and ">100%<" in row
         assert 'href="/standings/3a/6?team=raleigh"' in body
-        assert '<img class="mark mark--helmet" src="https://res.cloudinary.com/x/raleigh.png"' in body
+        assert (
+            '<img class="mark mark--helmet" src="https://res.cloudinary.com/x/raleigh.png" alt="Raleigh helmet"' in body
+        )
         assert '<span class="mark mark--initials" aria-hidden="true">S</span>' in body
         assert "projected odds of finishing in each playoff position" in body
 
@@ -1471,7 +1476,7 @@ def test_a_team_without_artwork_gets_a_helmet_in_its_colors_facing_the_right_way
 def test_a_past_seasons_champions_link_to_that_seasons_brackets_and_nothing_shows_without_any():
     from backend.helpers.static_pages import champions_section
 
-    assert 'href="/brackets/2a?season=2026"' in champions_section(_champions(past=True), "wide")
+    assert 'href="/brackets/2a/2026"' in champions_section(_champions(past=True), "wide")
     assert champions_section(None, "wide") == "" and champions_section(_champions(games=[]), "wide") == ""
 
 
@@ -1527,3 +1532,21 @@ def test_the_champions_show_from_the_first_championship_kickoff_until_the_next_s
     assert past["season"] == 2026 and past["past"] and "Tupelo" in past["teams"]
     # Once its first games are played: nothing until its own championships.
     assert _champions(_api(summer), 2027, [2027, 2026], before, {}, date(2027, 8, 27)) is None
+
+
+class TestHelmetAlt:
+    def test_names_the_school_and_mascot(self):
+        """A helmet's alt text names whose it is, for image search (components.js's helmetAlt)."""
+        assert helmet_alt("South Panola", {"mascot": "Tigers"}) == "South Panola Tigers helmet"
+        assert helmet_alt("Oxford", {"mascot": " "}) == "Oxford helmet"
+        assert helmet_alt("Oxford", None) == "Oxford helmet"
+
+
+def test_the_sitemap_lists_the_helmets_the_page_shows():
+    """The helmet images, as the page sizes them: the marks' and the champions' (each champion's, or before
+    its game both teams', the home team's facing left)."""
+    teams = {"A": {"helmet_url": "https://res.cloudinary.com/x/image/upload/a"}, "B": {}}
+    assert helmet_images(["A", "B", "A"], teams) == ["https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/a"]
+    images = champions_images(_champions())
+    assert images and all("c_limit,w_320,f_auto" in u or "c_limit,w_160,f_auto" in u for u in images)
+    assert champions_images(None) == []

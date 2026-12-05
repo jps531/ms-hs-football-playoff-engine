@@ -3,7 +3,8 @@
 //   /standings/7a           every region in 7A
 //   /standings/7a/2         Region 2-7A
 //   /brackets/7a            the 7A playoff bracket
-//   ?season=2025&week=9&odds=tossup&team=oxford
+//   /brackets/7a/2025       a past season's (the season ends the path)
+//   ?week=9&odds=tossup&team=oxford
 // Defaults stay out of the URL, so a link to "now" is just the path.
 // Moving between pages pushes history; changing the season, week, odds
 // mode, or picked team replaces it, so Back goes to the previous page.
@@ -396,6 +397,8 @@ async function render() {
   try {
     const all = await seasons();
     currentSeason = all[0];
+    // A season in the path (/brackets/3a/2019) the site doesn't have: no such page.
+    if (route.seasonInPath && !all.includes(route.season)) throw Object.assign(new Error("no such season"), { status: 404 });
     const season = all.includes(route.season) ? route.season : all[0];
     route.season = season === currentSeason ? null : season;
     const index = await teamsBySchool(season);
@@ -535,12 +538,15 @@ document.addEventListener("keydown", (e) => {
 
 const SITE = "Mississippi High School Football";
 
+// A past season's standings and bracket pages name it first ("2025 Class 3A playoff bracket"), as
+// share_cards.py's titles do; route.season is null for the current one.
 function pageTitle(clazz, region, page) {
   if (page === "landing") return "Mississippi High School Football Playoff Races"; // as index.html's own <title>
-  if (page === "bracket") return `Class ${clazz}A playoff bracket — ${SITE}`;
+  const year = route.season ? `${route.season} ` : "";
+  if (page === "bracket") return `${year}Class ${clazz}A playoff bracket — ${SITE}`;
   if (page === "regions") return `${regionsTitle(clazz)} — ${SITE}`;
   if (page === "counties") return `${route.countyName ? countyTitle(route.countyName) : "Counties"} — ${SITE}`;
-  return region ? `Region ${region}-${clazz}A playoff race — ${SITE}` : `Class ${clazz}A playoff races — ${SITE}`;
+  return region ? `${year}Region ${region}-${clazz}A playoff race — ${SITE}` : `${year}Class ${clazz}A playoff races — ${SITE}`;
 }
 
 function notice(text) {
@@ -1869,7 +1875,7 @@ function bracketShareSpec() {
     version: asOf,
     name: (c) => bracketImageName(season, clazz, c),
     label: (c) => bracketImageLabel(clazz, c),
-    page: `${location.origin}/brackets/${clazz}a${latest ? "" : `?season=${season}`}`,
+    page: `${location.origin}/brackets/${clazz}a${latest ? "" : `/${season}`}`,
     latest,
     track: (c, method) => track("bracket_image_shared", { class: clazz, season, view: c.view, version: c.version, theme: c.theme, method }),
   };
@@ -1919,7 +1925,7 @@ async function regionShareSpec() {
     version: asOf,
     name: (c, page, pages) => regionImageName(season, clazz, region, shown(c), page, pages),
     label: (c) => regionImageLabel(clazz, region, shown(c)),
-    page: `${location.origin}/standings/${clazz}a/${region}${current ? "" : `?season=${season}`}`,
+    page: `${location.origin}/standings/${clazz}a/${region}${current ? "" : `/${season}`}`,
     latest: true,
     track: (c, method) => track("region_image_shared", { class: clazz, region, season, image: shownImage(c), mode: c.mode, theme: c.theme, method }),
   };
@@ -1971,7 +1977,7 @@ async function teamShareSpec(school) {
     version: asOf,
     name: (c, page, pages) => teamImageName(season, school, shown(c), page, pages),
     label: (c) => teamImageLabel(season, school, shown(c)),
-    page: `${location.origin}/standings/${clazz}a/${region}?${current ? "" : `season=${season}&`}team=${slugify(school)}`,
+    page: `${location.origin}/standings/${clazz}a/${region}${current ? "" : `/${season}`}?team=${slugify(school)}`,
     latest: true,
     track: (c, method) => track("team_image_shared", { class: clazz, region, season, team: school, image: shownImage(c), mode: c.mode, theme: c.theme, method }),
   };

@@ -12,12 +12,19 @@ outside the code.
   JavaScript.) The app replaces it on load with the same markup, so nothing
   moves.
 - **One address per page.** Each page names its canonical URL; query-string
-  variants (`?week=`, `?odds=`, `?season=`) point at the plain path;
+  variants (`?week=`, `?odds=`) point at the plain path;
   `www.mshsfootball.com` and `http://` redirect to `https://mshsfootball.com`.
+- **Each past season at its own address.** `/standings/{1-7}a/{season}`,
+  `/standings/{1-7}a/{region}/{season}` and `/brackets/{1-7}a/{season}` (e.g. `/brackets/6a/2025`):
+  each with its own title, description, link preview, content and canonical URL, its links kept
+  within the season, and in the sitemap. The current season's year in the path is the plain page
+  (its canonical). The old `?season=2025` on those pages redirects there (301, the rest of the
+  query kept); the Maps pages keep `?season=`.
 - **Real 404s.** Only real page routes get the app (`/standings/{1-7}a`,
-  `/standings/{1-7}a/{region}`, `/brackets/{1-7}a`, `/maps/regions/{1-7}a`); anything else gets
+  `/standings/{1-7}a/{region}`, `/brackets/{1-7}a`, each optionally ending in `/{season}`,
+  `/maps/regions/{1-7}a`); anything else gets
   `nginx/html/404.html` with a 404 status. A well-formed address for something
-  that doesn't exist (a region a class doesn't have) is caught by the app,
+  that doesn't exist (a region a class doesn't have, a season the site doesn't have) is caught by the app,
   which tells search engines `noindex`.
 - **Links between pages.** Breadcrumbs (Home › Class 3A › Region 6-3A) on
   class, region, bracket, Regions and About pages, and the 1A–7A class picker in
@@ -26,10 +33,14 @@ outside the code.
   (the site's name for search results) on the front page, as JSON-LD in the
   generated head tags.
 - **`sitemap.xml`** (front page, About page, every class, region and bracket
-  page, with the snapshot date as `lastmod`), linked from `robots.txt`. Each
-  bracket page lists its whole-bracket image (`/static/bracket/{season}/{class}a-all-*-light.png`,
-  Google's image extension) so it can show up in image search, and each Regions page its map
-  (`/static/regions/{season}/{class}a-light.png`).
+  page of every season, with the snapshot date as `lastmod`), linked from `robots.txt`. Each page
+  lists the images it shows (Google's image extension), so they can show up in image search: its
+  link preview (`/static/og/…`), a bracket page's whole-bracket image
+  (`/static/bracket/{season}/{class}a-all-*-light.png`), a region page's overview
+  (`/static/region/{season}/{class}a-{region}-overview-*-light.png`) and its teams' helmets, the
+  front page's champions' helmets, and each Regions page its map (`/static/regions/{season}/{class}a-light.png`).
+- **Helmets say whose they are.** Every helmet image's alt text names the school and its mascot
+  ("South Panola Tigers helmet"; `static_pages.helmet_alt`, `components.js` `helmetAlt`).
 - **Not indexed:** the API, its docs, `/moderate`, `/feedback` (an
   `X-Robots-Tag: noindex` header). `/api/` is deliberately *not* blocked in
   `robots.txt`: Google runs the app when it renders a page, and the app needs
@@ -40,7 +51,7 @@ outside the code.
 
 ## To do outside the code
 
-1. **Google Search Console** (search.google.com/search-console): add the
+1. **Google Search Console** (search.google.com/search-console; verified): add the
    *Domain* property `mshsfootball.com`, verify it with the TXT record it gives
    you (Lightsail → Networking → DNS zones → add a TXT record), then
    **Sitemaps** → submit `https://mshsfootball.com/sitemap.xml`. Search

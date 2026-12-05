@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   oddsCell, provenance, teamStatuses, statusBadges, infoButton, teamMark, conditionChip, conditionGroups, classScrubber,
   gameCard, outcomeScenarioCard, breadcrumbs, whyTies, scenarioCard, tableMode, allOfConditions, conditionsThen, championBanner, venueName, finalNote,
-  sizedImage, matchupHelmets,
+  sizedImage, matchupHelmets, helmetAlt,
 } from "../html/static/js/components.js";
 
 const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -51,7 +51,8 @@ test("info button discloses a note instead of relying on hover", () => {
 });
 
 test("team mark: helmet image, else a generic helmet in team colors, else a squircle", () => {
-  assert.match(teamMark("Oxford", { helmet_url: "h.png" }), /mark--helmet[^>]*src="h.png"[^>]*alt=""/);
+  assert.match(teamMark("Oxford", { helmet_url: "h.png" }), /mark--helmet[^>]*src="h.png"[^>]*alt="Oxford helmet"/);
+  assert.match(teamMark("Oxford", { helmet_url: "h.png", mascot: "Chargers" }), /alt="Oxford Chargers helmet"/);
   const colors = { color_variants: { primary: { raw: "#B22234" }, secondary: [{ raw: "#ffc72c" }] } };
   const generic = teamMark("Oxford", colors);
   assert.match(generic, /mark--generic/);
@@ -330,4 +331,12 @@ test("venueName, finalNote and the banner's venue: where the championship game i
   assert.equal(text(timed), "Davis Wade Stadium • Starkville Sat, Dec 5 · 12:00 PM CT Projected champion: Winona · 22%");
   const banner = championBanner(2025, 3, { winner: "Raleigh", loser: "Mize", winnerScore: 12, loserScore: 6 }, {}, venue);
   assert.match(banner, /Beat Mize 12–6 in the Championship Game at Davis Wade Stadium in Starkville<\/p>/);
+});
+
+test("helmet alt text names the school and its mascot, as static_pages.helmet_alt does", () => {
+  assert.equal(helmetAlt("South Panola", { mascot: "Tigers" }), "South Panola Tigers helmet");
+  assert.equal(helmetAlt("D'Iberville", { mascot: " " }), "D'Iberville helmet");
+  assert.equal(helmetAlt("Oxford", null), "Oxford helmet");
+  assert.match(matchupHelmets("A", { helmet_right_url: "r.png", mascot: "Owls" }, "B", { helmet_left_url: "l.png" }, "at", ["", ""]),
+    /src="r.png" alt="A Owls helmet".*src="l.png" alt="B helmet"/s);
 });
