@@ -3,7 +3,8 @@
 //   /standings/7a           every region in 7A
 //   /standings/7a/2         Region 2-7A
 //   /brackets/7a            the 7A playoff bracket
-//   ?season=2025&week=9&odds=tossup&team=oxford
+//   /brackets/7a/2025       a past season's (the season ends the path)
+//   ?week=9&odds=tossup&team=oxford
 // Defaults stay out of the URL, so a link to "now" is just the path.
 // Moving between pages pushes history; changing the season, week, odds
 // mode, or picked team replaces it, so Back goes to the previous page.
@@ -13,6 +14,7 @@ import {
   oddsCell, provenance, statusBadges, teamMark, matchupHelmets, teamLabel, scenarioCard, classScrubber, chevronIcon,
   ODDS_MODES, modeLabel, tableMode, infoButton, gameCard, outcomeScenarioCard, whyTies, breadcrumbs,
   conditionGroups, allOfConditions, conditionsThen, championBanner, finalNote, championLine, venueName,
+  SHARE_ICON, shareShot, bracketShotText, regionShotText,
 } from "./components.js";
 import { combobox, comboboxForm } from "./combobox.js";
 import {
@@ -396,6 +398,8 @@ async function render() {
   try {
     const all = await seasons();
     currentSeason = all[0];
+    // A season in the path (/brackets/3a/2019) the site doesn't have: no such page.
+    if (route.seasonInPath && !all.includes(route.season)) throw Object.assign(new Error("no such season"), { status: 404 });
     const season = all.includes(route.season) ? route.season : all[0];
     route.season = season === currentSeason ? null : season;
     const index = await teamsBySchool(season);
@@ -535,12 +539,15 @@ document.addEventListener("keydown", (e) => {
 
 const SITE = "Mississippi High School Football";
 
+// A past season's standings and bracket pages name it first ("2025 Class 3A playoff bracket"), as
+// share_cards.py's titles do; route.season is null for the current one.
 function pageTitle(clazz, region, page) {
   if (page === "landing") return "Mississippi High School Football Playoff Races"; // as index.html's own <title>
-  if (page === "bracket") return `Class ${clazz}A playoff bracket — ${SITE}`;
+  const year = route.season ? `${route.season} ` : "";
+  if (page === "bracket") return `${year}Class ${clazz}A playoff bracket — ${SITE}`;
   if (page === "regions") return `${regionsTitle(clazz)} — ${SITE}`;
   if (page === "counties") return `${route.countyName ? countyTitle(route.countyName) : "Counties"} — ${SITE}`;
-  return region ? `Region ${region}-${clazz}A playoff race — ${SITE}` : `Class ${clazz}A playoff races — ${SITE}`;
+  return region ? `${year}Region ${region}-${clazz}A playoff race — ${SITE}` : `${year}Class ${clazz}A playoff races — ${SITE}`;
 }
 
 function notice(text) {
@@ -999,7 +1006,22 @@ async function regionView(ctx) {
     ${remaining.length ? scenariosSection(data, teams, cardProv, mode, focus, !data.scenarios?.length) : ""}
     ${data.scenarios?.length ? allScenariosSection(data.scenarios, teams, focus, mode, cardProv.odds, `Region ${region}-${clazz}A`) + scenarioReport(focus) : ""}
     ${results.length ? gamesSection("results", "Completed games", results, teams, focus) : ""}
+    ${regionShare ? regionShot(data.headline, !remaining.length) : ""}
   </div>`;
+}
+
+/**
+ * The foot of a region page: its overview image (the one its share sheet opens on), "Region 1-6A’s final
+ * standings: <headline>", Share and Download. *final*: its region games are all played.
+ */
+function regionShot(headline, final) {
+  const { season, clazz, region, asOf, modes, mode } = regionShare;
+  const c = regionShareDefaults({ mode, modes, dark: false });
+  const src = (theme) => `${regionImagePath(season, clazz, region, { ...c, theme })}?v=${encodeURIComponent(asOf ?? "")}`;
+  return shareShot({
+    what: "region", title: "Share this region", light: src("light"), dark: src("dark"),
+    name: regionImageName(season, clazz, region, c), ...regionShotText(season, clazz, region, { headline, final }),
+  });
 }
 
 // label: the column header; seed: the same odds in the expanded row; full:
@@ -1459,7 +1481,21 @@ async function bracketView(ctx) {
       ${focusNote}
     </header>
     <div id="bracket-host">${bracketHtml()}</div>
+    ${bracketData.share ? bracketShot() : ""}
   </div>`;
+}
+
+/** The foot of a bracket page: the whole bracket's image (as its share sheet opens on it), what it shows, Share and Download. */
+function bracketShot() {
+  const { mode, share, season, clazz, asOf, results } = bracketData;
+  const c = { ...shareDefaults({ half: "both", mode, versions: share, dark: false }), view: "all" };
+  const src = (theme) => `${bracketImagePath(season, clazz, { ...c, theme })}?v=${encodeURIComponent(asOf ?? "")}`;
+  const played = Object.keys(results).length > 0;
+  return shareShot({
+    what: "bracket", title: "Share this bracket", light: src("light"), dark: src("dark"),
+    name: bracketImageName(season, clazz, c),
+    ...bracketShotText(season, clazz, { final: results.final ?? null, odds: c.version === "odds", played }),
+  });
 }
 
 const HALF_NAMES = { N: "North", S: "South" };
@@ -1808,7 +1844,7 @@ function rerenderBracket() {
 // can, else a download, or the image's link copied. Each page describes its
 // images with a spec (bracketShareSpec, regionShareSpec); the sheet is one.
 
-const SHARE_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3"/><path d="M6.5 6.5 10 3l3.5 3.5"/><path d="M5 9.5H4.5A1.5 1.5 0 0 0 3 11v4.5A1.5 1.5 0 0 0 4.5 17h11a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H15"/></svg>';
+// SHARE_ICON is components.js's (the page's own Share sections use it too).
 
 let shareSheet = null;
 let shareSpec = null; // what the open sheet shares (a page's spec)
@@ -1869,7 +1905,7 @@ function bracketShareSpec() {
     version: asOf,
     name: (c) => bracketImageName(season, clazz, c),
     label: (c) => bracketImageLabel(clazz, c),
-    page: `${location.origin}/brackets/${clazz}a${latest ? "" : `?season=${season}`}`,
+    page: `${location.origin}/brackets/${clazz}a${latest ? "" : `/${season}`}`,
     latest,
     track: (c, method) => track("bracket_image_shared", { class: clazz, season, view: c.view, version: c.version, theme: c.theme, method }),
   };
@@ -1919,7 +1955,7 @@ async function regionShareSpec() {
     version: asOf,
     name: (c, page, pages) => regionImageName(season, clazz, region, shown(c), page, pages),
     label: (c) => regionImageLabel(clazz, region, shown(c)),
-    page: `${location.origin}/standings/${clazz}a/${region}${current ? "" : `?season=${season}`}`,
+    page: `${location.origin}/standings/${clazz}a/${region}${current ? "" : `/${season}`}`,
     latest: true,
     track: (c, method) => track("region_image_shared", { class: clazz, region, season, image: shownImage(c), mode: c.mode, theme: c.theme, method }),
   };
@@ -1971,7 +2007,7 @@ async function teamShareSpec(school) {
     version: asOf,
     name: (c, page, pages) => teamImageName(season, school, shown(c), page, pages),
     label: (c) => teamImageLabel(season, school, shown(c)),
-    page: `${location.origin}/standings/${clazz}a/${region}?${current ? "" : `season=${season}&`}team=${slugify(school)}`,
+    page: `${location.origin}/standings/${clazz}a/${region}${current ? "" : `/${season}`}?team=${slugify(school)}`,
     latest: true,
     track: (c, method) => track("team_image_shared", { class: clazz, region, season, team: school, image: shownImage(c), mode: c.mode, theme: c.theme, method }),
   };

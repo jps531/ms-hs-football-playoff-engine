@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   oddsCell, provenance, teamStatuses, statusBadges, infoButton, teamMark, conditionChip, conditionGroups, classScrubber,
   gameCard, outcomeScenarioCard, breadcrumbs, whyTies, scenarioCard, tableMode, allOfConditions, conditionsThen, championBanner, venueName, finalNote,
-  sizedImage, matchupHelmets,
+  sizedImage, matchupHelmets, helmetAlt, shareShot, bracketShotText, regionShotText,
 } from "../html/static/js/components.js";
 
 const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -51,7 +51,8 @@ test("info button discloses a note instead of relying on hover", () => {
 });
 
 test("team mark: helmet image, else a generic helmet in team colors, else a squircle", () => {
-  assert.match(teamMark("Oxford", { helmet_url: "h.png" }), /mark--helmet[^>]*src="h.png"[^>]*alt=""/);
+  assert.match(teamMark("Oxford", { helmet_url: "h.png" }), /mark--helmet[^>]*src="h.png"[^>]*alt="Oxford helmet"/);
+  assert.match(teamMark("Oxford", { helmet_url: "h.png", mascot: "Chargers" }), /alt="Oxford Chargers helmet"/);
   const colors = { color_variants: { primary: { raw: "#B22234" }, secondary: [{ raw: "#ffc72c" }] } };
   const generic = teamMark("Oxford", colors);
   assert.match(generic, /mark--generic/);
@@ -330,4 +331,42 @@ test("venueName, finalNote and the banner's venue: where the championship game i
   assert.equal(text(timed), "Davis Wade Stadium • Starkville Sat, Dec 5 · 12:00 PM CT Projected champion: Winona · 22%");
   const banner = championBanner(2025, 3, { winner: "Raleigh", loser: "Mize", winnerScore: 12, loserScore: 6 }, {}, venue);
   assert.match(banner, /Beat Mize 12–6 in the Championship Game at Davis Wade Stadium in Starkville<\/p>/);
+});
+
+test("helmet alt text names the school and its mascot, as static_pages.helmet_alt does", () => {
+  assert.equal(helmetAlt("South Panola", { mascot: "Tigers" }), "South Panola Tigers helmet");
+  assert.equal(helmetAlt("D'Iberville", { mascot: " " }), "D'Iberville helmet");
+  assert.equal(helmetAlt("Oxford", null), "Oxford helmet");
+  assert.match(matchupHelmets("A", { helmet_right_url: "r.png", mascot: "Owls" }, "B", { helmet_left_url: "l.png" }, "at", ["", ""]),
+    /src="r.png" alt="A Owls helmet".*src="l.png" alt="B helmet"/s);
+});
+
+test("a bracket's image says how it ended, or what it shows so far", () => {
+  const final = { winner: "South Panola", loser: "Picayune", winnerScore: 34, loserScore: 3 };
+  assert.deepEqual(bracketShotText(2026, 6, { final, played: true }), {
+    alt: "2026 MHSAA Class 6A football playoff bracket: South Panola beat Picayune 34–3 in the state championship.",
+    caption: "The 2026 Class 6A bracket with every round’s results through South Panola’s 34–3 state title win over Picayune. Share it or save it.",
+  });
+  assert.equal(bracketShotText(2026, 3, { odds: true, played: true }).caption,
+    "The 2026 Class 3A bracket with the results so far and the Projected odds. Share it or save it.");
+  assert.equal(bracketShotText(2026, 3, {}).caption, "The 2026 Class 3A bracket. Share it or save it.");
+  assert.equal(bracketShotText(2026, 3, { odds: true }).alt, "2026 MHSAA Class 3A football playoff bracket, with Projected odds.");
+});
+
+test("a region's image says whether its standings are final", () => {
+  const headline = "Lake Cormorant won the region, with Center Hill, South Panola and Grenada joining them in the playoffs.";
+  assert.equal(regionShotText(2026, 6, 1, { headline, final: true }).caption,
+    `Region 1-6A’s final standings: ${headline} Share it or save it.`);
+  assert.equal(regionShotText(2026, 6, 1, { final: false }).caption, "Region 1-6A’s standings. Share it or save it.");
+  assert.equal(regionShotText(2026, 6, 1, { headline: "X leads." }).alt, "2026 Region 1-6A football standings: X leads.");
+});
+
+test("the page's image to share: both themes, Share opening the sheet, Download saving it", () => {
+  const html = shareShot({ what: "bracket", title: "Share this bracket", light: "/l.png?v=1", dark: "/d.png?v=1", alt: "A & B", caption: "Cap", name: "x.png" });
+  assert.match(html, /<h2 class="section-title share-shot__title" id="share-shot-title">Share this bracket<\/h2>/);
+  assert.match(html, /class="share-shot__img share-shot__img--light" src="\/l.png\?v=1" alt="A &amp; B"/);
+  assert.match(html, /class="share-shot__img share-shot__img--dark" src="\/d.png\?v=1"/);
+  assert.match(html, /data-share-open="bracket"[^>]*>.*Share image<\/button>/);
+  assert.match(html, /share-shot__download--light" href="\/l.png\?v=1" download="x.png">.*Download<\/a>/);
+  assert.match(html, /share-shot__download--dark" href="\/d.png\?v=1" download="x.png">/);
 });

@@ -200,7 +200,7 @@ def standings_href(clazz: int, region: int, standings_season: int | None, curren
     if standings_season is None:
         return None
     path = region_path(clazz, region)
-    return path if standings_season == current_season else f"{path}?season={standings_season}"
+    return path if standings_season == current_season else f"{path}/{standings_season}"
 
 
 def regions_header(clazz: int, payload: dict, share: str = "") -> str:

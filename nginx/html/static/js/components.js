@@ -225,13 +225,13 @@ export function sizedImage(url, width) {
  * (the visitor, or at a neutral site the team that isn't the designated home team) facing right,
  * *joiner* ("at" or "vs"), then *right* (the home team) facing left, and under each helmet *details*
  * ([left, right], HTML: the team's name, score, seed, record). A helmet is the team's artwork facing that
- * way, else a helmet in its colors turned that way, else its initials; decorative, as the details name
- * the team.
+ * way (its alt text naming the team: helmetAlt), else a helmet in its colors turned that way, else its
+ * initials.
  */
 export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details) {
   const helmet = (name, team, facing) => {
     const url = facing === "right" ? team?.helmet_right_url : team?.helmet_left_url;
-    if (url) return `<img class="matchup__helmet" src="${esc(sizedImage(url, 320))}" alt="" width="160" height="136">`;
+    if (url) return `<img class="matchup__helmet" src="${esc(sizedImage(url, 320))}" alt="${esc(helmetAlt(name, team))}" width="160" height="136">`;
     const colors = teamRawColors(team);
     if (colors) return `<span class="matchup__helmet matchup__helmet--plain${facing === "left" ? " is-flipped" : ""}" aria-hidden="true">${genericHelmet(colors, 120)}</span>`;
     return `<span class="matchup__helmet matchup__helmet--plain" aria-hidden="true"><span class="mark mark--initials mark--lg">${esc(initials(name))}</span></span>`;
@@ -242,14 +242,22 @@ export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details
 }
 
 /**
- * Helmet image when one exists, else a generic helmet in the team's colors,
- * else initials in a neutral squircle. Always decorative (alt="") because
- * it's never shown without the team name beside it.
+ * A helmet image's alt text: "South Panola Tigers helmet" (the mascot when known). It names the team,
+ * so image search can tell whose helmet it is. static_pages.py's helmet_alt() writes the same.
+ */
+export function helmetAlt(name, team) {
+  const mascot = String(team?.mascot ?? "").trim();
+  return mascot ? `${name} ${mascot} helmet` : `${name} helmet`;
+}
+
+/**
+ * Helmet image when one exists (alt text naming the team: helmetAlt), else a generic helmet in the
+ * team's colors, else initials in a neutral squircle (both decorative: the team's name is beside them).
  */
 export function teamMark(name, team, { size = 24 } = {}) {
   const lg = size >= 48 ? " mark--lg" : "";
   if (team?.helmet_url) {
-    return `<img class="mark mark--helmet${lg}" src="${esc(sizedImage(team.helmet_url, size >= 48 ? 192 : 96))}" alt="" width="${size}" height="${size}" loading="lazy">`;
+    return `<img class="mark mark--helmet${lg}" src="${esc(sizedImage(team.helmet_url, size >= 48 ? 192 : 96))}" alt="${esc(helmetAlt(name, team))}" width="${size}" height="${size}" loading="lazy">`;
   }
   const colors = teamRawColors(team);
   if (colors) return genericHelmet(colors, size);
@@ -479,3 +487,59 @@ export function classScrubber(classes, selected, hrefFor = (c) => `/standings/${
 }
 
 export const chevronIcon = ICONS.chevron;
+
+// ------------------------------------------------------------- the page's image to share
+// At the foot of a bracket or region page, its image to share (the one its share sheet opens on), with
+// what it shows and two buttons: Share (the share sheet) and Download. static_pages.py's share_shot()
+// writes the same, so the page reads the same before the app loads.
+
+export const SHARE_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3"/><path d="M6.5 6.5 10 3l3.5 3.5"/><path d="M5 9.5H4.5A1.5 1.5 0 0 0 3 11v4.5A1.5 1.5 0 0 0 4.5 17h11a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H15"/></svg>';
+export const DOWNLOAD_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9.5"/><path d="M6.5 9 10 12.5 13.5 9"/><path d="M4 16.5h12"/></svg>';
+
+/**
+ * The bracket's image, in words: its alt text and the caption beside it. *final* is the championship's
+ * result ({ winner, loser, winnerScore, loserScore }, as championBanner takes it) once played; *odds* whether the image shows the
+ * Projected odds; *played* whether any game is.
+ */
+export function bracketShotText(season, clazz, { final = null, odds = false, played = false } = {}) {
+  const name = `${season} Class ${clazz}A`;
+  if (final?.winner) {
+    const scored = final.winnerScore != null && final.loserScore != null;
+    const score = scored ? `${final.winnerScore}–${final.loserScore}` : "";
+    return {
+      alt: `${season} MHSAA Class ${clazz}A football playoff bracket: ${final.winner} beat ${final.loser}${score ? ` ${score}` : ""} in the state championship.`,
+      caption: `The ${name} bracket with every round’s results through ${final.winner}’s ${score ? `${score} ` : ""}state title win over ${final.loser}. Share it or save it.`,
+    };
+  }
+  const shows = [played ? "the results so far" : null, odds ? "the Projected odds" : null].filter(Boolean).join(" and ");
+  return {
+    alt: `${season} MHSAA Class ${clazz}A football playoff bracket${odds ? ", with Projected odds" : ""}.`,
+    caption: `The ${name} bracket${shows ? ` with ${shows}` : ""}. Share it or save it.`,
+  };
+}
+
+/** A region's image, in words: "Region 1-6A’s final standings: <headline> Share it or save it." */
+export function regionShotText(season, clazz, region, { headline = null, final = false } = {}) {
+  const name = `Region ${region}-${clazz}A`;
+  const lead = headline ? `: ${headline}` : ".";
+  return {
+    alt: `${season} ${name} football standings${headline ? `: ${headline}` : "."}`,
+    caption: `${name}’s ${final ? "final " : ""}standings${lead} Share it or save it.`,
+  };
+}
+
+/**
+ * The section: *title* ("Share this bracket"), the image in the light and dark themes (*light*, *dark*:
+ * their addresses; the page's theme shows one, as it does the Download link for it), its *alt* text and
+ * *caption*, a Share button opening the page's share sheet for *what* ("bracket" or "region"), and
+ * Download, saving it as *name*.
+ */
+export function shareShot({ what, title, light, dark, alt, caption, name }) {
+  const img = (theme, src) => `<img class="share-shot__img share-shot__img--${theme}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`;
+  const save = (theme, src) => `<a class="share-sheet__secondary share-shot__download share-shot__download--${theme}" href="${esc(src)}" download="${esc(name)}">${DOWNLOAD_ICON}Download</a>`;
+  return `<section class="share-shot" aria-labelledby="share-shot-title">${img("light", light)}${img("dark", dark)}`
+    + `<div class="share-shot__text"><h2 class="section-title share-shot__title" id="share-shot-title">${esc(title)}</h2>`
+    + `<p class="share-shot__caption">${esc(caption)}</p><div class="share-shot__actions">`
+    + `<button type="button" class="share-sheet__primary" data-share-open="${esc(what)}" aria-haspopup="dialog">${SHARE_ICON}Share image</button>`
+    + `${save("light", light)}${save("dark", dark)}</div></div></section>`;
+}

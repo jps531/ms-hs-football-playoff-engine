@@ -181,7 +181,19 @@ def test_only_real_pages_get_the_app_and_everything_else_404s():
     """Page routes are validated in nginx; other addresses get the 404 page, not the API's JSON or a 200 shell."""
     route = re.search(r"location ~ (\S+) \{\n\s+root /usr/share/nginx/html;\n\s+ssi on;", NGINX).group(1)
     pattern = re.compile(route.strip("^$").join("^$"))
-    for path in ("/standings/3a", "/standings/3a/", "/standings/3a/6", "/brackets/7a", "/maps/regions/5a", "/maps/regions/5a/", "/maps/regions/5a/compare", "/maps/regions/5a/timeline"):
+    for path in (
+        "/standings/3a",
+        "/standings/3a/",
+        "/standings/3a/6",
+        "/brackets/7a",
+        "/brackets/7a/2025",
+        "/standings/3a/2025/",
+        "/standings/3a/6/2025",
+        "/maps/regions/5a",
+        "/maps/regions/5a/",
+        "/maps/regions/5a/compare",
+        "/maps/regions/5a/timeline",
+    ):
         assert pattern.match(path), path
     bad = (
         "/standings/9a",
@@ -189,6 +201,10 @@ def test_only_real_pages_get_the_app_and_everything_else_404s():
         "/standings/3a/6/x",
         "/brackets/8a",
         "/brackets/7a/1",
+        "/brackets/7a/2025/1",
+        "/brackets/7a/1999",
+        "/standings/3a/6/2025/x",
+        "/maps/regions/5a/2025",
         "/maps/regions/8a",
         "/maps/regions/5a/2",
         "/maps/regions/5a/history",
@@ -296,6 +312,61 @@ def test_a_bracket_link_naming_a_season_gets_that_seasons_preview():
     assert page("/brackets/7a?team=raleigh") == "bracket-7"
     assert page("/brackets/3a?xseason=2025") == "bracket-3"
     assert page("/standings/3a/6?season=2025") == "3-6"
+
+
+def _map_rules(name: str) -> list[tuple[re.Pattern, str]]:
+    """nginx's ``map $request_uri $<name>`` as (pattern, value) pairs, in the order nginx tries them."""
+    block = re.search(rf"map \$request_uri \${name} \{{(.*?)\n    \}}", NGINX, re.S).group(1)
+    return [
+        (re.compile(m.group(1).replace("(?<", "(?P<")), m.group(2))
+        for m in re.finditer(r'^\s*"~(.+?)"\s+"(.*?)";', block, re.M)
+    ]
+
+
+def _look(name: str, uri: str, default: str) -> str:
+    for pattern, value in _map_rules(name):
+        if match := pattern.search(uri):
+            return re.sub(r"\$\{(\w+)\}", lambda v: match.group(v.group(1)), value)
+    return default
+
+
+def test_a_past_season_has_its_own_address_with_its_own_preview_and_content():
+    """/brackets/3a/2025, /standings/3a/2025 and /standings/3a/6/2025 get that season's files (a team's link
+    falls back to them); a week or odds mode other than the snapshot's still gets no content."""
+    for uri, key in (
+        ("/brackets/3a/2025", "bracket-2025-3"),
+        ("/brackets/3a/2025/?team=raleigh", "bracket-2025-3"),
+        ("/standings/3a/2025", "2025-3"),
+        ("/standings/3a/6/2025", "2025-3-6"),
+        ("/standings/3a/6/2025?team=raleigh", "2025-3-6"),
+    ):
+        assert _look("share_page", uri, "site") == key, uri
+        assert _look("share_body", uri, "none") == key, uri
+    assert _look("share_body", "/standings/3a/6/2025?week=9", "none") == "none"
+    assert _look("share_body", "/brackets/3a/2025?odds=tossup", "none") == "none"
+    assert _look("share_page", "/standings/3a/6", "site") == "3-6"
+
+
+def test_the_old_season_query_redirects_to_the_seasons_address():
+    """?season=2025 on a standings or bracket page moves for good to the season's own address, keeping the
+    rest of the query; the Maps pages keep their ?season=."""
+    for uri, target in (
+        ("/brackets/3a?season=2025", "/brackets/3a/2025"),
+        ("/brackets/3a/?season=2025", "/brackets/3a/2025"),
+        ("/standings/3a?season=2025&week=9", "/standings/3a/2025?week=9"),
+        ("/standings/3a/6?team=raleigh&season=2025", "/standings/3a/6/2025?team=raleigh"),
+        ("/standings/3a/6?odds=tossup&season=2025&team=raleigh", "/standings/3a/6/2025?odds=tossup&team=raleigh"),
+    ):
+        assert _look("season_path_redirect", uri, "") == target, uri
+    for uri in (
+        "/brackets/3a",
+        "/brackets/3a/2025",
+        "/brackets/3a?xseason=2025",
+        "/maps/regions/5a?season=2025",
+        "/brackets/3a?season=abc",
+    ):
+        assert _look("season_path_redirect", uri, "") == "", uri
+    assert "return 301 $season_path_redirect;" in NGINX
 
 
 def test_a_regions_page_gets_its_own_preview_and_content():

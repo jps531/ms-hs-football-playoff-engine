@@ -20,6 +20,7 @@ import json
 import re
 from collections.abc import Iterable
 from datetime import date, datetime
+from urllib.parse import quote
 from xml.sax.saxutils import escape as xml_escape
 from zoneinfo import ZoneInfo
 
@@ -88,6 +89,28 @@ def class_path(clazz: int) -> str:
 def bracket_path(clazz: int) -> str:
     """ "/brackets/7a"."""
     return f"/brackets/{clazz}a"
+
+
+_SEASON_PAGE = re.compile(r'href="(/(?:standings/[1-7]a(?:/[1-8])?|brackets/[1-7]a))(?=[?#"])')
+
+
+def season_path(path: str, season: int | None) -> str:
+    """A standings or bracket page's address in *season* (``/brackets/7a/2025``; routes.js's ``buildPath``),
+    or *path* itself without one."""
+    return f"{path}/{season}" if season else path
+
+
+def season_links(page: str, season: int | None) -> str:
+    """*page*'s links to standings and bracket pages, made that *season*'s (a past season's page links
+    within its season; ``?team=`` and ``#`` kept)."""
+    if not season:
+        return page
+    return _SEASON_PAGE.sub(lambda m: f'href="{season_path(m.group(1), season)}', page)
+
+
+def season_trail(trail: Trail, season: int | None) -> Trail:
+    """*trail* with its standings and bracket pages in *season* (Home stays Home)."""
+    return [(label, season_path(path, season) if path != "/" else path) for label, path in trail]
 
 
 # ---------------------------------------------------------- breadcrumbs, structured data
@@ -299,14 +322,53 @@ def champion_banner(season: int, clazz: int, result: dict, teams: dict, venue: d
     )
 
 
+def _champs_helmet_url(team: dict | None, facing: str) -> str | None:
+    """The team's helmet artwork facing *facing*, or None (the usual helmet faces right)."""
+    team = team or {}
+    return team.get(f"helmet_{facing}_url") or (team.get("helmet_url") if facing == "right" else None)
+
+
+def champions_images(champions: dict | None) -> list[str]:
+    """The helmet images ``champions_section`` shows (at the wide row's sizes), for the sitemap: each
+    champion's, or before its game both teams'."""
+    if not champions or not champions.get("games"):
+        return []
+    teams, out = champions["teams"], []
+    for game in champions["games"]:
+        result = game.get("result") or {}
+        if result.get("winner"):
+            url = _champs_helmet_url(team_in_game(teams, result["winner"], result.get("loser")), "right")
+            out += [sized_image(url, 320)] if url else []
+            continue
+        sides = {"a": game.get("north"), "b": game.get("south")}
+        home_key = championship_home(champions["season"])
+        away, home = sides["b" if home_key == "a" else "a"], sides[home_key]
+        if away and home:
+            for team, opponent, facing in ((away, home, "right"), (home, away, "left")):
+                url = _champs_helmet_url(team_in_game(teams, team, opponent), facing)
+                out += [sized_image(url, 160)] if url else []
+    return list(dict.fromkeys(out))
+
+
+def helmet_images(schools: Iterable[str], teams: dict, size: int = 24) -> list[str]:
+    """The helmet images a page's team marks (``_mark``, *size* px) show for *schools*, for the sitemap."""
+    urls = [
+        sized_image(teams[s]["helmet_url"], 192 if size >= 48 else 96)
+        for s in schools
+        if (teams.get(s) or {}).get("helmet_url")
+    ]
+    return list(dict.fromkeys(urls))
+
+
 def _champs_helmet(school: str, team: dict | None, facing: str, width: int, cls: str) -> str:
     """*school*'s helmet artwork facing *facing* ("right" or "left"), *width* px wide; without artwork, a
     helmet in its colors (turned to face left when it must); without colors, nothing."""
     team = team or {}
-    url = team.get(f"helmet_{facing}_url") or (team.get("helmet_url") if facing == "right" else None)
+    url = _champs_helmet_url(team, facing)
     if url:
         return (
-            f'<img class="{cls}" src="{_e(sized_image(url, width * 2))}" alt="" width="{width}" '
+            f'<img class="{cls}" src="{_e(sized_image(url, width * 2))}" alt="{_e(helmet_alt(school, team))}" '
+            f'width="{width}" '
             f'height="{round(width * 136 / 160)}" loading="lazy">'
         )
     colors = team_colors(team)
@@ -321,7 +383,7 @@ def _champs_card(season: int, game: dict, teams: dict, today: date, past: bool) 
     it's played the two teams' helmets facing each other (the designated home team's on the right) and the
     kickoff. Links to the class's bracket."""
     clazz, result = game["clazz"], game.get("result")
-    href = bracket_path(clazz) + (f"?season={season}" if past else "")
+    href = bracket_path(clazz) + (f"/{season}" if past else "")
     if result and result.get("winner"):
         winner, loser = result["winner"], result.get("loser")
         team = team_in_game(teams, winner, loser)
@@ -424,13 +486,23 @@ def sized_image(url: str, width: int) -> str:
     return f"{head}{marker}c_limit,w_{width},f_auto/{tail}"
 
 
+def helmet_alt(school: str, team: dict | None) -> str:
+    """A helmet image's alt text: "South Panola Tigers helmet" (the mascot when known), as components.js's
+    ``helmetAlt`` writes it. It names the team, so image search can tell whose helmet it is."""
+    mascot = ((team or {}).get("mascot") or "").strip()
+    return f"{school} {mascot} helmet" if mascot else f"{school} helmet"
+
+
 def _mark(school: str, team: dict | None, size: int = 24) -> str:
     """The team's mark as the app's ``teamMark`` draws it: its helmet image, else a helmet in its colors,
     else its initials."""
     helmet = (team or {}).get("helmet_url")
     if helmet:
         src = sized_image(helmet, 192 if size >= 48 else 96)
-        return f'<img class="mark mark--helmet" src="{_e(src)}" alt="" width="{size}" height="{size}" loading="lazy">'
+        return (
+            f'<img class="mark mark--helmet" src="{_e(src)}" alt="{_e(helmet_alt(school, team))}" '
+            f'width="{size}" height="{size}" loading="lazy">'
+        )
     colors = team_colors(team)
     if colors:
         return generic_helmet(*colors, size=size)
@@ -712,9 +784,11 @@ def region_body(
     mode: str,
     teams: dict[str, dict],
     games: list[dict] | None = None,
+    season: int | None = None,
 ) -> str:
     """A region page's content: title, headline, snapshot line, standings, how any ties were broken (once
-    every game is played), remaining games and conditions.
+    every game is played), remaining games and conditions, and with *season*, its image to share
+    (:func:`region_shot`).
 
     *games* are the region's ``/games`` rows, for the remaining games' dates and sites.
     """
@@ -730,6 +804,7 @@ def region_body(
         "</header>"
         f"{region_table(clazz, region, payload, mode, teams)}{tiebreaks_section(payload.get('tiebreaks'))}"
         f"{schedule}{needs}"
+        f"{region_shot(season, clazz, region, payload, mode) if season else ''}"
         "</div>\n"
     )
 
@@ -1767,7 +1842,8 @@ def bracket_body(clazz: int, games: list[dict], ctx: dict, stamp: str) -> str:
     joining games, and tapping a game, come with the app.
 
     *ctx* holds ``mode``, ``results``, ``seeds`` and ``teams``, and ``season`` for a finished season's
-    champion. Returns "" without games.
+    champion; with ``as_of`` (the matchups' ``as_of_date``) too, the bracket's image to share
+    (:func:`bracket_shot`; ``current``: the site's current season). Returns "" without games.
     """
     cols = tree_columns(games)
     if not cols:
@@ -1817,7 +1893,7 @@ def bracket_body(clazz: int, games: list[dict], ctx: dict, stamp: str) -> str:
         f'<div id="bracket-host">{half_control}'
         f'<div class="round-tabs" role="group" aria-label="Jump to a round">{tabs}</div>'
         f'<div class="tree" style="--card-h:{CARD_H}px"><div class="tree__cols">{columns}</div></div>'
-        "</div></div>\n"
+        f"</div>{bracket_shot(clazz, ctx)}</div>\n"
     )
 
 
@@ -2186,7 +2262,7 @@ def landing_body(
         '<div class="landing-intro">'
         '<p class="landing-kicker">Welcome to</p>'
         '<h1 class="landing-title">Mississippi High School Football</h1>'
-        '<img class="landing-helmet" src="/static/helmet.webp" width="1000" height="851" alt="">'
+        '<img class="landing-helmet" src="/static/helmet.webp" width="1000" height="851" alt="Mississippi High School Football helmet">'
         f"{champions_section(champions, 'narrow')}"
         f"{class_grid()}"
         + _section("about", "About the site", "".join(f"<p>{p}</p>" for p in ABOUT_THE_SITE_HTML))
@@ -2336,4 +2412,113 @@ def sitemap_xml(site_url: str, pages: Iterable[tuple]) -> str:
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
         ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' + "\n".join(entries) + "\n</urlset>\n"
+    )
+
+
+# ------------------------------------------------------------- the page's image to share
+# At the foot of a bracket or region page, its image to share, with what it shows, Share (the app's share
+# sheet) and Download: components.js's shareShot(), bracketShotText() and regionShotText(), word for word.
+
+SHARE_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3"/><path d="M6.5 6.5 10 3l3.5 3.5"/><path d="M5 9.5H4.5A1.5 1.5 0 0 0 3 11v4.5A1.5 1.5 0 0 0 4.5 17h11a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H15"/></svg>'
+DOWNLOAD_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9.5"/><path d="M6.5 9 10 12.5 13.5 9"/><path d="M4 16.5h12"/></svg>'
+
+
+def bracket_shot_text(
+    season: int, clazz: int, final: dict | None = None, odds: bool = False, played: bool = False
+) -> dict[str, str]:
+    """The bracket's image, in words: its ``alt`` text and the ``caption`` beside it. *final* is the
+    championship's result (:func:`layout_results`) once played; *odds*: the image shows the Projected
+    odds; *played*: any game is."""
+    name = f"{season} Class {clazz}A"
+    if final and final.get("winner"):
+        w, lo = final["winner"], final.get("loser")
+        scored = final.get("winner_score") is not None and final.get("loser_score") is not None
+        score = f"{final['winner_score']}–{final['loser_score']}" if scored else ""
+        return {
+            "alt": f"{season} MHSAA Class {clazz}A football playoff bracket: {w} beat {lo}"
+            f"{f' {score}' if score else ''} in the state championship.",
+            "caption": f"The {name} bracket with every round’s results through {w}’s "
+            f"{f'{score} ' if score else ''}state title win over {lo}. Share it or save it.",
+        }
+    shows = " and ".join(x for x in ("the results so far" if played else "", "the Projected odds" if odds else "") if x)
+    return {
+        "alt": f"{season} MHSAA Class {clazz}A football playoff bracket{', with Projected odds' if odds else ''}.",
+        "caption": f"The {name} bracket{f' with {shows}' if shows else ''}. Share it or save it.",
+    }
+
+
+def region_shot_text(season: int, clazz: int, region: int, headline: str | None, final: bool) -> dict[str, str]:
+    """A region's image, in words: "Region 1-6A’s final standings: <headline> Share it or save it."."""
+    name = f"Region {region}-{clazz}A"
+    return {
+        "alt": f"{season} {name} football standings{f': {headline}' if headline else '.'}",
+        "caption": f"{name}’s {'final ' if final else ''}standings{f': {headline}' if headline else '.'} Share it or save it.",
+    }
+
+
+def share_shot(what: str, title: str, light: str, dark: str, alt: str, caption: str, name: str) -> str:
+    """The section (components.js ``shareShot``): the image in both themes (the page's theme shows one, and
+    its Download link), its title, caption, Share (opening the share sheet for *what*) and Download."""
+
+    def img(theme: str, src: str) -> str:
+        return f'<img class="share-shot__img share-shot__img--{theme}" src="{_e(src)}" alt="{_e(alt)}" loading="lazy">'
+
+    def save(theme: str, src: str) -> str:
+        return (
+            f'<a class="share-sheet__secondary share-shot__download share-shot__download--{theme}" href="{_e(src)}" '
+            f'download="{_e(name)}">{DOWNLOAD_ICON}Download</a>'
+        )
+
+    return (
+        f'<section class="share-shot" aria-labelledby="share-shot-title">{img("light", light)}{img("dark", dark)}'
+        f'<div class="share-shot__text"><h2 class="section-title share-shot__title" id="share-shot-title">{_e(title)}</h2>'
+        f'<p class="share-shot__caption">{_e(caption)}</p><div class="share-shot__actions">'
+        f'<button type="button" class="share-sheet__primary" data-share-open="{_e(what)}" aria-haspopup="dialog">'
+        f"{SHARE_ICON}Share image</button>{save('light', light)}{save('dark', dark)}</div></div></section>"
+    )
+
+
+def bracket_shot(clazz: int, ctx: dict) -> str:
+    """A bracket page's image to share, as app.js's ``bracketShot`` draws it: the whole bracket, with the
+    Projected odds where the page shows them and they're drawn (this season's, before its final); "" without
+    ``ctx["as_of"]``."""
+    season, as_of = ctx.get("season"), ctx.get("as_of")
+    if not season or not as_of:
+        return ""
+    results = ctx.get("results") or {}
+    final = results.get("final") if (results.get("final") or {}).get("winner") else None
+    odds = ctx.get("mode") == "projected" and bool(ctx.get("current")) and not final
+    version = "odds" if odds else "blank"
+
+    def src(theme: str) -> str:
+        return f"/static/bracket/{season}/{clazz}a-all-{version}-{theme}.png?v={quote(str(as_of))}"
+
+    return share_shot(
+        "bracket",
+        "Share this bracket",
+        src("light"),
+        src("dark"),
+        name=f"class-{clazz}a-bracket-{season}{'-blank' if version == 'blank' else ''}.png",
+        **bracket_shot_text(season, clazz, final, odds, played=bool(results)),
+    )
+
+
+def region_shot(season: int, clazz: int, region: int, payload: dict, mode: str) -> str:
+    """A region page's image to share, as app.js's ``regionShot`` draws it: its overview in *mode*; "" for a
+    region without teams or a date."""
+    as_of = payload.get("as_of_date")
+    if not payload.get("teams") or not as_of:
+        return ""
+    m = "projected" if mode == "projected" else "tossup"
+
+    def src(theme: str) -> str:
+        return f"/static/region/{season}/{clazz}a-{region}-overview-{m}-{theme}.png?v={quote(str(as_of))}"
+
+    return share_shot(
+        "region",
+        "Share this region",
+        src("light"),
+        src("dark"),
+        name=f"region-{region}-{clazz}a-overview-{season}{'-tossup' if m == 'tossup' else ''}.png",
+        **region_shot_text(season, clazz, region, payload.get("headline"), not payload.get("remaining_games")),
     )

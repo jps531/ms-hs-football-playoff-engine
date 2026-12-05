@@ -12,10 +12,14 @@ from backend.helpers.static_pages import (
     PITCH,
     bracket_body,
     bracket_preview_html,
+    bracket_shot_text,
     bracket_trail,
     breadcrumb_ld,
     breadcrumb_nav,
+    champions_images,
     class_body,
+    helmet_alt,
+    helmet_images,
     initials,
     insight_lines,
     json_ld,
@@ -25,6 +29,7 @@ from backend.helpers.static_pages import (
     locked_seeds,
     pick_featured,
     region_body,
+    region_shot_text,
     region_trail,
     round_picks,
     side_label,
@@ -134,7 +139,9 @@ class TestRegionBody:
         row = body[body.index("Raleigh</span>") : body.index("</tr>", body.index("Raleigh</span>"))]
         assert "3–1" in row and "6–2" in row and ">80%<" in row and ">100%<" in row
         assert 'href="/standings/3a/6?team=raleigh"' in body
-        assert '<img class="mark mark--helmet" src="https://res.cloudinary.com/x/raleigh.png"' in body
+        assert (
+            '<img class="mark mark--helmet" src="https://res.cloudinary.com/x/raleigh.png" alt="Raleigh helmet"' in body
+        )
         assert '<span class="mark mark--initials" aria-hidden="true">S</span>' in body
         assert "projected odds of finishing in each playoff position" in body
 
@@ -1471,7 +1478,7 @@ def test_a_team_without_artwork_gets_a_helmet_in_its_colors_facing_the_right_way
 def test_a_past_seasons_champions_link_to_that_seasons_brackets_and_nothing_shows_without_any():
     from backend.helpers.static_pages import champions_section
 
-    assert 'href="/brackets/2a?season=2026"' in champions_section(_champions(past=True), "wide")
+    assert 'href="/brackets/2a/2026"' in champions_section(_champions(past=True), "wide")
     assert champions_section(None, "wide") == "" and champions_section(_champions(games=[]), "wide") == ""
 
 
@@ -1527,3 +1534,68 @@ def test_the_champions_show_from_the_first_championship_kickoff_until_the_next_s
     assert past["season"] == 2026 and past["past"] and "Tupelo" in past["teams"]
     # Once its first games are played: nothing until its own championships.
     assert _champions(_api(summer), 2027, [2027, 2026], before, {}, date(2027, 8, 27)) is None
+
+
+class TestHelmetAlt:
+    def test_names_the_school_and_mascot(self):
+        """A helmet's alt text names whose it is, for image search (components.js's helmetAlt)."""
+        assert helmet_alt("South Panola", {"mascot": "Tigers"}) == "South Panola Tigers helmet"
+        assert helmet_alt("Oxford", {"mascot": " "}) == "Oxford helmet"
+        assert helmet_alt("Oxford", None) == "Oxford helmet"
+
+
+def test_the_sitemap_lists_the_helmets_the_page_shows():
+    """The helmet images, as the page sizes them: the marks' and the champions' (each champion's, or before
+    its game both teams', the home team's facing left)."""
+    teams = {"A": {"helmet_url": "https://res.cloudinary.com/x/image/upload/a"}, "B": {}}
+    assert helmet_images(["A", "B", "A"], teams) == ["https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/a"]
+    images = champions_images(_champions())
+    assert images and all("c_limit,w_320,f_auto" in u or "c_limit,w_160,f_auto" in u for u in images)
+    assert champions_images(None) == []
+
+
+class TestShareShot:
+    """The page's image to share at its foot, word for word as components.js's shareShot draws it."""
+
+    def test_a_finished_bracket_names_the_title_game(self):
+        final = {"winner": "South Panola", "loser": "Picayune", "winner_score": 34, "loser_score": 3}
+        assert bracket_shot_text(2026, 6, final, played=True) == {
+            "alt": "2026 MHSAA Class 6A football playoff bracket: South Panola beat Picayune 34–3 in the state championship.",
+            "caption": "The 2026 Class 6A bracket with every round’s results through South Panola’s 34–3 state title "
+            "win over Picayune. Share it or save it.",
+        }
+        assert (
+            bracket_shot_text(2026, 3, None, odds=True, played=True)["caption"]
+            == "The 2026 Class 3A bracket with the results so far and the Projected odds. Share it or save it."
+        )
+
+    def test_a_region_says_whether_its_standings_are_final(self):
+        assert region_shot_text(2026, 6, 1, "A won the region.", True)["caption"] == (
+            "Region 1-6A’s final standings: A won the region. Share it or save it."
+        )
+        assert region_shot_text(2026, 6, 1, None, False)["caption"] == "Region 1-6A’s standings. Share it or save it."
+
+    def test_the_bracket_page_ends_with_its_image(self):
+        ctx = {**BRACKET_CTX, "season": 2026, "as_of": "2026-11-07", "current": True}
+        html = bracket_body(3, BRACKET, ctx, "x")
+        assert html.endswith("</section></div>\n")
+        assert '<h2 class="section-title share-shot__title" id="share-shot-title">Share this bracket</h2>' in html
+        assert 'src="/static/bracket/2026/3a-all-odds-light.png?v=2026-11-07"' in html
+        assert 'src="/static/bracket/2026/3a-all-odds-dark.png?v=2026-11-07"' in html
+        assert 'download="class-3a-bracket-2026.png"' in html
+        assert 'data-share-open="bracket"' in html
+        # A past season's is drawn without odds; no date, no image.
+        past = bracket_body(3, BRACKET, {**ctx, "season": 2025, "current": False}, "x")
+        assert "/static/bracket/2025/3a-all-blank-light.png" in past
+        assert 'download="class-3a-bracket-2025-blank.png"' in past
+        assert "share-shot" not in bracket_body(3, BRACKET, {**BRACKET_CTX, "season": 2026}, "x")
+
+    def test_the_region_page_ends_with_its_overview(self):
+        html = region_body(3, 6, _region(), STAMP, "projected", {}, None, 2026)
+        assert "Share this region" in html
+        assert 'src="/static/region/2026/3a-6-overview-projected-light.png?v=2026-10-09"' in html
+        assert 'download="region-6-3a-overview-2026.png"' in html
+        assert "Region 6-3A’s standings: Raleigh clinches the region with a win over Seminary &lt;Friday&gt;." in html
+        done = region_body(3, 6, _region(remaining_games=[]), STAMP, "tossup", {}, None, 2026)
+        assert "Region 6-3A’s final standings" in done and "overview-tossup-dark.png" in done
+        assert "share-shot" not in region_body(3, 6, _region(), STAMP, "projected", {})

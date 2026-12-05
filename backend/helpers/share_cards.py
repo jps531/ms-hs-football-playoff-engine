@@ -154,14 +154,14 @@ def provenance(as_of: date | None, dates: list[dict], mode: str | None, today: d
     return " · ".join(parts)
 
 
-def region_title(clazz: int, region: int) -> str:
-    """The region page's title, as the app sets it."""
-    return f"Region {region}-{clazz}A playoff race — {SITE_NAME}"
+def region_title(clazz: int, region: int, season: int | None = None) -> str:
+    """The region page's title, as the app sets it; with *season*, a past season's page."""
+    return f"{f'{season} ' if season else ''}Region {region}-{clazz}A playoff race — {SITE_NAME}"
 
 
-def class_title(clazz: int) -> str:
-    """The class page's title, as the app sets it."""
-    return f"Class {clazz}A playoff races — {SITE_NAME}"
+def class_title(clazz: int, season: int | None = None) -> str:
+    """The class page's title, as the app sets it; with *season*, a past season's page."""
+    return f"{f'{season} ' if season else ''}Class {clazz}A playoff races — {SITE_NAME}"
 
 
 def class_description(clazz: int) -> str:

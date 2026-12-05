@@ -100,7 +100,7 @@ export function teamChange(school, priorSeason) {
 export function standingsHref(clazz, region, standingsSeason, currentSeason) {
   if (standingsSeason == null) return null;
   const path = `/standings/${clazz}a/${region}`;
-  return standingsSeason === currentSeason ? path : `${path}?season=${standingsSeason}`;
+  return standingsSeason === currentSeason ? path : `${path}/${standingsSeason}`;
 }
 
 /** Home › Class 5A (the class's standings, as on the bracket page) › Class 5A Regions. */

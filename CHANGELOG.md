@@ -5,6 +5,23 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.0
+
+Search engines: past seasons, helmets and images.
+
+- **Each past season has its own address:** /brackets/6a/2025, /standings/6a/2025 and
+  /standings/6a/1/2025, each with its own title ("2025 Class 6A playoff bracket"), description, link
+  preview and content, readable without JavaScript, and listed in the sitemap. Their links stay in
+  that season. The old addresses (?season=2025) move there for good, the rest of the link kept.
+- **Helmets say whose they are:** every helmet picture's text alternative names the school and its
+  mascot ("South Panola Tigers helmet").
+- **The sitemap lists each page's pictures** for image search: its link preview, a bracket's whole
+  bracket, a region's overview, the helmets on a region page and the front page's champions.
+- **Share this bracket, Share this region:** at the foot of every bracket and region page, its
+  picture to share (the whole bracket, the region's standings), saying what it shows ("The 2026
+  Class 6A bracket with every round's results through South Panola's 34–3 state title win over
+  Picayune"), with Share image (the share sheet) and Download. In the page's light or dark theme.
+
 ## 1.55.0
 
 The state champions on the front page.
