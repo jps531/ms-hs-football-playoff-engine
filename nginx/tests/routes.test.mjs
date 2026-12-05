@@ -18,7 +18,7 @@ test("path routes: class, region, landing, and anything else is not found", () =
   assert.equal(parseLocation("/standings/7A", "").clazz, 7); // case-insensitive
   assert.equal(parseLocation("/standings/7a/", "").page, "class"); // trailing slash
   assert.equal(parseLocation("/", "").page, "landing");
-  for (const bad of ["/standings/8a", "/standings/3a/x", "/standings/3a/6/extra", "/brackets/9a", "/brackets/3a/6", "/feedback/x", "/nope"]) {
+  for (const bad of ["/standings/8a", "/standings/3a/x", "/standings/3a/6/extra", "/brackets/9a", "/brackets/3a/6", "/brackets/3a/2025/1", "/standings/3a/6/2025/x", "/standings/2025", "/brackets/3a/20251", "/feedback/x", "/nope"]) {
     assert.equal(parseLocation(bad, "").page, "notfound", bad);
   }
 });
@@ -43,14 +43,14 @@ test("canonical URLs leave defaults out", () => {
   assert.equal(buildPath({ ...base, season: 2026, odds: "projected" }, { currentSeason: 2026 }), "/standings/3a/6");
   assert.equal(
     buildPath({ ...base, season: 2025, week: 9, odds: "tossup", team: "st-martin" }, { currentSeason: 2026 }),
-    "/standings/3a/6?season=2025&week=9&odds=tossup&team=st-martin",
+    "/standings/3a/6/2025?week=9&odds=tossup&team=st-martin",
   );
   assert.equal(buildPath({ ...base, page: "class" }, { currentSeason: 2026 }), "/standings/3a");
   assert.equal(buildPath({ ...base, page: "landing", odds: "tossup" }, { currentSeason: 2026 }), "/?odds=tossup");
 });
 
 test("a canonical URL reads back as the same route", () => {
-  const url = "/standings/5a/2?season=2025&week=4&odds=tossup&team=leake-central";
+  const url = "/standings/5a/2/2025?week=4&odds=tossup&team=leake-central";
   const [path, search] = url.split("?");
   const r = parseLocation(path, `?${search}`);
   assert.equal(buildPath(r, { currentSeason: 2026 }), url);
@@ -122,4 +122,25 @@ test("a county's Compare and Timeline: the second map's season on Compare, no se
   // The statewide map has no views.
   assert.equal(parseLocation("/maps/counties/compare", "").county, "compare");
   assert.equal(buildPath({ ...parseLocation("/maps/counties", ""), view: "compare" }, opts), "/maps/counties");
+});
+
+test("a past season's standings and brackets: the season ends the path", () => {
+  const cases = [
+    ["/brackets/6a/2025", "bracket", 6, null],
+    ["/standings/6a/2025", "class", 6, null],
+    ["/standings/6a/1/2025", "region", 6, 1],
+  ];
+  for (const [path, page, clazz, region] of cases) {
+    const r = parseLocation(path, "?team=south-panola");
+    assert.deepEqual([r.page, r.clazz, r.region, r.season, r.team], [page, clazz, region, 2025, "south-panola"], path);
+    assert.equal(buildPath(r, { currentSeason: 2026 }), `${path}?team=south-panola`);
+    // The current season's year in the path is its plain address.
+    assert.equal(buildPath({ ...r, season: 2026, team: null }, { currentSeason: 2026 }), path.replace("/2025", ""));
+  }
+  // The path's season wins over an old ?season= beside it; ?season= alone still reads (old links).
+  assert.equal(parseLocation("/brackets/6a/2025", "?season=2024").season, 2025);
+  assert.equal(parseLocation("/brackets/6a", "?season=2025").season, 2025);
+  assert.equal(buildPath(parseLocation("/brackets/6a", "?season=2025&odds=tossup"), { currentSeason: 2026 }), "/brackets/6a/2025?odds=tossup");
+  // The Maps pages keep their season in the query.
+  assert.equal(buildPath(parseLocation("/maps/regions/5a", "?season=2025"), { currentSeason: 2026, regionsSeason: 2027 }), "/maps/regions/5a?season=2025");
 });

@@ -225,13 +225,13 @@ export function sizedImage(url, width) {
  * (the visitor, or at a neutral site the team that isn't the designated home team) facing right,
  * *joiner* ("at" or "vs"), then *right* (the home team) facing left, and under each helmet *details*
  * ([left, right], HTML: the team's name, score, seed, record). A helmet is the team's artwork facing that
- * way, else a helmet in its colors turned that way, else its initials; decorative, as the details name
- * the team.
+ * way (its alt text naming the team: helmetAlt), else a helmet in its colors turned that way, else its
+ * initials.
  */
 export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details) {
   const helmet = (name, team, facing) => {
     const url = facing === "right" ? team?.helmet_right_url : team?.helmet_left_url;
-    if (url) return `<img class="matchup__helmet" src="${esc(sizedImage(url, 320))}" alt="" width="160" height="136">`;
+    if (url) return `<img class="matchup__helmet" src="${esc(sizedImage(url, 320))}" alt="${esc(helmetAlt(name, team))}" width="160" height="136">`;
     const colors = teamRawColors(team);
     if (colors) return `<span class="matchup__helmet matchup__helmet--plain${facing === "left" ? " is-flipped" : ""}" aria-hidden="true">${genericHelmet(colors, 120)}</span>`;
     return `<span class="matchup__helmet matchup__helmet--plain" aria-hidden="true"><span class="mark mark--initials mark--lg">${esc(initials(name))}</span></span>`;
@@ -242,14 +242,22 @@ export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details
 }
 
 /**
- * Helmet image when one exists, else a generic helmet in the team's colors,
- * else initials in a neutral squircle. Always decorative (alt="") because
- * it's never shown without the team name beside it.
+ * A helmet image's alt text: "South Panola Tigers helmet" (the mascot when known). It names the team,
+ * so image search can tell whose helmet it is. static_pages.py's helmet_alt() writes the same.
+ */
+export function helmetAlt(name, team) {
+  const mascot = String(team?.mascot ?? "").trim();
+  return mascot ? `${name} ${mascot} helmet` : `${name} helmet`;
+}
+
+/**
+ * Helmet image when one exists (alt text naming the team: helmetAlt), else a generic helmet in the
+ * team's colors, else initials in a neutral squircle (both decorative: the team's name is beside them).
  */
 export function teamMark(name, team, { size = 24 } = {}) {
   const lg = size >= 48 ? " mark--lg" : "";
   if (team?.helmet_url) {
-    return `<img class="mark mark--helmet${lg}" src="${esc(sizedImage(team.helmet_url, size >= 48 ? 192 : 96))}" alt="" width="${size}" height="${size}" loading="lazy">`;
+    return `<img class="mark mark--helmet${lg}" src="${esc(sizedImage(team.helmet_url, size >= 48 ? 192 : 96))}" alt="${esc(helmetAlt(name, team))}" width="${size}" height="${size}" loading="lazy">`;
   }
   const colors = teamRawColors(team);
   if (colors) return genericHelmet(colors, size);

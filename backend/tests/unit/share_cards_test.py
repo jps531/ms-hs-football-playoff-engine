@@ -1,6 +1,7 @@
 """Share cards: text helpers match the site, cards render, and the pipeline writes every file."""
 
 import json
+import xml.etree.ElementTree as ET
 from datetime import date
 
 from PIL import Image, ImageChops, ImageDraw
@@ -205,6 +206,7 @@ def test_pipeline_writes_a_card_and_meta_file_for_every_region_and_class(tmp_pat
         "brackets": 0,
         "bracket_teams": 0,
         "past_brackets": 0,
+        "past_pages": 0,
         "past_region_images": 0,  # no past season here
         "images_removed": 0,
         # the link previews: the site's, the class's, the 2 regions' and the 8 teams'
@@ -247,6 +249,19 @@ def test_pipeline_writes_a_card_and_meta_file_for_every_region_and_class(tmp_pat
     # A region without a headline still gets a specific description, not the site's.
     assert "Region 7-3A standings" in (tmp_path / "meta" / "3-7.html").read_text()
     assert "/standings/3a" in (tmp_path / "meta" / "3.html").read_text()
+    # The sitemap lists each page's images: the class card; the region's card, its overview and its helmets.
+    sitemap = ET.fromstring((tmp_path / "sitemap.xml").read_text())
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "i": "http://www.google.com/schemas/sitemap-image/1.1"}
+    images = {
+        u.find("s:loc", ns).text.removeprefix("https://mshsfootball.com"): [i.text for i in u.findall("i:image/i:loc", ns)]
+        for u in sitemap.findall("s:url", ns)
+    }
+    assert images["/standings/3a"] == ["https://mshsfootball.com/static/og/3.png"]
+    assert images["/standings/3a/6"][:2] == [
+        "https://mshsfootball.com/static/og/3-6.png",
+        "https://mshsfootball.com/static/region/2026/3a-6-overview-projected-light.png",
+    ]
+    assert images["/"] == ["https://mshsfootball.com/static/og/site.png"]  # no champions yet
     assert not list(tmp_path.rglob(".*"))  # no temp files left behind
     # Run again with nothing changed: every card and image is kept, none drawn again.
     again = build_share_assets(api.get, tmp_path, "https://mshsfootball.com/", date(2026, 10, 14))
@@ -555,14 +570,19 @@ def test_pipeline_writes_bracket_cards_for_teams_with_a_road(tmp_path):
     assert '"@type":"BreadcrumbList"' in (tmp_path / "meta" / "bracket-3.html").read_text()
     assert "Raleigh leads the Class 3A bracket" in (tmp_path / "meta" / "bracket-3.html").read_text()
     # The link preview: a picture of the whole bracket, named for its season, under both names: the
-    # page's (/brackets/3a) and the season's (/brackets/3a?season=2026), which keeps its own address.
+    # page's (/brackets/3a) and the season's (/brackets/3a/2026), the same page while it's the current season.
     assert not (tmp_path / "og" / "bracket-3.png").exists()
     assert Image.open(tmp_path / "og" / "bracket-2026-3.png").size == (WIDTH, HEIGHT)
     card = "https://mshsfootball.com/static/og/bracket-2026-3.png?v=20261009"
     assert card in (tmp_path / "meta" / "bracket-3.html").read_text()
     season_meta = (tmp_path / "meta" / "bracket-2026-3.html").read_text()
     assert card in season_meta and "<title>2026 Class 3A playoff bracket — " in season_meta
-    assert '<meta property="og:url" content="https://mshsfootball.com/brackets/3a?season=2026">' in season_meta
+    assert '<link rel="canonical" href="https://mshsfootball.com/brackets/3a">' in season_meta
+    assert (tmp_path / "body" / "bracket-2026-3.html").read_text() == page
+    # The class and region pages too: /standings/3a/2026 and /standings/3a/6/2026 are the plain pages.
+    for name in ("3", "3-6"):
+        for kind in ("meta", "body"):
+            assert (tmp_path / kind / f"2026-{name}.html").read_text() == (tmp_path / kind / f"{name}.html").read_text()
     # The bracket's image to share: the whole bracket, blank; no Projected one without Projected odds. The
     # sitemap lists it with the bracket page.
     images = sorted(p.name for p in (tmp_path / "bracket" / "2026").iterdir())
@@ -591,6 +611,10 @@ def test_past_seasons_get_their_final_bracket_images_once(tmp_path, monkeypatch)
         },
         # Its last game day was Friday, Dec 5: the bracket as of that week's Sunday, Dec 7.
         "/bracket/matchups?season=2025&class=3&date=2025-12-07": {"as_of_date": "2025-12-07", "games": GAMES},
+        # Its pages, as it finished (_write_past_season).
+        "/standings/3?season=2025": {"as_of_date": "2025-12-07", "regions": [{"region": 6, "teams": teams}]},
+        "/standings/3/6?season=2025": {"as_of_date": "2025-12-07", "headline": "Raleigh won the region.", "teams": teams},
+        "/bracket/matchups?season=2025&class=3": {"as_of_date": "2025-12-07", "games": GAMES},
     }
 
     def fetch(path):
@@ -601,17 +625,33 @@ def test_past_seasons_get_their_final_bracket_images_once(tmp_path, monkeypatch)
     assert sorted(p.name for p in (tmp_path / "bracket" / "2025").iterdir()) == [
         f"3a-all-blank-{t}.png" for t in ("dark", "light")
     ]
-    # Its link preview, for /brackets/3a?season=2025.
+    # Its link preview, and its page at its own address, /brackets/3a/2025.
     assert Image.open(tmp_path / "og" / "bracket-2025-3.png").size == (WIDTH, HEIGHT)
     meta = (tmp_path / "meta" / "bracket-2025-3.html").read_text()
     assert "<title>2025 Class 3A playoff bracket — " in meta
     assert "https://mshsfootball.com/static/og/bracket-2025-3.png?v=20251207" in meta
-    assert '<meta property="og:url" content="https://mshsfootball.com/brackets/3a?season=2025">' in meta
+    assert '<link rel="canonical" href="https://mshsfootball.com/brackets/3a/2025">' in meta
     assert '<meta name="description" content="The 2025 Class 3A playoff bracket.">' in meta  # no final result here
+    assert '"item":"https://mshsfootball.com/standings/3a/2025"' in meta  # its breadcrumbs stay in the season
+    body = (tmp_path / "body" / "bracket-2025-3.html").read_text()
+    assert 'class="tslot"' in body and "2025 season" in body
+    assert 'href="/standings/3a/2025"' in body and 'href="/standings/3a"' not in body
+    # Its class and region pages.
+    region = (tmp_path / "meta" / "2025-3-6.html").read_text()
+    assert "<title>2025 Region 6-3A playoff race — " in region and "Raleigh won the region." in region
+    assert '<link rel="canonical" href="https://mshsfootball.com/standings/3a/6/2025">' in region
+    region_page = (tmp_path / "body" / "2025-3-6.html").read_text()
+    assert 'href="/standings/3a/6/2025?team=raleigh"' in region_page
+    assert "<title>2025 Class 3A playoff races — " in (tmp_path / "meta" / "2025-3.html").read_text()
+    assert 'href="/standings/3a/6/2025"' in (tmp_path / "body" / "2025-3.html").read_text()
+    sitemap = (tmp_path / "sitemap.xml").read_text()
+    for page in ("standings/3a/2025", "standings/3a/6/2025", "brackets/3a/2025"):
+        assert f"<loc>https://mshsfootball.com/{page}</loc><lastmod>2025-12-07</lastmod>" in sitemap, page
+    assert "<image:loc>https://mshsfootball.com/static/bracket/2025/3a-all-blank-light.png</image:loc>" in sitemap
     calls.clear()
     assert build_share_assets(fetch, tmp_path, "https://mshsfootball.com", date(2026, 10, 14))["past_brackets"] == 0
     # Already drawn: its bracket isn't fetched again (as of a date). The season's region pages still are,
-    # for their images (_past_region_jobs), drawn only when they change.
+    # for their pages and images (_write_past_season), drawn only when they change.
     assert not [c for c in calls if "season=2025" in c and "&date=" in c]
     assert len(list((tmp_path / "bracket" / "2025").iterdir())) == 2  # not drawn this run, and not swept
     # Once the drawing code changes, it's drawn again (and then kept again).

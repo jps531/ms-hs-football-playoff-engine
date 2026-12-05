@@ -3,6 +3,9 @@
 //   /standings/3a              every region in a class
 //   /standings/3a/6            one region (Region 6-3A)
 //   /brackets/3a               a class's playoff bracket
+//   /standings/3a/2025, /standings/3a/6/2025, /brackets/3a/2025
+//                              the same pages in a past season (each its own address, for search
+//                              engines; nginx redirects the old ?season=2025 links here)
 //   /maps/regions/3a           a class's regions on a map (/regions/3a, its first address, too)
 //   /maps/regions/3a/compare   two of them side by side (?vs=2026&vsclass=4a: the second map's)
 //   /maps/regions/3a/timeline  every season's, in order (?team=: following one school)
@@ -10,7 +13,7 @@
 //   /maps/counties/hinds       one county's schools, their classes and regions
 //   /maps/counties/hinds/compare   two seasons of them side by side (?vs=2026: the second map's)
 //   /maps/counties/hinds/timeline  every season's, in order
-//   ?season=2025&week=9&odds=tossup&team=st-martin
+//   ?season=2025&week=9&odds=tossup&team=st-martin (the Maps pages' season stays in the query)
 // Defaults are left out of the URL (current season, latest week, Projected,
 // no team), so a link to "now" is just the path. No DOM, so it runs under
 // `node --test`.
@@ -71,6 +74,12 @@ export function parseLocation(pathname, search) {
     county: null, // the Counties pages: the county's slug (null: the statewide picker)
   };
   const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+  // A standings or bracket page's season, at the end of its path (/brackets/3a/2025): it wins over ?season=.
+  if ((parts[0] === "standings" || parts[0] === "brackets") && parts.length >= 3 && /^\d{4}$/.test(parts.at(-1))) {
+    route.season = Number(parts.pop());
+    route.seasonInPath = true; // a season the site doesn't have is then no page (app.js)
+    if (parts.length < 2) return route;
+  }
 
   if (parts.length === 0) {
     // Old links put everything in the query: /?class=3&region=6.
@@ -113,7 +122,8 @@ export function parseLocation(pathname, search) {
 }
 
 /**
- * The canonical URL for a route. `team` here is a slug. The season is left
+ * The canonical URL for a route. `team` here is a slug. A standings or bracket page's season ends its
+ * path (/brackets/3a/2025); a Maps page's is ?season=. The season is left
  * out when it's the current one (on the Regions page, when it's the page's
  * own default, regionsSeason: the newest regions), the week when it's the
  * latest (null), and the odds mode when it's Projected.
@@ -121,11 +131,15 @@ export function parseLocation(pathname, search) {
 export function buildPath(route, { currentSeason = null, regionsSeason = null } = {}) {
   let path = "/";
   if (route.page === "feedback") return "/feedback";
+  const maps = route.page === "regions" || route.page === "counties";
+  const defaultSeason = maps ? regionsSeason : currentSeason;
+  const pastSeason = route.season && route.season !== defaultSeason ? route.season : null;
   if (route.page === "class" || route.page === "region") {
     path = `/standings/${route.clazz}a`;
     if (route.page === "region") path += `/${route.region}`;
+    if (pastSeason) path += `/${pastSeason}`;
   } else if (route.page === "bracket") {
-    path = `/brackets/${route.clazz}a`;
+    path = `/brackets/${route.clazz}a${pastSeason ? `/${pastSeason}` : ""}`;
   } else if (route.page === "regions") {
     path = `/maps/regions/${route.clazz}a${route.view === "compare" || route.view === "timeline" ? `/${route.view}` : ""}`;
   } else if (route.page === "counties") {
@@ -133,10 +147,8 @@ export function buildPath(route, { currentSeason = null, regionsSeason = null } 
     if (route.county && (route.view === "compare" || route.view === "timeline")) path += `/${route.view}`;
   }
   const q = new URLSearchParams();
-  const maps = route.page === "regions" || route.page === "counties";
-  const defaultSeason = maps ? regionsSeason : currentSeason;
   // (The Timeline shows every season, but keeps the one chosen on the Season view, for going back to it.)
-  if (route.season && route.season !== defaultSeason) q.set("season", route.season);
+  if (maps && pastSeason) q.set("season", pastSeason);
   if (route.week) q.set("week", route.week);
   if (route.odds && route.odds !== "projected") q.set("odds", route.odds);
   if (maps && route.view === "compare") {
