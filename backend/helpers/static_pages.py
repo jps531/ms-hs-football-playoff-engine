@@ -299,6 +299,121 @@ def champion_banner(season: int, clazz: int, result: dict, teams: dict, venue: d
     )
 
 
+def _champs_helmet(school: str, team: dict | None, facing: str, width: int, cls: str) -> str:
+    """*school*'s helmet artwork facing *facing* ("right" or "left"), *width* px wide; without artwork, a
+    helmet in its colors (turned to face left when it must); without colors, nothing."""
+    team = team or {}
+    url = team.get(f"helmet_{facing}_url") or (team.get("helmet_url") if facing == "right" else None)
+    if url:
+        return (
+            f'<img class="{cls}" src="{_e(sized_image(url, width * 2))}" alt="" width="{width}" '
+            f'height="{round(width * 136 / 160)}" loading="lazy">'
+        )
+    colors = team_colors(team)
+    if not colors:
+        return ""
+    flipped = " is-flipped" if facing == "left" else ""
+    return f'<span class="{cls} champs__plain{flipped}" aria-hidden="true">{generic_helmet(*colors, size=width)}</span>'
+
+
+def _champs_card(season: int, game: dict, teams: dict, today: date, past: bool) -> str:
+    """One class's championship on the front page: its champion (helmet, name, mascot, the score), or before
+    it's played the two teams' helmets facing each other (the designated home team's on the right) and the
+    kickoff. Links to the class's bracket."""
+    clazz, result = game["clazz"], game.get("result")
+    href = bracket_path(clazz) + (f"?season={season}" if past else "")
+    if result and result.get("winner"):
+        winner, loser = result["winner"], result.get("loser")
+        team = team_in_game(teams, winner, loser)
+        mascot = (teams.get(winner) or {}).get("mascot")
+        mascot_html = f' <span class="champs__mascot">{_e(mascot)}</span>' if mascot else ""
+        scores = result.get("winner_score") is not None and result.get("loser_score") is not None
+        score = f' <span class="nowrap">{result["winner_score"]}–{result["loser_score"]}</span>' if scores else ""
+        beat = f'<span class="champs__game">Beat {_e(loser)}{score}</span>' if loser else ""
+        return (
+            f'<li><a class="champs__card is-final" href="{_e(href)}">'
+            f'<span class="champs__class">{trophy_icon(18)}Class {clazz}A</span>'
+            f'<span class="champs__art">{_champs_helmet(winner, team, "right", 160, "champs__helmet")}</span>'
+            f'<span class="champs__team">{_e(winner)}{mascot_html}</span>{beat}</a></li>'
+        )
+    sides = {"a": game.get("north"), "b": game.get("south")}
+    home_key = championship_home(season)
+    away, home = sides["b" if home_key == "a" else "a"], sides[home_key]
+    if not (away and home):
+        teams_html = '<span class="champs__team">To be decided</span>'
+        art = ""
+    else:
+        teams_html = f'<span class="champs__team">{_e(away)} <span class="champs__vs">vs</span> {_e(home)}</span>'
+        art = (
+            _champs_helmet(away, team_in_game(teams, away, home), "right", 80, "champs__mini")
+            + _champs_helmet(home, team_in_game(teams, home, away), "left", 80, "champs__mini")
+        )
+    kickoff = game.get("kickoff")
+    try:
+        day = datetime.fromisoformat(str(kickoff)).astimezone(CENTRAL).date() if kickoff else None
+    except ValueError:
+        day = None
+    # The page is drawn ahead of time: a game whose day has passed without a score says so, not its kickoff.
+    when = "Final score to come" if day and day < today else kickoff_text(kickoff).removesuffix(" CT")
+    # The time kept on one line: "Sat, Dec 5 · " then "7:00 PM".
+    day_part, _, time_part = when.rpartition(" · ")
+    when_html = (
+        f'<span class="champs__game">{_e(day_part)} · <span class="nowrap">{_e(time_part)}</span></span>'
+        if day_part
+        else f'<span class="champs__game">{_e(when)}</span>'
+        if when
+        else ""
+    )
+    return (
+        f'<li><a class="champs__card" href="{_e(href)}"><span class="champs__class">Class {clazz}A</span>'
+        f'<span class="champs__art champs__art--pair">{art}</span>{teams_html}{when_html}</a></li>'
+    )
+
+
+def champions_where(games: list[dict]) -> str:
+    """Where and when the championship games are played: "Davis Wade Stadium, Starkville · Dec 3–5"; the
+    stadium only when every game is there, the days only when they're known."""
+    venues = {venue_name(g.get("venue"), ", ") for g in games}
+    where = venues.pop() if len(venues) == 1 else None
+    days = []
+    for g in games:
+        try:
+            days.append(datetime.fromisoformat(str(g["kickoff"])).astimezone(CENTRAL).date())
+        except (KeyError, TypeError, ValueError):
+            continue
+    when = ""
+    if days:
+        first, last = min(days), max(days)
+        if first == last:
+            when = f"{first:%b} {first.day}"
+        elif first.month == last.month:
+            when = f"{first:%b} {first.day}–{last.day}"
+        else:
+            when = f"{first:%b} {first.day}–{last:%b} {last.day}"
+    return " · ".join(x for x in (where, when) if x)
+
+
+def champions_section(champions: dict | None, layout: str) -> str:
+    """The season's state champions, a card per class, top class first (see ``_champs_card``), or "" without
+    any. *champions* is ``{"season", "games", "teams", "today", "past"}`` (``teams`` with each game's own
+    helmets, with_game_helmets). The front page has it twice: *layout* "wide" over both its columns (a row
+    of cards), "narrow" under the welcome's helmet (a list); app.css shows the one that fits the screen."""
+    if not champions or not champions.get("games"):
+        return ""
+    season, games = champions["season"], sorted(champions["games"], key=lambda g: -g["clazz"])
+    cards = "".join(
+        _champs_card(season, g, champions["teams"], champions["today"], champions.get("past", False)) for g in games
+    )
+    where = champions_where(games)
+    where_html = f'<p class="champs__where">{_e(where)}</p>' if where else ""
+    title_id = f"champs-{layout}"
+    return (
+        f'<section class="champs champs--{layout}" aria-labelledby="{title_id}"><div class="champs__head">'
+        f'<h2 class="landing-heading" id="{title_id}">{season} State Champions</h2>{where_html}</div>'
+        f'<ul class="champs__list">{cards}</ul></section>'
+    )
+
+
 def sized_image(url: str, width: int) -> str:
     """An uploaded image (a Cloudinary upload URL) at most *width* px wide, in the browser's best format;
     any other URL as it is (components.js's ``sizedImage``)."""
@@ -2058,9 +2173,11 @@ def landing_body(
     scenario_example: dict | None = None,
     insight_example: dict | None = None,
     regions_example: dict | None = None,
+    champions: dict | None = None,
 ) -> str:
     """The front page: who we are and how it works on the left, a tour of the site on the right, with the
-    most open race (``featured``) as the live example throughout.
+    most open race (``featured``) as the live example throughout, and in its season the state champions
+    (*champions*, see champions_section) over both columns, or on a phone under the welcome's helmet.
 
     *featured* is ``{"clazz", "card", "standings", "stamp", "mode", "bracket_html"}`` or None.
     The app shows this same file at "/", so there is one renderer and nothing changes when it loads.
@@ -2070,6 +2187,7 @@ def landing_body(
         '<p class="landing-kicker">Welcome to</p>'
         '<h1 class="landing-title">Mississippi High School Football</h1>'
         '<img class="landing-helmet" src="/static/helmet.webp" width="1000" height="851" alt="">'
+        f"{champions_section(champions, 'narrow')}"
         f"{class_grid()}"
         + _section("about", "About the site", "".join(f"<p>{p}</p>" for p in ABOUT_THE_SITE_HTML))
         + _section("principles", "Principles", "".join(f"<p>{p}</p>" for p in PRINCIPLES_HTML))
@@ -2202,7 +2320,7 @@ def landing_body(
     # When the numbers shown were calculated, for the footer (the app reads these once the page is up).
     start, end = landing_computed_span(featured, scenario_example, insight_example)
     span = f' data-computed-from="{_e(start)}" data-computed-to="{_e(end)}"' if start else ""
-    return f'<div class="page landing"{span}>{intro}{tour}</div>\n'
+    return f'<div class="page landing"{span}>{champions_section(champions, "wide")}{intro}{tour}</div>\n'
 
 
 def sitemap_xml(site_url: str, pages: Iterable[tuple]) -> str:

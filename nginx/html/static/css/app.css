@@ -1848,6 +1848,65 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .landing-heading { font-size: 22px; line-height: 26px; letter-spacing: 0.02em; }
 .landing-subheading { font-size: 17px; line-height: 22px; letter-spacing: 0.02em; }
 .landing-section { display: grid; gap: 10px; min-width: 0; }
+/* The season's state champions (static_pages.py's champions_section), drawn twice: "wide" over both
+   columns, a row of cards with the helmet over each champion; "narrow" under the welcome's helmet, a
+   list with each helmet beside its champion. A card before its game: the two helmets facing each other. */
+.champs { display: grid; gap: 14px; min-width: 0; text-align: left; }
+.champs--wide { display: none; }
+.champs__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.champs__where { font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.champs__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.champs__card {
+  display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-areas: "art class" "art team" "art game";
+  align-content: center; column-gap: 14px; row-gap: 2px; height: 100%; padding: 12px 16px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-card);
+  color: inherit; text-decoration: none;
+}
+.champs__card:hover { border-color: var(--text-secondary); }
+.champs__card:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.champs__class {
+  grid-area: class; display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--font-display); font-size: 13px; line-height: 18px; font-weight: 700;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary);
+}
+.champs__class .trophy { flex: none; }
+.champs__art { grid-area: art; display: flex; align-items: center; justify-content: center; }
+.champs__helmet { display: block; width: 100%; height: auto; }
+.champs__mini { display: block; width: 50%; height: auto; }
+.champs__plain .mark { display: block; width: 100%; height: auto; }
+.champs__plain.is-flipped .mark--generic { transform: scaleX(-1); }
+.champs__team { grid-area: team; font-size: 18px; line-height: 24px; font-weight: 600; }
+.champs__mascot { font-size: 14px; font-weight: 400; color: var(--text-secondary); }
+.champs__vs {
+  font-family: var(--font-display); font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text-secondary);
+}
+.champs__game { grid-area: game; font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.champs .nowrap { white-space: nowrap; }
+/* Under the welcome's helmet, before the class buttons. */
+.landing-intro > .champs--narrow { margin-top: 8px; }
+@media (max-width: 599px) {
+  .champs__list { gap: 8px; }
+  .champs__card { grid-template-columns: 84px minmax(0, 1fr); padding: 10px 12px; column-gap: 12px; }
+  .champs__team { font-size: 16px; line-height: 22px; }
+}
+@media (min-width: 960px) {
+  .champs--narrow { display: none; }
+  .champs--wide {
+    display: grid; grid-column: 1 / -1;
+    margin-bottom: 40px; padding-bottom: 40px; border-bottom: 1px solid var(--border);
+  }
+  .champs--wide .champs__list { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+  .champs--wide .champs__card {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "class" "art" "team" "game";
+    align-content: start; justify-items: center; row-gap: 4px; padding: 14px 10px 16px; text-align: center;
+  }
+  .champs--wide .champs__card.is-final { border-top: 3px solid #D9A520; } /* the trophy's gold */
+  .champs--wide .champs__art { width: 100%; max-width: 150px; margin: 6px 0 4px; }
+  .champs--wide .champs__art--pair { max-width: none; min-height: 66px; margin: 18px 0 14px; }
+  .champs--wide .champs__mini { max-width: 76px; }
+  .champs--wide .champs__team { font-size: 16px; line-height: 21px; }
+  .champs--wide .champs__mascot { display: block; font-size: 13px; line-height: 18px; }
+}
 .landing-section > .landing-section { margin-top: 14px; }
 .landing-section p, .landing-list { font-size: 16px; line-height: 24px; }
 .landing-list { padding-left: 20px; list-style: disc; display: grid; gap: 2px; }

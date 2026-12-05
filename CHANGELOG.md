@@ -5,6 +5,17 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.55.0
+
+The state champions on the front page.
+
+- **From the first championship kickoff** until the next season's first games, the front page shows
+  each class's state champion: the helmet it wore in the championship game, its name and mascot, and
+  the score. A game not yet played shows the two teams' helmets facing each other (the designated
+  home team's on the right) and its kickoff. Each one links to its class's bracket.
+- **On a wide screen**, a row of seven cards over the page; **on a phone or tablet**, a list under
+  the welcome and its helmet.
+
 ## 1.54.1
 
 - **The bracket page:** its class and season were lost in 1.54.0, so a game's sheet said "Class

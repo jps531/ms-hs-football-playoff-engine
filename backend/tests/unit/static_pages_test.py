@@ -1411,3 +1411,119 @@ def test_a_game_helmet_whose_artwork_cant_be_had_leaves_the_usual_helmet(monkeyp
     out = pipeline._game_teams(teams, {"game_helmets": helmets})
     assert out["Raleigh|Mize"]["helmet_url"] == "https://x/white.png"
     assert "Raleigh|Magee" not in out and out["Raleigh"]["helmet_url"] == "https://x/maroon.png"
+
+
+# ------------------------------------------------------- the front page's state champions
+
+CHAMP_TEAMS = {
+    "Tupelo": {"school": "Tupelo", "mascot": "Golden Wave", "helmet_left_url": "https://x/image/upload/t-l", "helmet_right_url": "https://x/image/upload/t-r"},
+    "Brandon": {"school": "Brandon", "helmet_left_url": "https://x/image/upload/b-l", "helmet_right_url": "https://x/image/upload/b-r"},
+    "Heidelberg": {"school": "Heidelberg", "mascot": "Oilers", "helmet_right_url": "https://x/image/upload/h-r"},
+    "East Webster": {"school": "East Webster", "color_variants": {"primary": {"raw": "#123456"}}, "secondary_color_hex": "#FFFFFF"},
+}
+STADIUM = {"name": "Davis Wade Stadium", "city": "Starkville, MS"}
+
+
+def _champions(**over):
+    """Two championships: 2A played, 7A not yet (kicks off Dec 5, 7:00 PM in Mississippi)."""
+    games = [
+        {"clazz": 2, "north": "East Webster", "south": "Heidelberg", "kickoff": "2026-12-04T22:00:00Z", "venue": STADIUM,
+         "result": {"winner": "Heidelberg", "loser": "East Webster", "winner_score": 44, "loser_score": 15}},
+        {"clazz": 7, "north": "Tupelo", "south": "Brandon", "kickoff": "2026-12-06T01:00:00Z", "venue": STADIUM, "result": None},
+    ]
+    return {"season": 2026, "games": games, "teams": CHAMP_TEAMS, "today": date(2026, 12, 5), "past": False, **over}
+
+
+def test_the_champions_section_names_each_champion_with_its_helmet_top_class_first():
+    from backend.helpers.static_pages import champions_section
+
+    html = champions_section(_champions(), "wide")
+    assert html.index("Class 7A") < html.index("Class 2A")
+    assert '<h2 class="landing-heading" id="champs-wide">2026 State Champions</h2>' in html
+    assert "Davis Wade Stadium, Starkville · Dec 4–5" in html
+    two = html.split("<li>")[-1]  # 2A's card, the last
+    assert "Heidelberg <span class=\"champs__mascot\">Oilers</span>" in two and "Beat East Webster" in two
+    assert '<span class="nowrap">44–15</span>' in two and "c_limit,w_320,f_auto/h-r" in two and 'class="trophy"' in two
+    assert 'href="/brackets/2a"' in two
+
+
+def test_a_championship_not_yet_played_shows_both_helmets_home_team_right_and_its_kickoff():
+    """2026 is even: the North's team (Tupelo) is the designated home team, its helmet on the right, facing left."""
+    from backend.helpers.static_pages import champions_section
+
+    seven = champions_section(_champions(), "narrow").split("Class 2A")[0]
+    assert seven.index("b-r") < seven.index("t-l") and "t-r" not in seven
+    assert 'Brandon <span class="champs__vs">vs</span> Tupelo' in seven
+    assert 'Sat, Dec 5 · <span class="nowrap">7:00 PM</span>' in seven and "CT" not in seven
+    # Drawn the day after without a score: it says so rather than a kickoff that's past.
+    later = champions_section(_champions(today=date(2026, 12, 6)), "narrow").split("Class 2A")[0]
+    assert "Final score to come" in later and "7:00 PM" not in later
+
+
+def test_a_team_without_artwork_gets_a_helmet_in_its_colors_facing_the_right_way():
+    from backend.helpers.static_pages import _champs_helmet
+
+    assert "champs__plain is-flipped" in _champs_helmet("East Webster", CHAMP_TEAMS["East Webster"], "left", 80, "champs__mini")
+    assert "is-flipped" not in _champs_helmet("East Webster", CHAMP_TEAMS["East Webster"], "right", 80, "champs__mini")
+    assert _champs_helmet("Nobody", None, "right", 80, "champs__mini") == ""
+
+
+def test_a_past_seasons_champions_link_to_that_seasons_brackets_and_nothing_shows_without_any():
+    from backend.helpers.static_pages import champions_section
+
+    assert 'href="/brackets/2a?season=2026"' in champions_section(_champions(past=True), "wide")
+    assert champions_section(None, "wide") == "" and champions_section(_champions(games=[]), "wide") == ""
+
+
+def test_the_front_page_has_the_champions_over_both_columns_and_under_the_welcomes_helmet():
+    body = landing_body(None, {}, champions=_champions())
+    assert body.index("champs--wide") < body.index('class="landing-intro"')
+    narrow = body.index("champs--narrow")
+    assert body.index('class="landing-helmet"') < narrow < body.index('class="landing-classes"')
+    assert "champs" not in landing_body(None, {})
+
+
+def _api(season_rows, results=None, teams=None):
+    """A /championships, /bracket and /teams stand-in: *season_rows* {season: [(class, kickoff)]},
+    *results* {(season, class): winner}, *teams* {season: [names]}."""
+
+    def fetch(path):
+        if path.startswith("/championships"):
+            s = int(path.split("=")[1])
+            return [{"class_": c, "kickoff": k, "location": STADIUM} for c, k in season_rows.get(s, [])]
+        if path.startswith("/bracket"):
+            s, c = int(path.split("season=")[1].split("&")[0]), int(path.split("class=")[1])
+            winner = (results or {}).get((s, c))
+            final = {"north_participant": {"school": f"N{c}"}, "south_participant": {"school": f"S{c}"}}
+            if winner:
+                final["result"] = {"winner": {"school": winner}, "loser": {"school": "L"}, "winner_score": 7, "loser_score": 0}
+            return {"bracket_layout": {"championship": final}, "game_helmets": []}
+        if path.startswith("/teams"):
+            s = int(path.split("=")[1])
+            return [{"school": n} for n in (teams or {}).get(s, [])]
+        return None
+
+    return fetch
+
+
+def test_the_champions_show_from_the_first_championship_kickoff_until_the_next_seasons_first_games():
+    from backend.prefect.share_assets_pipeline import _champions
+
+    rows = {2026: [(6, "2026-12-04T01:30:00Z"), (1, "2026-12-05T18:00:00Z")], 2025: [(3, "2025-12-06T18:00:00Z")]}
+    played = {1: [{"kind": "games", "date": "2026-08-28"}]}
+    # Championship week, before any kicks off: neither season (2026 has started, so not 2025's either).
+    assert _champions(_api(rows), 2026, [2026, 2025], played, {}, date(2026, 12, 2)) is None
+    # The first one's day (in Mississippi: 7:30 PM on Dec 3): 2026's, every class, the 6A game included.
+    shown = _champions(_api(rows), 2026, [2026, 2025], played, {}, date(2026, 12, 3))
+    assert shown["season"] == 2026 and not shown["past"] and [g["clazz"] for g in shown["games"]] == [1, 6]
+    assert shown["games"][0]["north"] == "N1" and shown["games"][0]["result"] is None
+    # A score before the kickoffs are known still shows it.
+    early = _champions(_api({2026: [(6, None)]}, {(2026, 6): "Z"}), 2026, [2026], played, {}, date(2026, 12, 1))
+    assert early["games"][0]["result"]["winner"] == "Z"
+    # The next season, before its first games: the season before's, with that season's teams.
+    summer = {2027: [(6, "2027-12-03T01:30:00Z")], **rows}
+    before = {1: [{"kind": "season_start", "date": "2027-08-25"}, {"kind": "games", "date": "2027-08-27"}]}
+    past = _champions(_api(summer, teams={2026: ["Tupelo"]}), 2027, [2027, 2026], before, {}, date(2027, 7, 1))
+    assert past["season"] == 2026 and past["past"] and "Tupelo" in past["teams"]
+    # Once its first games are played: nothing until its own championships.
+    assert _champions(_api(summer), 2027, [2027, 2026], before, {}, date(2027, 8, 27)) is None
