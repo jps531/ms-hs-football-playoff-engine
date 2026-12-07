@@ -5,6 +5,13 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.7
+
+- **Compare opens on what's about to change:** a class's or a county's Compare now opens on this
+  season beside next cycle's regions (2026 vs. 2027 and 2028), instead of 2025 vs. 2026, where most
+  classes had nothing to show. Without next cycle's regions loaded, it shows the season before, as
+  it did. The front page's Compare preview shows the same two maps.
+
 ## 1.56.6
 
 - **Maps opens on this season:** a class's region map and the Counties pages now open on 2026's

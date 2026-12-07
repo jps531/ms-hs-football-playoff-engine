@@ -407,12 +407,24 @@ def county_jobs(options: list[dict], seasons: dict[int, list[dict]], shown: dict
 def maps_example(out_dir: Path, clazz: int, season: int, drawn: set[str]) -> dict:
     """What the front page's Maps section shows (static_pages.landing_body's *regions_example*): class
     *clazz*'s map in *season* (the regions shown first), and those of the other views' images the step
-    drew (*drawn*, write_regions' *drawn_files*): the class beside the season before ("compare"), every
-    season's ("timeline", its size, read from the file) and the county with the most MHSAA schools that
-    season, the first by name among those tied ("county")."""
+    drew (*drawn*, write_regions' *drawn_files*): the two maps Compare opens on ("compare": the newer's
+    season, whose image draws the pair, and the pair's labels, "2026 vs. 2027 and 2028"), every season's
+    ("timeline", its size, read from the file) and the county with the most MHSAA schools that season, the
+    first by name among those tied ("county")."""
     example: dict = {"clazz": clazz, "season": season}
-    if f"regions/{season}/compare/{clazz}a-light.png" in drawn:
-        example["compare"] = True
+    try:
+        options = json.loads((out_dir / "regions" / "index.json").read_text())["options"]
+    except (OSError, ValueError, KeyError):
+        options = []
+    first = next((o for o in options if o["season"] == season), None)
+    if first:
+        # As the page opens (regions.js compareDefault): the next regions, else those before.
+        at = options.index(first)
+        second = options[at - 1] if at > 0 else options[at + 1] if at + 1 < len(options) else None
+        if second:
+            older, newer = sorted((first, second), key=lambda o: o["season"])
+            if f"regions/{newer['season']}/compare/{clazz}a-light.png" in drawn:
+                example["compare"] = {"season": newer["season"], "pair": f"{older['label']} vs. {newer['label']}"}
     timeline = f"regions/timeline/{clazz}a-light.png"
     if timeline in drawn:
         with Image.open(out_dir / timeline) as img:
