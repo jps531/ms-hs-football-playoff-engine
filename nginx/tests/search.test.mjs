@@ -20,3 +20,15 @@ test("an empty query or no match suggests nothing; the list is capped", () => {
   assert.deepEqual(matchTeams(T, "zzz"), []);
   assert.equal(matchTeams(T, "o", 3).length, 3);
 });
+
+test("a search result's place: its region, or its class for an independent", async () => {
+  const { resultPlace } = await import("../html/static/js/search.js");
+  assert.equal(resultPlace({ school: "Raleigh", class_: 3, region: 6 }), "Region 6-3A");
+  assert.equal(resultPlace({ school: "Somewhere", class_: 1, region: null }), "1A Independent");
+});
+
+test("the header's search outside the app sends a team to its region, an independent to its class's map", async () => {
+  const { teamHref } = await import("../html/static/js/header-search.js");
+  assert.equal(teamHref({ school: "St. Martin", class_: 5, region: 8 }, 2026), "/standings/5a/8?team=st-martin");
+  assert.equal(teamHref({ school: "Somewhere", class_: 1, region: null }, 2026), "/maps/regions/1a?season=2026&team=somewhere");
+});
