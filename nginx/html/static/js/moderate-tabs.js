@@ -204,7 +204,7 @@ export function gamesTab(root, { api, start = {}, onOpen = () => {} }) {
     if (data) load(data.school, season()).catch((err) => setStatus(root, err.message, true));
   });
   const finder = schoolFinder(root.querySelector("[data-games-find]"), api, (school) => load(school, season()).catch((err) => setStatus(root, err.message, true)));
-  Promise.all([finder, api("/seasons").then(json)]).then(([list, seasons]) => {
+  Promise.all([finder, api("/seasons?all=true").then(json)]).then(([list, seasons]) => {
     names = list;
     root.querySelector("#mg-season").innerHTML = seasons.map((s) => `<option value="${s.season}">${s.season}</option>`).join("");
     if (start.season) root.querySelector("#mg-season").value = String(start.season);
@@ -346,7 +346,7 @@ export function venuesTab(root, { api }) {
     }
   });
 
-  api("/seasons").then(json).then((list) => {
+  api("/seasons?all=true").then(json).then((list) => {
     seasons = list.map((s) => s.season);
     season = seasons[0] ?? new Date().getFullYear();
     return load();

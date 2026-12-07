@@ -18,7 +18,8 @@ For every season whose regions are loaded (each cycle file's seasons with school
 - the Timeline view's images (``timeline_jobs``), every season of regions on one image: each class's
   ``regions/timeline/{c}a-{theme}.png`` and each school's ``regions/timeline/team/{slug}-{theme}.png``;
 
-and for the newest choice (the page's default):
+and for the choice that covers the season the site treats as current (``backend/season.py``; the
+page's default):
 
 - ``body/counties.html``, ``meta/counties.html`` and each county's ``body/counties-{slug}.html`` and
   ``meta/counties-{slug}.html``: the Counties pages without JavaScript, and their link previews (the
@@ -84,11 +85,21 @@ from backend.helpers.region_pages import (
 )
 from backend.helpers.share_cards import SITE_CARD_ALT, description, meta_tags, slugify
 from backend.helpers.static_pages import breadcrumb_ld, json_ld
+from backend.season import CURRENT_SEASON
 
 THEMES = ("light", "dark")
 _log = logging.getLogger(__name__)
 Fetch = Callable[[str], object]
 Writer = Callable[[Path, str], None]
+
+
+def default_option(options: list[dict], site_season: int) -> dict:
+    """The choice the page opens on: the one covering *site_season* (the season the site treats as
+    current), else the newest before it, else the newest. *options* run newest first."""
+    return next(
+        (o for o in options if site_season in o["seasons"]),
+        next((o for o in options if o["season"] <= site_season), options[0]),
+    )
 
 
 def loaded_seasons(fetch: Fetch) -> dict[int, list[dict]]:
@@ -151,7 +162,7 @@ def image_jobs(
     option: dict, rows: list[dict], prior: list[dict], teams: list[dict], previews: bool = True
 ) -> list[ImageJob]:
     """A choice's images: each class's map, each team's region and its two regions compared (light and
-    dark), and with *previews* (the newest choice's) the link previews. A comparison is drawn only where
+    dark), and with *previews* (the choice the page opens on) the link previews. A comparison is drawn only where
     something changed from the season before (class_unchanged, region_unchanged)."""
     season, seasons = option["season"], option["seasons"]
     jobs: list[ImageJob] = []
@@ -324,16 +335,17 @@ def _county_key(rows: list[dict], county: str) -> list[tuple]:
     return sorted((r["school"], r["class"], region_order(r)) for r in rows if r.get("county") == county)
 
 
-def county_jobs(options: list[dict], seasons: dict[int, list[dict]]) -> list[ImageJob]:
+def county_jobs(options: list[dict], seasons: dict[int, list[dict]], shown: dict | None = None) -> list[ImageJob]:
     """The Counties pages' images, light and dark: for every choice of regions, each county's
     (``regions/{season}/county/{slug}``), the county against the season before when there is one and
     something changed (``…/county-compare/{slug}``) and every county shaded (``regions/{season}/counties``); each county's
-    every season (``regions/timeline/county/{slug}``); and, for the newest choice, the link previews
-    (``og/counties/{slug}.png``, ``og/counties.png``). A county with no school that season has none."""
+    every season (``regions/timeline/county/{slug}``); and, for the choice the pages open on (*shown*, else the
+    newest), the link previews (``og/counties/{slug}.png``, ``og/counties.png``). A county with no school that
+    season has none."""
     names = sorted(region_map.counties(), key=str.lower)
     ordered = sorted(options, key=lambda o: o["season"])
     by_season = {s: o for o in ordered for s in o["seasons"]}
-    newest = ordered[-1]
+    opened = shown or ordered[-1]
     jobs: list[ImageJob] = []
     for option in ordered:
         season, rows = option["season"], seasons[option["season"]]
@@ -349,7 +361,7 @@ def county_jobs(options: list[dict], seasons: dict[int, list[dict]]) -> list[Ima
                     {"seasons": option["seasons"], "counts": counts, "theme": theme},
                 )
             )
-        if option is newest:
+        if option is opened:
             jobs.append(ImageJob("og/counties.png", COUNTIES_CARD, {"seasons": option["seasons"], "counts": counts}))
         before = by_season.get(season - 1)
         for county in names:
@@ -361,7 +373,7 @@ def county_jobs(options: list[dict], seasons: dict[int, list[dict]]) -> list[Ima
                     jobs.append(
                         ImageJob(f"regions/{season}/county/{slug}-{theme}.png", COUNTY, {**kwargs, "theme": theme})
                     )
-                if option is newest:
+                if option is opened:
                     jobs.append(ImageJob(f"og/counties/{slug}.png", COUNTY_CARD, kwargs))
             then = _county_rows(seasons[before["season"]], county) if before else []
             # Drawn when the county's schools, classes or regions changed (mapshare.js: countySeasonKey).
@@ -424,20 +436,23 @@ def write_regions(
     played: list[int],
     write: Writer,
     drawn_files: set[str] | None = None,
+    site_season: int = CURRENT_SEASON,
 ) -> tuple[dict[str, int], list[tuple[str, date | None, list[str]]]]:
     """Write the Regions pages' files; returns counts ({"region_maps", "region_map_images",
     "region_map_images_kept"}) and the pages for the sitemap. *drawn_files*, when given, gets every
-    image file the step keeps (relative to *out_dir*), for ``image_jobs.sweep``."""
+    image file the step keeps (relative to *out_dir*), for ``image_jobs.sweep``. The pages open on the
+    choice that covers *site_season*, the season the site treats as current (``default_option``)."""
     counts = {"region_maps": 0, "region_map_images": 0, "region_map_images_kept": 0}
     seasons = loaded_seasons(fetch)
     if not seasons:
         return counts, []
     current = played[0] if played else None
     options = season_options(seasons)
+    shown = default_option(options, site_season)
     write(out_dir / "regions" / "map.json", json.dumps(region_map.base_map(), separators=(",", ":")))
     write(
         out_dir / "regions" / "index.json",
-        json.dumps({"default": options[0]["season"], "options": options, "current_season": current}),
+        json.dumps({"default": shown["season"], "options": options, "current_season": current}),
     )
     payloads = {}
     for option in options:
@@ -448,8 +463,7 @@ def write_regions(
         counts["region_maps"] += 1
 
     # Every choice's images, so the page's Share button has them whichever regions it shows; the
-    # link previews are the newest choice's.
-    newest = options[0]
+    # link previews are those of the choice the page opens on.
     jobs: list[ImageJob] = []
     prune = [f"og/regions-{c}" for c in CLASSES]
     by_school: dict[str, dict] = {}
@@ -459,13 +473,13 @@ def write_regions(
         # The season before, under each school's name this season (a renamed school is the same school).
         prior = [{**r, "school": school_name_for_season(r["school"], season)} for r in seasons.get(season - 1) or []]
         teams = teams_by_season[season] = with_art(fetch(f"/teams?season={season}") or [])
-        if option is newest:
+        if option is shown:
             by_school = {t["school"]: t for t in teams}
-        jobs += image_jobs(option, seasons[season], prior, teams, previews=option is newest)
+        jobs += image_jobs(option, seasons[season], prior, teams, previews=option is shown)
         prune += [f"regions/{season}", f"regions/{season}/team", f"regions/{season}/compare"]
     jobs += timeline_jobs(options, seasons, teams_by_season)
     prune += ["regions/timeline", "regions/timeline/team"]
-    jobs += county_jobs(options, seasons)
+    jobs += county_jobs(options, seasons, shown)
     prune += ["regions/timeline/county", "og/counties"]
     prune += [f"regions/{o['season']}/{kind}" for o in options for kind in ("county", "county-compare")]
     files: dict[str, list[str]] = {}
@@ -473,7 +487,7 @@ def write_regions(
     counts["region_map_images"], counts["region_map_images_kept"] = drawn["drawn"], drawn["kept"]
     if drawn_files is not None:
         drawn_files.update(f for pages in files.values() for f in pages)
-    season = newest["season"]
+    season = shown["season"]
 
     payload = payloads[season]
     sitemap = []
@@ -520,7 +534,7 @@ def write_regions(
                 path.unlink(missing_ok=True)
         sitemap.append((regions_path(clazz), None, [image]))
 
-    # The Counties pages (the newest regions): every county, and each county's schools, each with its
+    # The Counties pages (the regions the pages open on): every county, and each county's schools, each with its
     # link preview (county_jobs draws them).
     base = region_map.base_map()
     names = sorted((c["name"] for c in base["counties"]), key=str.lower)

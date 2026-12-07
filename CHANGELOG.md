@@ -5,6 +5,16 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.6
+
+- **Maps opens on this season:** a class's region map and the Counties pages now open on 2026's
+  regions, the season Standings and Brackets show, instead of 2027 and 2028's. Next cycle's regions
+  stay in the season picker, at their own address (`/maps/regions/3a?season=2027`). Compare opens on
+  2025 vs. 2026.
+- **One setting for the current season:** every page follows one setting for the season the site
+  treats as current, so a new season's schedule or regions can be loaded ahead of time without
+  changing what readers see until the switch-over.
+
 ## 1.56.2
 
 - **The bracket page's header stays put:** the site's name, menu, search and class picker no longer

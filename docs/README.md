@@ -29,7 +29,7 @@ working on the code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
 | [LOCAL_DEVELOPMENT.md](operations/LOCAL_DEVELOPMENT.md) | Running the database, the API and Prefect locally in Docker, and making yourself the owner. |
 | [VM_DEPLOYMENT.md](operations/VM_DEPLOYMENT.md) | The server: setup, HTTPS, database roles, backups, deploying updates, share cards, moderation and spam protection. |
 | [PIPELINES.md](operations/PIPELINES.md) | Every Prefect deployment and script, its schedule, and when to run it by hand. |
-| [SEASON_SETUP.md](operations/SEASON_SETUP.md) | A new season's playoff format, championship venues, school consolidations and renames, data corrections. |
+| [SEASON_SETUP.md](operations/SEASON_SETUP.md) | A new season's playoff format, the switch-over to it (the site's current season), championship venues, school consolidations and renames, data corrections. |
 | [AUTH0_SETUP.md](operations/AUTH0_SETUP.md) | Every Auth0 piece (the API, the Swagger and `/moderate` applications) and user roles. |
 | [DEPLOYMENT_SECURITY.md](operations/DEPLOYMENT_SECURITY.md) | The security checklist: what's done on the server, and what's still open. |
 | [SEO.md](operations/SEO.md) | How the site presents itself to search engines, and what to do outside the code. |

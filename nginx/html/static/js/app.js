@@ -2897,10 +2897,10 @@ app.addEventListener("click", (e) => {
 
 // ------------------------------------------------------------- regions
 // A class's regions on a map (regions.js). Its data are files the share-assets step writes, not the
-// API, and its season is a regions season: the newest regions loaded (2027, before 2027 is played)
-// unless the address names another.
+// API, and its season is a regions season: the regions of the season the site treats as current
+// (backend/season.py; regions/index.json's default) unless the address names another.
 
-let regionsDefault = null; // the newest regions' season: the Regions page's season when none is named
+let regionsDefault = null; // the current season's regions: the Regions page's season when none is named
 let regionsState = null; // { clazz, season, option, payload, picked: school or null, map }
 
 async function renderRegions(token) {

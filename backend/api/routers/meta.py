@@ -41,6 +41,7 @@ from backend.helpers.api_helpers import (
 from backend.helpers.image_helpers import LogoType, logo_url
 from backend.helpers.logo_helpers import TEAM_LOGOS_SELECT, build_logo_from_row
 from backend.helpers.query_helpers import and_join_conditions, require_school_exists
+from backend.season import CURRENT_SEASON
 
 router = APIRouter(prefix="/api/v1", tags=["meta"])
 _404: dict[int | str, dict[str, Any]] = {404: {"description": "Not found"}}
@@ -141,16 +142,19 @@ _SEASON_LOOK_COLORS: LiteralString = (
 
 
 @router.get("/seasons")
-async def list_seasons() -> list[SeasonModel]:
+async def list_seasons(every: bool = Query(False, alias="all")) -> list[SeasonModel]:
     """Return the seasons with a schedule: schools enrolled and at least one game, newest first.
 
-    The site takes the first as the current season, so a season whose regions are loaded ahead of time
-    (MHSAA publishes them a year early) stays out of the list until its games are in.
+    The site takes the first as the current season, so the list stops at the season the site treats as
+    current (``backend/season.py``): a later season's regions or schedule can be loaded ahead of time
+    without changing readers' pages. *all*: every season with a schedule, later ones too (``/moderate``).
     """
     async with get_conn() as conn:
         rows = await conn.execute(
             "SELECT DISTINCT ss.season FROM school_seasons ss"
-            " WHERE EXISTS (SELECT 1 FROM games g WHERE g.season = ss.season) ORDER BY ss.season DESC"
+            " WHERE EXISTS (SELECT 1 FROM games g WHERE g.season = ss.season)"
+            " AND (%s OR ss.season <= %s) ORDER BY ss.season DESC",
+            (every, CURRENT_SEASON),
         )
         return [SeasonModel(season=r[0]) async for r in rows]
 

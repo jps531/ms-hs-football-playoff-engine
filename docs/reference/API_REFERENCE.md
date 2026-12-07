@@ -12,7 +12,7 @@ All endpoints are under `/api/v1`. Interactive docs are at [localhost:8000/docs]
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/seasons` | The seasons with a schedule (enrolled teams and at least one game), newest first. The site shows the first as the current season, so regions loaded ahead of a season don't change it until that season's games are in. |
+| GET | `/seasons` | The seasons with a schedule (enrolled teams and at least one game), newest first, up to the season the site treats as current (`backend/season.py`). The site shows the first as the current season, so a later season's regions or schedule, loaded ahead of time, don't change it. `all=true`: later seasons too (the moderation page). |
 | GET | `/seasons/{season}/structure` | All classes and regions with team counts for a season |
 | GET | `/seasons/{season}/dates` | Notable game dates for a timeline scrubber (round, week, game count); optional `class` filter. Params: `season`, `class` |
 | GET | `/teams` | List teams; `season` required, optional `class` and `region` filters. An independent (a team that played that season without a region) has `region: null`, and `class_: null` too when it had no class. Each team includes `helmet_url` — the full image URL of its resolved helmet for that season (same resolution order as `/teams/{team}/helmets/resolved`, right-side view preferred, else left), or `null` — and that design's two views on their own, `helmet_left_url` and `helmet_right_url` (facing left and right; `null` when the design lacks one, or has none), for two helmets facing each other |

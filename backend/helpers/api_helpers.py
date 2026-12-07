@@ -125,6 +125,7 @@ from backend.helpers.win_probability import (
     compute_embedded_game_probs,
     make_matchup_prob_fn,
 )
+from backend.season import CURRENT_SEASON
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -179,13 +180,8 @@ def today() -> date:
 
 
 def current_season() -> int:
-    """The MHSAA season currently in progress.
-
-    A season runs July of year N through June of year N+1 and is named for
-    its starting year (e.g. July 2025-June 2026 is the 2025 season).
-    """
-    t = today()
-    return t.year if t.month >= 7 else t.year - 1
+    """The season the site treats as current (``backend/season.py``), named for its starting year."""
+    return CURRENT_SEASON
 
 
 def default_classes_for_season(season: int) -> list[int]:

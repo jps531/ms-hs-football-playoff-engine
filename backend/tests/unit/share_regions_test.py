@@ -56,8 +56,46 @@ def written(tmp_path, monkeypatch):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    counts, sitemap = sr.write_regions(fetch, tmp_path, "https://example.com", date(2026, 11, 6), [2026, 2025], write)
+    # The site's current season is 2027 here, so the pages open on 2027 and 2028's regions (2027 has no
+    # games yet: /seasons still starts at 2026).
+    counts, sitemap = sr.write_regions(
+        fetch, tmp_path, "https://example.com", date(2026, 11, 6), [2026, 2025], write, site_season=2027
+    )
     return tmp_path, counts, sitemap, jobs
+
+
+def test_the_page_opens_on_the_regions_of_the_sites_current_season(tmp_path, monkeypatch):
+    """With the site's current season 2026, the page opens on 2026, whose previews and pages are drawn,
+    though 2027 and 2028's regions are loaded; 2027 is still a choice."""
+    jobs = []
+    monkeypatch.setattr(
+        sr,
+        "draw_images",
+        lambda out_dir, todo, prune=(), files_out=None: (
+            jobs.extend(todo) or {"drawn": len(todo), "kept": 0, "removed": 0}
+        ),
+    )
+
+    def write(path, text):
+        """Write a file, making its folder."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    fetch = lambda path: TEAMS.get(int(path.split("=")[1]), []) if path.startswith("/teams?season=") else None  # noqa: E731
+    sr.write_regions(fetch, tmp_path, "https://example.com", date(2026, 11, 6), [2026], write, site_season=2026)
+    index = json.loads((tmp_path / "regions" / "index.json").read_text())
+    assert index["default"] == 2026 and [o["season"] for o in index["options"]] == [2027, 2026]
+    assert '<p class="regions-sub">2026 season</p>' in (tmp_path / "body" / "regions-4.html").read_text()
+    assert next(j for j in jobs if j.path == "og/regions-4.png").kwargs["seasons"] == [2026]
+
+
+def test_the_choice_the_page_opens_on():
+    """The choice covering the site's season, else the newest before it, else the newest."""
+    options = [{"season": 2027, "seasons": [2027, 2028]}, {"season": 2026, "seasons": [2026]}]
+    assert sr.default_option(options, 2026)["season"] == 2026
+    assert sr.default_option(options, 2028)["season"] == 2027
+    assert sr.default_option(options, 2030)["season"] == 2027
+    assert sr.default_option(options, 2020)["season"] == 2027
 
 
 def test_each_season_and_the_choices(written):
@@ -83,7 +121,7 @@ def test_a_seasons_data(written):
 
 
 def test_the_page_without_javascript_and_its_previews(written):
-    """The newest choice's page per class, its preview and each team's, and a sitemap entry."""
+    """The page per class of the choice it opens on, its preview and each team's, and a sitemap entry."""
     out, _, sitemap, _ = written
     body = (out / "body" / "regions-5.html").read_text()
     assert '<a href="/standings/5a">Class 5A</a>' in body and "Class 5A Regions" in body
@@ -116,7 +154,7 @@ def test_the_images(written):
 
 def test_every_choice_has_its_images_and_only_the_newest_its_previews(written):
     """The page's Share button has images whichever regions it shows: 2026's too (with no season before it
-    here, so nothing compared). The link previews are the newest choice's."""
+    here, so nothing compared). The link previews are those of the choice the page opens on (2027 here)."""
     *_, jobs = written
     paths = {j.path for j in jobs}
     assert {"regions/2026/4a-light.png", "regions/2026/team/greenwood-dark.png"} <= paths
@@ -205,8 +243,13 @@ def test_the_counties_pages(written):
     assert "No MHSAA school is in Issaquena County" in (out / "body" / "counties-issaquena.html").read_text()
     picker = (out / "body" / "counties.html").read_text()
     assert picker.count('data-county="') == 82
-    assert 'href="/maps/counties/jefferson-davis" data-county="Jefferson Davis"><svg class="mark county-mark county-shade--0"' in picker
-    assert '<span class="regions-list__team">Leflore</span><span class="regions-list__was">1 MHSAA school</span>' in picker
+    assert (
+        'href="/maps/counties/jefferson-davis" data-county="Jefferson Davis"><svg class="mark county-mark county-shade--0"'
+        in picker
+    )
+    assert (
+        '<span class="regions-list__team">Leflore</span><span class="regions-list__was">1 MHSAA school</span>' in picker
+    )
     assert '<h1 class="title county-title"><svg class="mark county-mark county-mark--site"' in body
     paths = [p for p, *_ in sitemap]
     assert "/maps/counties" in paths and "/maps/counties/pearl-river" in paths
@@ -304,7 +347,10 @@ def test_a_county_is_compared_only_when_its_schools_classes_or_regions_changed()
     """Lee: the same both seasons, no comparison; Hinds: a school moved region, compared."""
     from backend.prefect.share_regions import county_jobs
 
-    options = [{"season": 2025, "seasons": [2025], "label": "2025"}, {"season": 2026, "seasons": [2026], "label": "2026"}]
+    options = [
+        {"season": 2025, "seasons": [2025], "label": "2025"},
+        {"season": 2026, "seasons": [2026], "label": "2026"},
+    ]
     seasons = {
         2025: [_r("Tupelo", 7, 1, "Lee"), _r("Clinton", 6, 2, "Hinds"), _r("Raymond", 4, 3, "Hinds")],
         2026: [_r("Tupelo", 7, 1, "Lee"), _r("Clinton", 6, 2, "Hinds"), _r("Raymond", 4, 4, "Hinds")],
