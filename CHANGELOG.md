@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.1
+
+- **With a content blocker:** when a blocker stops the visit counter from loading, a link's campaign
+  tags (utm_source=…) now come off the address bar, as they do once a visit is counted, and the page
+  no longer reports an error in the browser's console.
+
 ## 1.56.0
 
 Search engines: past seasons, helmets and images.

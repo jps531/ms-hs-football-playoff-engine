@@ -67,15 +67,30 @@ function dropCampaignTags() {
   history.replaceState(history.state, "", location.pathname + withoutCampaignTags(location.search) + location.hash);
 }
 
-/** Start counting, if this server is set up for it. */
-export async function startAnalytics(api) {
+/** Counting is off for this page: events go nowhere, and the arrival link's campaign tags come off now. */
+function analyticsOff() {
+  queue = null;
+  dropCampaignTags();
+}
+
+/**
+ * Start counting, if this server is set up for it. *load* fetches the library: when it can't
+ * (a content blocker stops it), counting is off for the page, as if the server had no key,
+ * rather than an uncaught error with the campaign tags left in the address bar.
+ */
+export async function startAnalytics(api, load = () => import("./vendor/posthog-js.js")) {
   const cfg = await clientConfig(api);
   if (!cfg.posthog_key) {
-    queue = null;
-    dropCampaignTags();
+    analyticsOff();
     return;
   }
-  const { default: ph } = await import("./vendor/posthog-js.js");
+  let ph;
+  try {
+    ({ default: ph } = await load());
+  } catch {
+    analyticsOff();
+    return;
+  }
   ph.init(cfg.posthog_key, {
     api_host: "/relay",
     ui_host: cfg.posthog_ui_host || "https://us.posthog.com",
