@@ -12,6 +12,12 @@ MINOR for a new feature or a change in how the numbers are worked out, PATCH for
 - **Brackets:** the header's and the phone tab bar's link to the brackets now says "Brackets", since
   its page switches between every class's bracket.
 
+## 1.56.2
+
+- **The bracket page's header stays put:** the site's name, menu, search and class picker no longer
+  move to the left on a bracket page. Only the bracket itself is wider than the rest of the page;
+  its title, the champion and the share picture line up with the header, as on every other page.
+
 ## 1.56.1
 
 - **With a content blocker:** when a blocker stops the visit counter from loading, a link's campaign
