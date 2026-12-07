@@ -17,6 +17,7 @@ import {
   SHARE_ICON, shareShot, bracketShotText, regionShotText,
 } from "./components.js";
 import { combobox, comboboxForm } from "./combobox.js";
+import { resultPlace } from "./search.js";
 import {
   SHARE_VIEWS, SHARE_VERSIONS, SHARE_THEMES, shareVersions, shareDefaults, bracketImagePath, bracketImageName,
   REGION_MODES, regionModes, regionShareDefaults, regionImagePath, regionImageName, regionImageLabel,
@@ -674,8 +675,6 @@ scrubberHost.addEventListener("click", (e) => {
 let teamSearchSeason = null;
 let teamIndex = {};
 
-/** "Region 6-3A", the place a search result shows ("1A Independent" for a team with no region). */
-const resultPlace = (t) => t.region == null ? `${t.class_ ? `${t.class_}A ` : ""}Independent` : `Region ${t.region}-${t.class_}A`;
 
 /** The site's search box (combobox.js), finding teams: each result's region under its name. */
 function teamCombobox(form, teams, onPick, options = {}) {

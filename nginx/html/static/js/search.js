@@ -1,6 +1,11 @@
 // Team search matching: which teams a typed query suggests, best first.
 // Pure, so it runs under `node --test`.
 
+/** "Region 6-3A", the place a search result shows under a team's name ("1A Independent" for a team with no region). */
+export function resultPlace(t) {
+  return t.region == null ? `${t.class_ ? `${t.class_}A ` : ""}Independent` : `Region ${t.region}-${t.class_}A`;
+}
+
 /** Lowercase, accents and punctuation dropped, spaces collapsed. */
 export function normalize(text) {
   return String(text ?? "")

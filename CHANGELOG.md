@@ -15,6 +15,13 @@ MINOR for a new feature or a change in how the numbers are worked out, PATCH for
   treats as current, so a new season's schedule or regions can be loaded ahead of time without
   changing what readers see until the switch-over.
 
+## 1.56.3
+
+- **Find a team from About and the "page not found" page:** the header's team search, on every other
+  page already, is now on these two as well, and a pick opens the team's region.
+- **Brackets:** the header's and the phone tab bar's link to the brackets now says "Brackets", since
+  its page switches between every class's bracket.
+
 ## 1.56.2
 
 - **The bracket page's header stays put:** the site's name, menu, search and class picker no longer
