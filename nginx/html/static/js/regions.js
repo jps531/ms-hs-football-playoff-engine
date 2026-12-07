@@ -1540,8 +1540,11 @@ export function countyNearby(base, county, payload) {
   const counts = countyCounts(base, payload);
   return `<nav class="county-nearby" aria-labelledby="county-nearby">`
     + `<p class="county-nearby__label" id="county-nearby">Nearby counties</p><ul class="county-nearby__list">`
-    + near.map((n) => `<li><a href="${esc(countiesPath(n))}" data-county="${esc(n)}" aria-label="${esc(countyTitle(n))}: ${esc(schoolsCount(counts[n] ?? 0))}">`
-      + `${countyMark(base, n, { size: 24, shade: countShade(counts[n] ?? 0) })}<span>${esc(n)}</span><span class="county-nearby__count" aria-hidden="true">${counts[n] ?? 0}</span></a></li>`).join("")
+    + near.map((n) => `<li><a href="${esc(countiesPath(n))}" data-county="${esc(n)}">`
+      // Its name as it reads on screen, then its count in words for a screen reader ("Claiborne: 1 MHSAA school").
+      + `${countyMark(base, n, { size: 24, shade: countShade(counts[n] ?? 0) })}<span>${esc(n)}</span>`
+      + `<span class="visually-hidden">: ${esc(schoolsCount(counts[n] ?? 0))}</span>`
+      + `<span class="county-nearby__count" aria-hidden="true">${counts[n] ?? 0}</span></a></li>`).join("")
     + "</ul></nav>";
 }
 

@@ -21,6 +21,12 @@ test("an empty query or no match suggests nothing; the list is capped", () => {
   assert.equal(matchTeams(T, "o", 3).length, 3);
 });
 
+test("an in-page search box is a search landmark named by its label, apart from the header's", async () => {
+  const { comboboxForm } = await import("../html/static/js/combobox.js");
+  const html = comboboxForm({ id: "regions-team", placeholder: "Find a team on the map" });
+  assert.match(html, /^<form class="team-search team-search--page" role="search" aria-label="Find a team on the map">/);
+});
+
 test("a search result's place: its region, or its class for an independent", async () => {
   const { resultPlace } = await import("../html/static/js/search.js");
   assert.equal(resultPlace({ school: "Raleigh", class_: 3, region: 6 }), "Region 6-3A");

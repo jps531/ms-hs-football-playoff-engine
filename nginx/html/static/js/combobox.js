@@ -19,7 +19,8 @@ if (typeof document !== "undefined") {
  * *list* names the list for a screen reader; *page*: the in-page look (team-search--page), not the header's.
  */
 export function comboboxForm({ id, placeholder, label = placeholder, list = "Teams", page = true, attrs = "" }) {
-  return `<form class="team-search${page ? " team-search--page" : ""}" role="search"${attrs}>`
+  // Named (*label*), so it isn't a second unnamed search landmark beside the header's.
+  return `<form class="team-search${page ? " team-search--page" : ""}" role="search" aria-label="${esc(label)}"${attrs}>`
     + `<label for="${esc(id)}" class="visually-hidden">${esc(label)}</label>`
     + `<input id="${esc(id)}" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${esc(id)}-results"`
     + ` placeholder="${esc(placeholder)}" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="search">`
