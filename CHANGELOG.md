@@ -5,6 +5,14 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.5
+
+- **For screen readers and voice control:** links and buttons are now named starting with their words
+  on screen: the front page's previews ("Open Region 1-7A: title scenarios"), a county page's nearby
+  counties ("Claiborne: 1 MHSAA school") and a phone's bracket round buttons ("R1: First Round"). The
+  front page's previews no longer hold anything a keyboard can reach inside them, and a Maps page's
+  own search box is named, apart from the header's.
+
 ## 1.56.1
 
 - **With a content blocker:** when a blocker stops the visit counter from loading, a link's campaign
