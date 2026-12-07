@@ -125,7 +125,7 @@ export function parseLocation(pathname, search) {
  * The canonical URL for a route. `team` here is a slug. A standings or bracket page's season ends its
  * path (/brackets/3a/2025); a Maps page's is ?season=. The season is left
  * out when it's the current one (on the Regions page, when it's the page's
- * own default, regionsSeason: the newest regions), the week when it's the
+ * own default, regionsSeason: the regions of the site's current season), the week when it's the
  * latest (null), and the odds mode when it's Projected.
  */
 export function buildPath(route, { currentSeason = null, regionsSeason = null } = {}) {

@@ -70,13 +70,24 @@ A season's classes are its own: 1A-6A through 2022, 1A-7A from 2023 (`classes_fo
    school the site knows, a class of the season has no regions (or a school has a class the season
    didn't have), a region has fewer than three schools, a class's regions aren't numbered from 1, or a
    school from the season before has no place.
-4. Run `share-assets` (or wait for the next daily update). The Regions page (`/maps/regions/{class}a`)
-   then opens on the new cycle, with its maps and images to share; the cycles before stay in its
-   season picker. A school with no coordinates, or coordinates outside Mississippi, is listed but
+4. Run `share-assets` (or wait for the next daily update). The new cycle joins the Regions page's
+   (`/maps/regions/{class}a`) season picker, with its maps and images to share; the page opens on it
+   once the site's current season (below) is one of its seasons. A school with no coordinates, or coordinates outside Mississippi, is listed but
    gets no dot (the run's log names it); fix its location with the admin overrides.
 
-Loading a cycle early is safe: the site's current season is the newest one with games (`/seasons`),
-so the loaded season stays out of sight until its schedule is in. Only the Regions page shows it.
+Loading a cycle early is safe: it shows only in the Regions page's season picker until the site's current
+season reaches it.
+
+## The site's current season (the switch-over)
+
+`CURRENT_SEASON` in `backend/season.py` is the season the site treats as current. Standings, Brackets,
+the front page and the header search open on it; the Maps and Counties pages open on the regions that
+cover it; and new logos are filed under it. `/seasons` lists no later season, so loading a new season's
+regions or schedule early changes nothing readers see; `/seasons?all=true` (the moderation page) lists
+them all. Until the new season has a game, the site keeps showing the season before.
+
+To switch over: change the number, merge and deploy, then run `share-assets` so the Maps pages, their
+link previews, the front page and the sitemap follow.
 
 ## A school's past looks
 

@@ -368,7 +368,7 @@ export function schoolsTab(root, { api, upload, start = null, onSchool = () => {
     const [school, looks, logos, helmets, seasonList, seasonRows] = await Promise.all([
       api(`/admin/schools/${enc}`).then(json), api(`/admin/schools/${enc}/looks`).then(json),
       api(`/teams/${enc}/logos`).then(json), api(`/teams/${enc}/helmets`).then(json),
-      api("/seasons").then(json), api(`/admin/school-seasons/${enc}`).then(json),
+      api("/seasons?all=true").then(json), api(`/admin/school-seasons/${enc}`).then(json),
     ]);
     const all = await Promise.all(seasonList.map((s) => api(`/teams/${enc}?season=${s.season}`).then((r) => (r.ok ? r.json() : null))));
     const seasons = all.filter(Boolean).map((team) => ({ season: team.season, team })).sort((a, b) => a.season - b.season);

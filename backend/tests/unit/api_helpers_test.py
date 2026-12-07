@@ -174,27 +174,14 @@ class TestToday:
 
 
 class TestCurrentSeason:
-    """current_season() names a season by its starting year: July N-June N+1 is season N."""
+    """current_season() is the setting in backend/season.py, whatever the date."""
 
-    def test_july_first_day_of_season_is_that_year(self, monkeypatch):
-        """July 1 is the first day of the new season — season == that year."""
-        monkeypatch.setattr("backend.helpers.api_helpers.today", lambda: date(2025, 7, 1))
-        assert current_season() == 2025
+    def test_is_the_setting_not_the_date(self, monkeypatch):
+        """A date in a later season doesn't move it: only the setting does."""
+        from backend.season import CURRENT_SEASON
 
-    def test_june_last_day_of_season_is_prior_year(self, monkeypatch):
-        """June 30 is still the prior season, one day before it rolls over."""
-        monkeypatch.setattr("backend.helpers.api_helpers.today", lambda: date(2026, 6, 30))
-        assert current_season() == 2025
-
-    def test_december_is_within_the_season_that_started_in_july(self, monkeypatch):
-        """A December date is mid-season for the year it started in, not the calendar year."""
-        monkeypatch.setattr("backend.helpers.api_helpers.today", lambda: date(2025, 12, 15))
-        assert current_season() == 2025
-
-    def test_january_is_still_the_prior_years_season(self, monkeypatch):
-        """A January date belongs to the season that started the previous July."""
-        monkeypatch.setattr("backend.helpers.api_helpers.today", lambda: date(2026, 1, 15))
-        assert current_season() == 2025
+        monkeypatch.setattr("backend.helpers.api_helpers.today", lambda: date(CURRENT_SEASON + 1, 8, 1))
+        assert current_season() == CURRENT_SEASON
 
 
 # ---------------------------------------------------------------------------
