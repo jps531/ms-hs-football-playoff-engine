@@ -1102,10 +1102,14 @@ details.scenario-group[open] > summary { margin-bottom: 6px; }
 }
 .half-control__item:focus-visible { outline-offset: -2px; }
 
-/* The bracket page is wider than the rest, with the header to match. */
-body.is-wide .site-header, body.is-wide .scrubber-bar__inner, body.is-wide .context-bar__inner,
-body.is-wide .page, body.is-wide .site-footer,
-body:has(.bracket-head) :is(.site-header, .scrubber-bar__inner, .context-bar__inner, .page, .site-footer) { max-width: 92rem; }
+/* The bracket page is wider than the rest, for the bracket alone: the page widens, and everything in it
+   but the bracket (#bracket-host) keeps the site's column, centered, so the title and the rest line up
+   with the header, the class picker and the footer, which stay where every page has them. */
+body.is-wide .page, body:has(.bracket-head) .page { max-width: 92rem; }
+body.is-wide .page > :not(#bracket-host), body:has(.bracket-head) .page > :not(#bracket-host) {
+  max-width: calc(68rem - 64px); /* the column's width inside its 32px padding */
+  margin-inline: auto;
+}
 
 /* Round tabs: phones only (wide screens show every round at once). */
 .round-tabs { display: none; }
