@@ -15,6 +15,11 @@ MINOR for a new feature or a change in how the numbers are worked out, PATCH for
   treats as current, so a new season's schedule or regions can be loaded ahead of time without
   changing what readers see until the switch-over.
 
+## 1.56.4
+
+- **Easier to tap:** the footer's links, About's "#" links beside each heading and its "Back to top",
+  and the "page not found" page's class links are now at least 24 pixels each way.
+
 ## 1.56.3
 
 - **Find a team from About and the "page not found" page:** the header's team search, on every other
