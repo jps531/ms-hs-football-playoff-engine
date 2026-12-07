@@ -139,4 +139,6 @@ https://mshsfootball.com/standings/3a/6?utm_source=facebook&utm_medium=social&ut
 The tags work on any page and alongside the page's own options
 (`?team=raleigh&utm_source=facebook`). Once the visit is counted they come off
 the address bar, so a link copied from the page doesn't carry them on, and
-they never appear in the pages' canonical links.
+they never appear in the pages' canonical links. When the visit can't be counted
+(the server has no PostHog key, or a content blocker stops the library), they come
+off straight away.
