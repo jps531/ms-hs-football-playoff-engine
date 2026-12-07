@@ -20,7 +20,7 @@ import math
 import re
 
 from backend.helpers import region_map
-from backend.helpers.data_helpers import SCHOOL_SUCCESSORS, names_in, school_name_for_season
+from backend.helpers.data_helpers import SCHOOL_SUCCESSORS, name_in, names_in, school_name_for_season
 from backend.helpers.region_files import cycle_start
 from backend.helpers.region_map_image import (
     REGION_COLORS,
@@ -321,6 +321,100 @@ def team_regions_description(school: dict, payload: dict) -> str:
     return text
 
 
+def team_regions_title(name: str) -> str:
+    """A followed team's Timeline title (regions.js teamRegionsTitle)."""
+    return f"{name}’s Regions"
+
+
+def span_words(first: int, last: int) -> str:
+    """ "2015 to 2028", or "2026": a Timeline's seasons in its title (regions.js spanWords)."""
+    return str(first) if first == last else f"{first} to {last}"
+
+
+def view_title(title: str, view: str, words: str) -> str:
+    """A Maps page's title in its view (regions.js viewTitle): Compare's two maps, "Class 3A Regions: 2026
+    vs. 2027 and 2028"; the Timeline's seasons, "Class 3A Regions, 2015 to 2028"; else *title*."""
+    if not words or view not in ("compare", "timeline"):
+        return title
+    return f"{title}: {words}" if view == "compare" else f"{title}, {words}"
+
+
+def compare_default(options: list[dict], first: dict, default: int) -> dict:
+    """Compare's second map beside *first* when the address names none (regions.js compareDefault): for the
+    page's default, the next regions when they're loaded, else the regions before, or else after.
+    *options* run newest first."""
+    at = options.index(first)
+    if first["season"] == default and at > 0:
+        return options[at - 1]
+    if at + 1 < len(options):
+        return options[at + 1]
+    return options[at - 1] if at > 0 else first
+
+
+def class_changes(older: dict, newer: dict, clazz: int) -> dict[str, int]:
+    """How many of *clazz*'s schools moved in, moved out, changed region or kept it between two seasons
+    (regions.js compareChanges' groups, counted): *older* and *newer* are {season, schools}."""
+    then = {s["school"]: s for s in older["schools"]}
+    counts = {"in": 0, "out": 0, "moved": 0, "same": 0}
+    seen: set[str] = set()
+    for s in newer["schools"]:
+        was = then.get(name_in(s["school"], newer["season"], older["season"]))
+        on_newer, on_older = s["class"] == clazz, bool(was) and was["class"] == clazz
+        if not on_newer and not on_older:
+            continue
+        if was:
+            seen.add(was["school"])
+        if on_newer and not on_older:
+            counts["in"] += 1
+        elif not on_newer:
+            counts["out"] += 1
+        else:
+            counts["same" if was["region"] == s["region"] else "moved"] += 1
+    counts["out"] += sum(1 for s in older["schools"] if s["class"] == clazz and s["school"] not in seen)
+    return counts
+
+
+def _changes_line(counts: dict[str, int], words: dict[str, tuple[str, str]], kept: tuple[str, str]) -> str:
+    """ "5 schools move into 3A, 5 move out, 16 change region and 18 keep theirs": each group with schools,
+    the first naming them. *words*: each changing group's verb (one school, several); *kept*: the same
+    group's when something changed region (else "keep their …")."""
+    parts = []
+    for key in ("in", "out", "moved", "same"):
+        n = counts[key]
+        if not n:
+            continue
+        one, many = words[key] if key != "same" else kept
+        noun = "" if parts else (" school" if n == 1 else " schools")
+        parts.append(f"{n}{noun} {one if n == 1 else many}")
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
+def compare_description(clazz: int, counts: dict[str, int], older: str, newer: str) -> str:
+    """Class *clazz*'s Compare, for search results and link previews: what changes between its regions in
+    *older* and *newer* (their labels), from *counts* (``class_changes``)."""
+    if not any(counts[k] for k in ("in", "out", "moved")):
+        n = counts["same"]
+        return f"Class {clazz}A's regions are the same in {older} and {newer}: all {n} schools keep their region."
+    moved = bool(counts["moved"])
+    words = {
+        "in": (f"moves into {clazz}A", f"move into {clazz}A"),
+        "out": (f"moves out of {clazz}A", f"move out of {clazz}A") if not counts["in"] else ("moves out", "move out"),
+        "moved": ("changes region", "change region"),
+    }
+    kept = ("keeps its region", "keep theirs") if moved else ("keeps its region", "keep their region")
+    return f"How Class {clazz}A's regions change from {older} to {newer}: {_changes_line(counts, words, kept)}."
+
+
+def timeline_description(clazz: int, span: str) -> str:
+    """Class *clazz*'s Timeline, for search results and link previews."""
+    return f"Every Class {clazz}A region alignment from {span}, season by season, on maps of Mississippi."
+
+
+def team_timeline_description(name: str, span: str) -> str:
+    """A followed team's Timeline, for search results and link previews."""
+    return f"{name}’s region in each season from {span}, on maps of Mississippi."
+
+
 # ----------------------------------------------------------------- the Counties pages
 # /maps/counties/hinds: one county's MHSAA schools, whatever their classes, each with its region; and
 # /maps/counties, every county to pick one. A school's county is its campus's (region_map.county_of),
@@ -603,6 +697,40 @@ def county_description(county: str, payload: dict) -> str:
         f"{s['school']} ({short_place(s)})" for s in sorted(mine, key=lambda s: (-s["class"], s["school"].lower()))
     )
     return f"{county_title(county)}, Mississippi's MHSAA football schools in {seasons} and their regions: {places}."
+
+
+def county_compare_description(county: str, changes: dict | None) -> str:
+    """A county's Compare, for search results and link previews: what changes among its MHSAA schools
+    between the two seasons (``county_changes``)."""
+    name = county_title(county)
+    if not changes:
+        return f"{name}'s MHSAA football schools, side by side in two seasons, on maps of Mississippi."
+    older, newer = changes["older"]["label"], changes["newer"]["label"]
+    counts = {k: len(v) for k, v in changes["groups"].items()}
+    if not any(counts.values()):
+        return f"{name}, Mississippi has no MHSAA football school in {older} or {newer}."
+    if not any(counts[k] for k in ("in", "out", "moved")):
+        n = counts["same"]
+        every = "its one school keeps its class and region" if n == 1 else f"all {n} keep their class and region"
+        return f"{name}'s MHSAA schools are the same in {older} and {newer}: {every}."
+    words = {
+        "in": ("joins", "join"),
+        "out": ("leaves", "leave"),
+        "moved": ("changes class or region", "change class or region"),
+    }
+    kept = (
+        ("keeps its class and region", "keep theirs")
+        if counts["moved"]
+        else ("keeps its class and region", "keep their class and region")
+    )
+    return f"How {name}'s MHSAA schools change from {older} to {newer}: {_changes_line(counts, words, kept)}."
+
+
+def county_timeline_description(county: str, span: str) -> str:
+    """A county's Timeline, for search results and link previews."""
+    return (
+        f"{county_title(county)}'s MHSAA schools and their regions in each season from {span}, on maps of Mississippi."
+    )
 
 
 def counties_body(base: dict, payload: dict) -> str:

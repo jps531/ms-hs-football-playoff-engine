@@ -390,8 +390,14 @@ def test_a_regions_page_gets_its_own_preview_and_content():
     assert look("share_page", "/maps/regions/5a") == "regions-5"
     assert look("share_page", "/maps/regions/5a?team=greenwood") == "regions-5"
     assert look("share_page", "/maps/regions/5a?season=2025") == "none"
-    assert look("share_page", "/maps/regions/5a/compare?vs=2025") == "none"  # two maps: the generic tags
-    assert look("share_page", "/maps/regions/5a/timeline?team=bay") == "none"
+    assert look("share_page", "/maps/regions/5a/compare?vs=2025") == "none"  # two other maps: the generic tags
+    assert look("share_page", "/maps/regions/5a/compare") == "regions-5-compare"  # the two it opens on
+    assert look("share_page", "/maps/regions/5a/compare?team=bay") == "regions-5-compare"
+    assert look("share_page", "/maps/regions/5a/timeline?team=bay") == "regions-5-timeline"  # + the team's file
+    assert look("share_page", "/maps/counties/jefferson-davis/compare") == "counties-jefferson-davis-compare"
+    assert look("share_page", "/maps/counties/hinds/compare?vs=2020") == "none"
+    assert look("share_page", "/maps/counties/hinds/timeline") == "counties-hinds-timeline"
+    assert look("share_body", "/maps/regions/5a/compare") == "none"  # no pre-rendered content for these views
     assert look("share_body", "/maps/regions/7a") == "regions-7"
     assert look("share_body", "/maps/regions/7a?season=2025") == "none"
     assert "location ^~ /static/regions/" in NGINX
@@ -438,7 +444,7 @@ def test_a_counties_page_gets_its_own_preview_content_and_header_bar():
     assert look("share_page", "/maps/counties/jefferson-davis?team=prentiss") == "counties-jefferson-davis"
     assert look("share_page", "/maps/counties/hinds?season=2026") == "none"
     assert look("share_page", "/maps/counties/hinds/compare?vs=2025") == "none"
-    assert look("share_page", "/maps/counties/hinds/timeline") == "none"
+    assert look("share_page", "/maps/counties/hinds/timeline") == "counties-hinds-timeline"  # its own preview
     assert look("share_body", "/maps/counties/hinds/timeline") is None  # no pre-rendered content
     assert look("share_body", "/maps/counties/hinds") == "counties-hinds"
     assert look("share_body", "/maps/counties/hinds?season=2026") == "none"
