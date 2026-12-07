@@ -295,6 +295,9 @@ button { font: inherit; color: inherit; }
 }
 .site-footer p { max-width: 40rem; }
 .site-footer p + p { margin-top: 8px; }
+/* The footer's links (and About's "Back to top"), at least 24px tall to tap (WCAG 2.5.8): their 12-14px
+   lines would make them 15-17px. */
+.site-footer a, .toc__top a { display: inline-flex; align-items: center; min-height: 24px; }
 
 /* ---------------------------------------------------------- class scrubber */
 
@@ -1056,8 +1059,12 @@ details.scenario-group[open] > summary { margin-bottom: 6px; }
 .toc.is-bar details[open] > .toc__list { max-height: min(60vh, 28rem); overflow-y: auto; margin-top: 0; }
 .toc.is-bar details[open] { padding-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { .toc.is-bar .toc__chevron { transition: none; } }
-/* A heading's link to itself, to share a section: on hover or focus, and always on a touch screen. */
-.heading-link { margin-left: 8px; color: var(--text-secondary); font-weight: 400; text-decoration: none; opacity: 0; }
+/* A heading's link to itself, to share a section: on hover or focus, and always on a touch screen.
+   At least 24px square (WCAG 2.5.8), its "#" centred in it. */
+.heading-link {
+  display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; margin-left: 4px;
+  color: var(--text-secondary); font-weight: 400; text-decoration: none; opacity: 0;
+}
 .heading-link:focus-visible, :is(h2, h3):hover > .heading-link { opacity: 1; }
 @media (hover: none) { .heading-link { opacity: 0.6; } }
 .author { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
@@ -1969,7 +1976,8 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
   display: flex; flex-direction: column; flex: none; width: 380px; max-height: none;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
 }
-.landing-links a { margin-right: 10px; }
+/* The 404 page's class links: at least 24px square to tap (WCAG 2.5.8), "1A" centred in each. */
+.landing-links a { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; margin-right: 6px; }
 
 /* "Share this bracket", under the bracket's controls, and the sheet it opens: which image (half,
    odds, theme), a preview of it, and how to send it. */

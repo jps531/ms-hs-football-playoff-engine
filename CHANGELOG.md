@@ -5,6 +5,11 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.4
+
+- **Easier to tap:** the footer's links, About's "#" links beside each heading and its "Back to top",
+  and the "page not found" page's class links are now at least 24 pixels each way.
+
 ## 1.56.0
 
 Search engines: past seasons, helmets and images.
