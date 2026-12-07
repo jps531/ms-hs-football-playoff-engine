@@ -12,6 +12,12 @@ MINOR for a new feature or a change in how the numbers are worked out, PATCH for
 - **Brackets:** the header's and the phone tab bar's link to the brackets now says "Brackets", since
   its page switches between every class's bracket.
 
+## 1.56.1
+
+- **With a content blocker:** when a blocker stops the visit counter from loading, a link's campaign
+  tags (utm_source=…) now come off the address bar, as they do once a visit is counted, and the page
+  no longer reports an error in the browser's console.
+
 ## 1.56.0
 
 Search engines: past seasons, helmets and images.
