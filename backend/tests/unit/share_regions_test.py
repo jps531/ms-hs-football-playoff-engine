@@ -295,7 +295,10 @@ def test_the_front_pages_maps_example(written):
         "regions/2027/county/leake-light.png",
     }
     example = sr.maps_example(out, 5, 2027, drawn)
-    assert example == {"clazz": 5, "season": 2027, "compare": True, "timeline": (2160, 1670), "county": "Leake"}
+    pair = {"season": 2027, "pair": "2026 vs. 2027 and 2028"}  # 2027's image draws 2027 beside 2026
+    assert example == {"clazz": 5, "season": 2027, "compare": pair, "timeline": (2160, 1670), "county": "Leake"}
+    # Opened on 2026, Compare shows the next regions beside it: the same pair, the same image.
+    assert sr.maps_example(out, 5, 2026, drawn)["compare"] == pair
     # Only what was drawn: no compare, timeline or county image, no section for it.
     assert sr.maps_example(out, 3, 2027, set()) == {"clazz": 3, "season": 2027}
 

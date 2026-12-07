@@ -28,7 +28,7 @@ import { FRONT_PAGE_URL, LANDING_FALLBACK, isFrontPage } from "./landing.js";
 import { mountTurnstile, removeTurnstile, resetTurnstile, turnstileToken } from "./turnstile.js";
 import { CLASSES, FORMER_SLUGS, slugify, parseLocation, buildPath } from "./routes.js";
 import { countiesShareModel, regionsShareModel } from "./mapshare.js";
-import { regionsFile, pickOption, spanWords, viewTitle, regionsPage, regionsTitle, teamRegionsTitle, seasonsLabel, wireRegionsMap, place as regionPlace, mapsViews, comparePage, notOnMapHtml, timelinePage, timelineSeasons, timelineSpan, countyPage, countyLayer, countyHome, countiesPage, countiesPath, countyTitle, countyCounts, schoolsCount, hoverSpot, countyMark, countShade, countyJumpHtml, timelineSteps, countyComparePage, countyTimelinePage, namesIn, nameIn, mergeSameSeasons, countySeasonKey } from "./regions.js";
+import { regionsFile, pickOption, compareDefault, spanWords, viewTitle, regionsPage, regionsTitle, teamRegionsTitle, seasonsLabel, wireRegionsMap, place as regionPlace, mapsViews, comparePage, notOnMapHtml, timelinePage, timelineSeasons, timelineSpan, countyPage, countyLayer, countyHome, countiesPage, countiesPath, countyTitle, countyCounts, schoolsCount, hoverSpot, countyMark, countShade, countyJumpHtml, timelineSteps, countyComparePage, countyTimelinePage, namesIn, nameIn, mergeSameSeasons, countySeasonKey } from "./regions.js";
 import { startAnalytics, track, keepCampaignTags, campaignTags } from "./analytics.js";
 import {
   CATEGORIES, MESSAGE_MAX, NOTE_MAX, MIN_FILL_MS, feedbackProblem, feedbackBody, scoreProblem, scoreBody, dateProblem, dateBody,
@@ -3120,7 +3120,7 @@ async function renderCounties(token) {
       : pageTitle(null, null, "counties");
 }
 
-// A county's Compare: the second map's season (?vs=, or by default the regions before the first's), and
+// A county's Compare: the second map's season (?vs=, or by default compareDefault's), and
 // what the bar says each view shows.
 let countyCompareVs = null;
 let countyCompareLine = "";
@@ -3129,13 +3129,12 @@ let countyTimelineWords = ""; // the same seasons in the page's title: "2015 to 
 
 /**
  * A county's Compare: the county in two seasons side by side (the first: the page's season; the second:
- * ?vs=, by default the regions before), and what changed. A school picked on either map, or in the list,
+ * ?vs=, by default compareDefault's: the next regions, or the regions before), and what changed. A school picked on either map, or in the list,
  * is shown on both (or where it was, when it isn't on one).
  */
 async function renderCountyCompare(token, index, base, county, { finder, views }) {
   const first = pickOption(index, route.season);
-  const at = index.options.indexOf(first);
-  const before = index.options[at + 1] ?? index.options[at - 1] ?? first;
+  const before = compareDefault(index, first);
   const second = route.vs ? index.options.find((o) => o.seasons.includes(route.vs)) ?? before : before;
   const [pa, pb, ta, tb] = await Promise.all([
     regionsFile(`${first.season}.json`),
@@ -3528,13 +3527,12 @@ async function renderTimeline(token, index) {
 
 /**
  * The Compare view: two maps side by side, each with its own season and class (the first: the page's
- * class and season; the second: ?vs= and ?vsclass=, by default the same class in the regions before),
+ * class and season; the second: ?vs= and ?vsclass=, by default the same class in compareDefault's regions),
  * a team picked on either shown on both, and what changed between them under them.
  */
 async function renderCompare(token, index) {
   const first = pickOption(index, route.season);
-  const at = index.options.indexOf(first);
-  const before = index.options[at + 1] ?? index.options[at - 1] ?? first; // the regions before, or else after
+  const before = compareDefault(index, first); // the next regions, or those before
   const second = route.vs ? index.options.find((o) => o.seasons.includes(route.vs)) ?? before : before;
   const [base, pa, pb, ta, tb, follow] = await Promise.all([
     regionsFile("map.json"),

@@ -1825,6 +1825,17 @@ export function regionsFile(name) {
   return cache.get(name);
 }
 
+/**
+ * Compare's second map when the address names none, beside *first* (a choice in *index*): for the page's
+ * default (the site's current season), the next regions when they're loaded (what's about to change),
+ * else the regions before (what just changed), or else after.
+ */
+export function compareDefault(index, first) {
+  const at = index.options.indexOf(first); // options run newest first
+  const next = first.season === index.default ? index.options[at - 1] : null;
+  return next ?? index.options[at + 1] ?? index.options[at - 1] ?? first;
+}
+
 /** The choice a season belongs to (2028 is in "2027 and 2028"), or the default. */
 export function pickOption(index, season) {
   return index.options.find((o) => o.seasons.includes(season)) ?? index.options.find((o) => o.season === index.default) ?? index.options[0];

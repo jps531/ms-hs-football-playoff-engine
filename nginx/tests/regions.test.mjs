@@ -436,3 +436,15 @@ test("a Maps page's title in its view, and a Timeline's seasons in it", async ()
   assert.equal(spanWords([s(2026, [2026])]), "2026");
   assert.equal(spanWords([]), "");
 });
+
+test("Compare opens the site's current season beside the next regions, else those before", async () => {
+  const { compareDefault } = await import("../html/static/js/regions.js");
+  const o27 = { season: 2027, seasons: [2027, 2028] };
+  const o26 = { season: 2026, seasons: [2026] };
+  const o25 = { season: 2025, seasons: [2025] };
+  const index = { default: 2026, options: [o27, o26, o25] };
+  assert.equal(compareDefault(index, o26), o27); // the default: what's about to change
+  assert.equal(compareDefault(index, o27), o26); // any other: the regions before
+  assert.equal(compareDefault(index, o25), o26); // the oldest: the regions after
+  assert.equal(compareDefault({ default: 2027, options: [o27, o26] }, o27), o26); // no next regions
+});

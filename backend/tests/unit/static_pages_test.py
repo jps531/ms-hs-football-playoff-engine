@@ -1360,19 +1360,21 @@ def test_the_front_page_shows_a_region_map_once_there_are_regions():
 def test_the_front_pages_maps_section_shows_each_view():
     """Compare, Timeline and Counties, each a subsection with its image (light and dark) linking to the
     view; the timeline's image at its own size."""
-    example = {"clazz": 5, "season": 2027, "compare": True, "timeline": (2160, 1670), "county": "Jefferson Davis"}
+    compare = {"season": 2027, "pair": "2026 vs. 2027 and 2028"}
+    example = {"clazz": 5, "season": 2026, "compare": compare, "timeline": (2160, 1670), "county": "Jefferson Davis"}
     body = landing_body(None, {}, regions_example=example)
     assert ">Compare</h3>" in body and ">Timeline</h3>" in body and ">Counties</h3>" in body
     assert 'href="/maps/regions/5a/compare"' in body and "/static/regions/2027/compare/5a-dark.png" in body
+    assert "Compare 5A’s regions<span class=\"visually-hidden\">: 2026 vs. 2027 and 2028</span>" in body
     assert 'href="/maps/regions/5a/timeline"' in body
     assert 'src="/static/regions/timeline/5a-light.png" width="1080" height="835"' in body
     assert 'href="/maps/counties/jefferson-davis"' in body
-    assert "/static/regions/2027/county/jefferson-davis-light.png" in body
+    assert "/static/regions/2026/county/jefferson-davis-light.png" in body
     assert ">Open Jefferson Davis County<span class=\"visually-hidden\">: its MHSAA schools</span></span>" in body
     # The county's image as its header over its middle: two pieces of the one image.
     county = body[body.index('href="/maps/counties/jefferson-davis"') :]
     assert county.index('class="landing-preview__head"') < county.index('class="landing-preview__middle"')
-    assert county.count("/static/regions/2027/county/jefferson-davis-light.png") == 2
+    assert county.count("/static/regions/2026/county/jefferson-davis-light.png") == 2
 
 
 def test_a_helmet_mark_asks_cloudinary_for_its_size():

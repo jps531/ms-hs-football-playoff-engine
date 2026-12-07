@@ -2094,12 +2094,12 @@ def _regions_preview(example: dict | None) -> str:
 
 
 def _maps_views(example: dict) -> str:
-    """The Maps section's other views, each with its image when the pipeline drew it: Compare (the
-    class's regions beside the season before's: *example*'s "compare"), Timeline (every season's:
+    """The Maps section's other views, each with its image when the pipeline drew it: Compare (the two
+    maps it opens on: *example*'s "compare", {"season": the newer's, "pair": their labels}), Timeline (every season's:
     "timeline", the image's size) and Counties (a county's: "county", its name)."""
     clazz, season = example["clazz"], example["season"]
     parts = []
-    if example.get("compare"):
+    if compare := example.get("compare"):
         parts.append(
             _section(
                 "maps-compare",
@@ -2109,9 +2109,9 @@ def _maps_views(example: dict) -> str:
                 "see it on both maps.</p>"
                 + _map_preview(
                     f"/maps/regions/{clazz}a/compare",
-                    f"/static/regions/{season}/compare/{clazz}a",
+                    f"/static/regions/{compare['season']}/compare/{clazz}a",
                     f"Compare {clazz}A’s regions",
-                    " with the season before",
+                    f": {compare['pair']}",
                 ),
                 level="h3",
             )
