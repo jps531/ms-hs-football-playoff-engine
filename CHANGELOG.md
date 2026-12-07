@@ -15,6 +15,14 @@ MINOR for a new feature or a change in how the numbers are worked out, PATCH for
   treats as current, so a new season's schedule or regions can be loaded ahead of time without
   changing what readers see until the switch-over.
 
+## 1.56.5
+
+- **For screen readers and voice control:** links and buttons are now named starting with their words
+  on screen: the front page's previews ("Open Region 1-7A: title scenarios"), a county page's nearby
+  counties ("Claiborne: 1 MHSAA school") and a phone's bracket round buttons ("R1: First Round"). The
+  front page's previews no longer hold anything a keyboard can reach inside them, and a Maps page's
+  own search box is named, apart from the header's.
+
 ## 1.56.4
 
 - **Easier to tap:** the footer's links, About's "#" links beside each heading and its "Back to top",

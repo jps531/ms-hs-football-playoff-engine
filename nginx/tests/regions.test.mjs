@@ -310,8 +310,10 @@ test("a county's nearby counties: each a link with its mark and its count of sch
   ] };
   const payload = { schools: [{ county: "Hinds" }, { county: "Hinds" }, { county: "Madison" }] };
   const html = regions.countyNearby(base, "Rankin", payload);
-  assert.match(html, /href="\/maps\/counties\/hinds" data-county="Hinds" aria-label="Hinds County: 2 MHSAA schools">.*county-mark.*<span>Hinds<\/span>/);
-  assert.match(html, /aria-label="Madison County: 1 MHSAA school"/);
+  // Named by its words on screen, then its count in words: "Hinds: 2 MHSAA schools".
+  assert.match(html, /href="\/maps\/counties\/hinds" data-county="Hinds">.*county-mark.*<span>Hinds<\/span><span class="visually-hidden">: 2 MHSAA schools<\/span>/);
+  assert.match(html, /<span>Madison<\/span><span class="visually-hidden">: 1 MHSAA school<\/span>/);
+  assert.doesNotMatch(html, /<a [^>]*aria-label=/);
   assert.equal(regions.countyNearby(base, "Yazoo", payload), "");
   // Another county tapped on the map: next to this one or not, and a link to it.
   assert.match(regions.countyJumpHtml(base, "Madison", "Rankin", 1), /Madison County<\/span>.*1 MHSAA school · next to Rankin County.*href="\/maps\/counties\/madison"[^>]*>Open Madison County/);

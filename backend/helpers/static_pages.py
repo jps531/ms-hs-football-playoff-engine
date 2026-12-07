@@ -896,9 +896,8 @@ def _class_preview(featured: dict, teams: dict[str, dict]) -> str:
     shown = _class_preview_blocks(featured)
     tables = "".join(class_region_block(clazz, b, featured["mode"], teams, heading="p", link=False) for b in shown)
     return (
-        f'<a class="landing-preview landing-preview--class" href="{class_path(clazz)}" '
-        f'aria-label="Open the Class {clazz}A page">'
-        '<div class="landing-preview__frame" aria-hidden="true"><div class="landing-preview__page">'
+        f'<a class="landing-preview landing-preview--class" href="{class_path(clazz)}">'
+        '<div class="landing-preview__frame" aria-hidden="true" inert><div class="landing-preview__page">'
         f'<p class="title">Class {clazz}A</p>{_provenance(featured["stamp"])}'
         f'<div class="region-blocks">{tables}</div>'
         "</div></div>"
@@ -918,8 +917,8 @@ def _region_preview(featured: dict, teams: dict[str, dict]) -> str:
     headline = payload.get("headline")
     headline_html = f'<p class="headline">{_e(headline)}</p>' if headline else ""
     return (
-        f'<a class="landing-preview" href="{region_path(clazz, region)}" aria-label="Open the {name} page">'
-        '<div class="landing-preview__frame" aria-hidden="true"><div class="landing-preview__page">'
+        f'<a class="landing-preview" href="{region_path(clazz, region)}">'
+        '<div class="landing-preview__frame" aria-hidden="true" inert><div class="landing-preview__page">'
         f'<p class="title">{name}</p>{headline_html}{_provenance(featured["stamp"])}'
         f"{region_table(clazz, region, payload, featured['mode'], teams, link=False)}"
         "</div></div>"
@@ -1257,6 +1256,13 @@ def complete_scenario_cards(scenarios: list[dict] | None, playoff_seeds: int = P
     return out_cards
 
 
+def _more(words: str) -> str:
+    """Words a preview link's label adds for a screen reader after what's on screen ("Open Region 6-3A"
+    then ": title scenarios"), so its name starts with the words shown and a voice command of them finds
+    it. *words* bring their own punctuation and spacing."""
+    return f'<span class="visually-hidden">{_e(words)}</span>' if words else ""
+
+
 def _scenario_preview(
     example: dict, teams: dict, heading: str, sub: str, cards_html: list[str], anchor: str, what: str, odds: bool = True
 ) -> str:
@@ -1268,13 +1274,12 @@ def _scenario_preview(
     grid = f'<div class="scenario-grid">{"".join(cards_html)}</div>'
     group = f'<div class="scenario-group"><h3 class="sub-title">{_e(sub)}</h3>{grid}</div>' if sub else grid
     return (
-        f'<a class="landing-preview landing-preview--scenarios" href="{region_path(clazz, region)}#{anchor}" '
-        f'aria-label="Open {name}’s {what}">'
-        '<div class="landing-preview__frame" aria-hidden="true"><div class="landing-preview__page">'
+        f'<a class="landing-preview landing-preview--scenarios" href="{region_path(clazz, region)}#{anchor}">'
+        '<div class="landing-preview__frame" aria-hidden="true" inert><div class="landing-preview__page">'
         f'<p class="title">{name}</p>{_provenance(example["stamp"] if odds else _plain_stamp(example))}'
         f'<section class="section"><p class="section-title">{_e(heading)}</p>{group}</section>'
         "</div></div>"
-        f'<span class="landing-preview__label">Open {name}</span></a>'
+        f'<span class="landing-preview__label">Open {name}{_more(f": {what}")}</span></a>'
     )
 
 
@@ -1400,15 +1405,14 @@ def insight_preview(example: dict | None, teams: dict) -> str:
     )
     grid = "".join(scenario_card(c, teams) for c in cards)
     return _lead(lead) + (
-        f'<a class="landing-preview landing-preview--scenarios" href="{region_path(clazz, region)}#scen-title" '
-        f'aria-label="Open {name}’s results that settle a spot">'
-        '<div class="landing-preview__frame" aria-hidden="true"><div class="landing-preview__page">'
+        f'<a class="landing-preview landing-preview--scenarios" href="{region_path(clazz, region)}#scen-title">'
+        '<div class="landing-preview__frame" aria-hidden="true" inert><div class="landing-preview__page">'
         f'<p class="title">{name}</p>{_provenance(_plain_stamp(example))}'
         f'<section class="section"><p class="section-title">What has to happen</p>'
         f'<p class="prose muted">{_e(intro)}</p>'
         f'<div class="scenario-group scenario-group--spaced"><div class="scenario-grid">{grid}</div></div>'
         "</section></div></div>"
-        f'<span class="landing-preview__label">Open {name}</span></a>'
+        f'<span class="landing-preview__label">Open {name}{_more(": results that settle a spot")}</span></a>'
     )
 
 
@@ -1863,7 +1867,8 @@ def bracket_body(clazz: int, games: list[dict], ctx: dict, stamp: str) -> str:
         half_control = f'<div class="half-control" role="group" aria-label="Bracket half">{buttons}</div>'
     tabs = "".join(
         f'<button type="button" class="round-tabs__item" data-round-jump="{i}" aria-current="{"true" if i == 0 else "false"}" '
-        f'aria-label="{_e(c["name"])}" title="{_e(c["name"])}">{_e(ROUND_SHORT.get(c["name"], c["name"]))}</button>'
+        f'title="{_e(c["name"])}">{_e(ROUND_SHORT.get(c["name"], c["name"]))}'
+        f'<span class="visually-hidden">: {_e(c["name"])}</span></button>'
         for i, c in enumerate(cols)
     )
     final = ctx["results"].get("final") or {}
@@ -2047,18 +2052,18 @@ def _bracket_preview(featured: dict) -> str:
     if not preview:
         return f'<p><a href="{bracket_path(clazz)}">See the {clazz}A bracket</a></p>'
     return (
-        f'<a class="landing-preview landing-preview--bracket" href="{bracket_path(clazz)}" '
-        f'aria-label="Open the Class {clazz}A bracket">'
-        '<div class="landing-preview__frame" aria-hidden="true"><div class="landing-preview__page">'
+        f'<a class="landing-preview landing-preview--bracket" href="{bracket_path(clazz)}">'
+        '<div class="landing-preview__frame" aria-hidden="true" inert><div class="landing-preview__page">'
         f'<p class="title">Class {clazz}A Bracket</p>{_provenance(featured["stamp"])}{preview}'
         "</div></div>"
         f'<span class="landing-preview__label">Open the {clazz}A bracket</span></a>'
     )
 
 
-def _map_preview(href: str, image: str, label: str, spoken: str, kind: str = "", size=(1080, 1350)) -> str:
+def _map_preview(href: str, image: str, label: str, more: str = "", kind: str = "", size=(1080, 1350)) -> str:
     """One of the Maps pages' images to share (*image*: its path without "-light.png", light or dark with
-    the page, *size* its size at 1x), as one link to the page (*href*) under the words *label*. A
+    the page, *size* its size at 1x), as one link to the page (*href*) under the words *label*, which
+    *more* follows for a screen reader (``_more``). A
     county's ("county") shows its header, then its middle (where the county and its list are), as two
     pieces of the one image."""
     images = "".join(
@@ -2069,10 +2074,9 @@ def _map_preview(href: str, image: str, label: str, spoken: str, kind: str = "",
     if kind == "county":
         images = f'<span class="landing-preview__head">{images}</span><span class="landing-preview__middle">{images}</span>'
     return (
-        f'<a class="landing-preview landing-preview--regions{f" landing-preview--{kind}" if kind else ""}" href="{href}" '
-        f'aria-label="{_e(spoken)}">'
-        f'<span class="landing-preview__frame" aria-hidden="true">{images}</span>'
-        f'<span class="landing-preview__label">{_e(label)}</span></a>'
+        f'<a class="landing-preview landing-preview--regions{f" landing-preview--{kind}" if kind else ""}" href="{href}">'
+        f'<span class="landing-preview__frame" aria-hidden="true" inert>{images}</span>'
+        f'<span class="landing-preview__label">{_e(label)}{_more(more)}</span></a>'
     )
 
 
@@ -2086,7 +2090,6 @@ def _regions_preview(example: dict | None) -> str:
         f"/maps/regions/{clazz}a",
         f"/static/regions/{season}/{clazz}a",
         f"Open the {clazz}A region map",
-        f"Open the Class {clazz}A region map",
     )
 
 
@@ -2108,7 +2111,7 @@ def _maps_views(example: dict) -> str:
                     f"/maps/regions/{clazz}a/compare",
                     f"/static/regions/{season}/compare/{clazz}a",
                     f"Compare {clazz}A’s regions",
-                    f"Compare Class {clazz}A’s regions with the season before",
+                    " with the season before",
                 ),
                 level="h3",
             )
@@ -2125,7 +2128,7 @@ def _maps_views(example: dict) -> str:
                     f"/maps/regions/{clazz}a/timeline",
                     f"/static/regions/timeline/{clazz}a",
                     f"Open the {clazz}A timeline",
-                    f"Open the Class {clazz}A regions timeline",
+                    ": every season’s regions",
                     "timeline",
                     (width // 2, height // 2),
                 ),
@@ -2145,7 +2148,7 @@ def _maps_views(example: dict) -> str:
                     f"/maps/counties/{slug}",
                     f"/static/regions/{season}/county/{slug}",
                     f"Open {county} County",
-                    f"Open {county} County’s MHSAA schools",
+                    ": its MHSAA schools",
                     "county",
                 ),
                 level="h3",

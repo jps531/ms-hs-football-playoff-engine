@@ -548,7 +548,10 @@ class TestLandingBody:
         body = landing_body(FEATURED, {**HELMETS, **COLORS})
         card = body[body.index('<a class="landing-preview landing-preview--class"') :]
         card = card[: card.index("</a>") + 4]
-        assert 'href="/standings/3a" aria-label="Open the Class 3A page"' in card
+        # Its name is its words on screen (the picture is hidden and inert), so a voice command finds it.
+        assert '<a class="landing-preview landing-preview--class" href="/standings/3a">' in card
+        assert '<span class="landing-preview__label">Open Class 3A</span>' in card
+        assert 'aria-hidden="true" inert' in card
         assert card.count("<a ") == 1 and 'aria-hidden="true"' in card
         assert (
             '<p class="region-block__title">Region 6</p>' in card
@@ -577,7 +580,8 @@ class TestLandingBody:
         body = landing_body(FEATURED, HELMETS)
         start = body.index('<a class="landing-preview" ')
         preview = body[start : body.index("</a>", body.index("landing-preview__label", start))]
-        assert 'href="/standings/3a/6" aria-label="Open the Region 6-3A page"' in preview
+        assert 'href="/standings/3a/6">' in preview and "aria-label" not in preview.split(">", 1)[0]
+        assert '<span class="landing-preview__label">Open Region 6-3A' in preview
         assert preview.count("<a ") == 1 and 'aria-hidden="true"' in preview
         assert "D&#39;Iberville and Raleigh chase two spots &lt;Friday&gt;." in preview
         assert ">1st</span>" in preview and ">Overall</th>" in preview
@@ -587,7 +591,7 @@ class TestLandingBody:
         body = landing_body({**FEATURED, "bracket_html": bracket_preview_html(3, BRACKET, BRACKET_CTX)}, {})
         preview = body[body.index('<a class="landing-preview landing-preview--bracket"') :]
         preview = preview[: preview.index("</a>") + 4]
-        assert 'href="/brackets/3a" aria-label="Open the Class 3A bracket"' in preview
+        assert 'href="/brackets/3a">' in preview and "Open the 3A bracket" in preview
         assert preview.count("<a ") == 1 and "Who might play here" in preview
         assert "See the 3A bracket" in landing_body({**FEATURED, "bracket_html": ""}, {})
 
@@ -641,7 +645,7 @@ def test_pipeline_writes_page_content_front_page_and_sitemap(tmp_path):
     assert "raleigh.png" in region
     assert "Class 3A" in (tmp_path / "body" / "3.html").read_text()
     site = (tmp_path / "body" / "site.html").read_text()
-    assert "Open the Region 6-3A page" in site and "2026 season · Through Week 8" in site  # the region's own payload
+    assert "Open Region 6-3A" in site and "2026 season · Through Week 8" in site  # the region's own payload
     assert "#scen-title" in site and "#all-scen-title" in site  # the scenario examples, from the scenarios read
     sitemap = (tmp_path / "sitemap.xml").read_text()
     for path in ("/</loc>", "/standings/3a</loc>", "/standings/3a/6</loc>", "/about</loc>"):
@@ -775,6 +779,14 @@ def test_bracket_page_has_every_game_positioned_with_breadcrumbs():
     assert "Raleigh" in html and "Bay Springs" in html and "Championship Game" in html
     assert '<span class="visually-hidden">First Round, One spot set: </span>' in html
     assert bracket_body(3, [], BRACKET_CTX, "x") == ""
+
+
+def test_a_round_button_is_named_by_its_words_on_screen_then_the_round():
+    """A phone's round buttons read "R1" on screen: their name starts with that ("R1: First Round"), so a
+    voice command of what's shown finds them, and a screen reader still hears the round."""
+    html = bracket_body(3, BRACKET, BRACKET_CTX, "x")
+    assert 'title="First Round">R1<span class="visually-hidden">: First Round</span></button>' in html
+    assert 'class="round-tabs__item" data-round-jump="0" aria-current="true" title=' in html
 
 
 def test_a_finished_bracket_names_its_champion_under_the_trophy():
@@ -1052,7 +1064,8 @@ def test_front_page_shows_each_scenario_kind_linking_to_its_section():
     assert out["title"].index("A wins the region") < out["title"].index("B wins the region")
     assert (
         "B finishes as the #2 seed" in out["seeding"]
-        and 'aria-label="Open Region 6-3A’s seeding scenarios"' in out["seeding"]
+        and 'Open Region 6-3A<span class="visually-hidden">: seeding scenarios</span></span></a>' in out["seeding"]
+        and "aria-label" not in out["seeding"].split('class="landing-preview__frame"')[0]
     )
     assert "Region 6-3A can still finish 2 ways. Here are the first two:" in out["unique"]
     assert 'href="/standings/3a/6#all-scen-title"' in out["unique"]
@@ -1355,7 +1368,7 @@ def test_the_front_pages_maps_section_shows_each_view():
     assert 'src="/static/regions/timeline/5a-light.png" width="1080" height="835"' in body
     assert 'href="/maps/counties/jefferson-davis"' in body
     assert "/static/regions/2027/county/jefferson-davis-light.png" in body
-    assert ">Open Jefferson Davis County</span>" in body
+    assert ">Open Jefferson Davis County<span class=\"visually-hidden\">: its MHSAA schools</span></span>" in body
     # The county's image as its header over its middle: two pieces of the one image.
     county = body[body.index('href="/maps/counties/jefferson-davis"') :]
     assert county.index('class="landing-preview__head"') < county.index('class="landing-preview__middle"')
