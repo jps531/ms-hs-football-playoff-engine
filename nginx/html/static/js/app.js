@@ -44,7 +44,7 @@ import {
 } from "./scenarios.js";
 import {
   standingPositions, positionLabels, playoffPath, regionGames, displayOrder, regionComplete, snapshotDate, pickWeek,
-  orient, byDay, teamSchedule, tieHeading,
+  orient, byDay, teamSchedule, tieHeading, settledSeed, seedsSettled, bracketOddsOpen,
 } from "./standings.js";
 
 const API = "/api/v1";
@@ -898,13 +898,16 @@ async function classView(ctx) {
   const allTeams = data.regions.flatMap((r) => r.teams);
   const projectedAvailable = hasProjectedOdds(allTeams);
   const mode = projectedAvailable ? oddsMode(ctx) : "tossup";
+  // Once a region's seeds are settled its odds can't change, so it shows the seeds instead; once
+  // every region's are, the odds switch has nothing left to switch.
+  const oddsLeft = data.regions.some((r) => !seedsSettled(r.teams));
 
   const head = `<div class="page entry-head">
     ${breadcrumbs([["Home", "/"], [`Class ${clazz}A`, null]])}
     <h1 class="title">Class ${clazz}A</h1>
-    ${controlsLine(ctx, shownWeeks, { asOf: data.as_of_date, mode, projectedAvailable })}
+    ${controlsLine(ctx, shownWeeks, { asOf: data.as_of_date, mode: oddsLeft ? mode : null, projectedAvailable: oddsLeft && projectedAvailable })}
   </div>`;
-  nextContext = contextHtml(`Class ${clazz}A`, controlsSummary, mode, { bar: true });
+  nextContext = contextHtml(`Class ${clazz}A`, controlsSummary, oddsLeft ? mode : null, { bar: true });
   nextComputedAt = data.computed_from ? { from: data.computed_from, to: data.computed_to } : null;
   if (!data.regions.length) return head + notice("No standings have been published for this class yet.");
 
@@ -912,6 +915,7 @@ async function classView(ctx) {
     const ordered = displayOrder(r.teams);
     const positions = positionLabels(standingPositions(ordered));
     const complete = regionComplete(ordered);
+    const settled = seedsSettled(ordered);
     const rows = ordered.map((t, i) => {
       const o = oddsFor(t, mode);
       const rec = t.record;
@@ -920,20 +924,20 @@ async function classView(ctx) {
         <td class="col-pos">${positions[i]}</td>
         <th scope="row" class="col-team"><a class="team-link" href="${esc(hrefWith({ region: r.region, team: t.school }))}">${teamMark(t.school, teams[t.school])}<span class="row-toggle__label"><span class="team-name">${esc(t.school)}</span>${statusBadges(t, { regionComplete: complete, clazz })}</span></a></th>
         <td class="col-rec">${esc(recordText(rec.region_wins, rec.region_losses, rec.region_ties))}</td>
-        <td class="col-odds">${oddsCell(o.p1)}</td>
-        <td class="col-odds">${oddsCell(o.p_playoffs)}</td>
+        ${settled ? seedCell(t) : `<td class="col-odds">${oddsCell(o.p1)}</td>
+        <td class="col-odds">${oddsCell(o.p_playoffs)}</td>`}
       </tr>`;
     });
     return `<section class="region-block" aria-labelledby="region-${r.region}">
       <h2 class="region-block__title" id="region-${r.region}"><a href="${esc(hrefWith({ region: r.region, team: r.teams.some((t) => t.school === ctx.team) ? ctx.team : null }))}">Region ${r.region}</a></h2>
       <table class="standings standings--compact">
-        <caption><span class="visually-hidden">Region ${r.region}-${clazz}A standings and ${mode === "projected" ? "projected" : "toss-up"} odds</span>${tableMode(mode)}</caption>
+        <caption><span class="visually-hidden">Region ${r.region}-${clazz}A standings and ${settled ? "seeds" : `${mode === "projected" ? "projected" : "toss-up"} odds`}</span>${settled ? "" : tableMode(mode)}</caption>
         <thead><tr>
           <th scope="col" class="col-pos"><span class="visually-hidden">Position</span></th>
           <th scope="col" class="col-team">Team</th>
           <th scope="col" class="col-rec">Region</th>
-          ${oddsHead(ODDS_BY_KEY.p1)}
-          ${oddsHead(ODDS_BY_KEY.p_playoffs)}
+          ${settled ? SEED_HEAD : `${oddsHead(ODDS_BY_KEY.p1)}
+          ${oddsHead(ODDS_BY_KEY.p_playoffs)}`}
         </tr></thead>
         <tbody>${rows.join("")}</tbody>
       </table>
@@ -959,6 +963,10 @@ async function regionView(ctx) {
 
   const projectedAvailable = hasProjectedOdds(data.teams);
   const mode = projectedAvailable ? oddsMode(ctx) : "tossup";
+  // Settled seeds take the seeding odds' place; the odds switch stays while the playoff paths in the
+  // expanded rows still have odds that can change.
+  const settled = seedsSettled(data.teams);
+  const oddsLeft = !settled || bracketOddsOpen(data.teams, clazz);
   const focus = data.teams.some((t) => t.school === ctx.team) ? ctx.team : null;
   const at = data.computation_state?.computed_at ?? null;
   nextComputedAt = at ? { from: at, to: at } : null;
@@ -981,8 +989,8 @@ async function regionView(ctx) {
     return { date: listed?.date ?? null, ...orient(g.team_a, g.team_b, g.location_a) };
   });
   const schedule = { results, remaining };
-  const controls = controlsLine(ctx, shownWeeks, { asOf: data.as_of_date, mode, projectedAvailable });
-  nextContext = contextHtml(`Region ${region}-${clazz}A`, controlsSummary, mode, { bar: true });
+  const controls = controlsLine(ctx, shownWeeks, { asOf: data.as_of_date, mode: oddsLeft ? mode : null, projectedAvailable: oddsLeft && projectedAvailable });
+  nextContext = contextHtml(`Region ${region}-${clazz}A`, controlsSummary, oddsLeft ? mode : null, { bar: true });
   // The images to share are drawn for each season's latest numbers (this season's latest update, a past
   // season as it finished), so the Share button shows only where the page shows those.
   const latest = !weeks.length || pickWeek(weeks, ctx.week) === weeks[weeks.length - 1];
@@ -999,11 +1007,11 @@ async function regionView(ctx) {
       ${data.headline ? `<p class="headline">${esc(data.headline)}</p>` : ""}
       ${controls}
     </header>
-    ${standingsTable(data, teams, mode, focus, clazz, schedule)}
+    ${standingsTable(data, teams, mode, focus, clazz, schedule, settled)}
     ${data.tiebreaks?.length ? tiebreaksSection(data.tiebreaks) : ""}
     ${remaining.length ? gamesSection("remaining", "Remaining games", remaining, teams, focus) : ""}
     ${remaining.length ? scenariosSection(data, teams, cardProv, mode, focus, !data.scenarios?.length) : ""}
-    ${data.scenarios?.length ? allScenariosSection(data.scenarios, teams, focus, mode, cardProv.odds, `Region ${region}-${clazz}A`) + scenarioReport(focus) : ""}
+    ${data.scenarios?.length && !settled ? allScenariosSection(data.scenarios, teams, focus, mode, cardProv.odds, `Region ${region}-${clazz}A`) + scenarioReport(focus) : ""}
     ${results.length ? gamesSection("results", "Completed games", results, teams, focus) : ""}
     ${regionShare ? regionShot(data.headline, !remaining.length) : ""}
   </div>`;
@@ -1037,12 +1045,21 @@ const ODDS_BY_KEY = Object.fromEntries(ODDS_COLUMNS.map((c) => [c.key, c]));
 // headers' tooltips never show on a phone): where the rest of the odds are.
 const TABLE_HINT = "Select a team to see its odds of every seed.";
 
+// A settled region's seed column, in the odds columns' place.
+const SEED_HEAD = '<th scope="col" class="col-seed">Seed</th>';
+
+/** A team's settled seed: "#2", or a dash (spoken "No seed") for a team that missed the playoffs. */
+function seedCell(t) {
+  const seed = settledSeed(t);
+  return `<td class="col-seed">${seed ? `#${seed}` : '<span class="muted" aria-hidden="true">–</span><span class="visually-hidden">No seed</span>'}</td>`;
+}
+
 /** An odds column header: the short label on screen, what it measures for screen readers and on hover. */
 function oddsHead(c, extra = "") {
   return `<th scope="col" class="col-odds${extra}" title="${c.full}"><span aria-hidden="true">${c.label}</span><span class="visually-hidden">${c.full}</span></th>`;
 }
 
-function standingsTable(data, teams, mode, focus, clazz, games) {
+function standingsTable(data, teams, mode, focus, clazz, games, settled = false) {
   const ordered = displayOrder(data.teams);
   const positions = positionLabels(standingPositions(ordered));
   const complete = !(data.remaining_games ?? []).length;
@@ -1051,7 +1068,7 @@ function standingsTable(data, teams, mode, focus, clazz, games) {
     const o = oddsFor(t, mode);
     const detailId = `detail-${i}`;
     const focused = t.school === focus;
-    const cells = ODDS_COLUMNS.map(
+    const cells = settled ? [seedCell(t)] : ODDS_COLUMNS.map(
       (c) => `<td class="col-odds${c.mid ? " col-mid" : ""}">${oddsCell(o[c.key])}</td>`,
     );
     const cls = [t.eliminated ? "is-eliminated" : "", focused ? "is-focus" : ""].filter(Boolean).join(" ");
@@ -1066,12 +1083,15 @@ function standingsTable(data, teams, mode, focus, clazz, games) {
         <td class="col-rec col-overall">${esc(recordText(r.wins, r.losses, r.ties))}</td>
         ${cells.join("")}
       </tr>
-      <tr class="detail${focused ? " is-focus" : ""}" id="${detailId}"${focused ? "" : " hidden"}><td colspan="9">${focused ? rowDetail(t, mode, clazz, complete, teams, games) : ""}</td></tr>`;
+      <tr class="detail${focused ? " is-focus" : ""}" id="${detailId}"${focused ? "" : " hidden"}><td colspan="9">${focused ? rowDetail(t, mode, clazz, complete, teams, games, settled) : ""}</td></tr>`;
   });
 
-  const oddsHeads = ODDS_COLUMNS.map((c) => oddsHead(c, c.mid ? " col-mid" : ""));
-  return `<table class="standings">
-    <caption><span class="visually-hidden">Standings and ${mode === "projected" ? "projected" : "toss-up"} odds of finishing in each playoff position. Select a team to see its playoff path and scenarios.</span>${tableMode(mode)}</caption>
+  const oddsHeads = settled ? [SEED_HEAD] : ODDS_COLUMNS.map((c) => oddsHead(c, c.mid ? " col-mid" : ""));
+  const caption = settled
+    ? "Final standings and seeds. Select a team to see its games and playoff path."
+    : `Standings and ${mode === "projected" ? "projected" : "toss-up"} odds of finishing in each playoff position. Select a team to see its playoff path and scenarios.`;
+  return `<table class="standings${settled ? " is-settled" : ""}">
+    <caption><span class="visually-hidden">${caption}</span>${settled ? "" : tableMode(mode)}</caption>
     <thead><tr>
       <th scope="col" class="col-pos"><span class="visually-hidden">Position</span></th>
       <th scope="col" class="col-team">Team</th>
@@ -1081,7 +1101,7 @@ function standingsTable(data, teams, mode, focus, clazz, games) {
     </tr></thead>
     <tbody>${rows.join("")}</tbody>
   </table>
-  <p class="table-hint muted">${TABLE_HINT}</p>`;
+  ${settled ? "" : `<p class="table-hint muted">${TABLE_HINT}</p>`}`;
 }
 
 /**
@@ -1106,7 +1126,7 @@ function eloStat(elo) {
  *   bracket, side by side (stacked on phones);
  *   then the report link.
  */
-function rowDetail(t, mode, clazz, complete, teams, games) {
+function rowDetail(t, mode, clazz, complete, teams, games, settled = false) {
   const r = t.record;
   const o = oddsFor(t, mode);
   const { completed, upcoming } = teamSchedule(t.school, games.results, games.remaining);
@@ -1139,7 +1159,7 @@ function rowDetail(t, mode, clazz, complete, teams, games) {
       </section>`
     : "";
 
-  const seeding = `<section class="detail__panel" aria-label="Seeding odds">
+  const seeding = settled ? "" : `<section class="detail__panel" aria-label="Seeding odds">
       <h2 class="detail__title">Seeding odds</h2>
       <dl class="detail__odds">${ODDS_COLUMNS.map((c) => `<div><dt>${c.seed}</dt><dd>${oddsCell(o[c.key])}</dd></div>`).join("")}</dl>
     </section>`;
@@ -1460,9 +1480,11 @@ async function bracketView(ctx) {
       : null,
   };
 
-  const controls = controlsLine(ctx, shownWeeks, { asOf: matchupRes.as_of_date, mode, projectedAvailable });
+  // Once the championship game is played, no odds are left to switch between.
+  const oddsLeft = !bracketData.results.final?.winner;
+  const controls = controlsLine(ctx, shownWeeks, { asOf: matchupRes.as_of_date, mode: oddsLeft ? mode : null, projectedAvailable: oddsLeft && projectedAvailable });
   bracketData.summary = controlsSummary; // for the game sheet's provenance line
-  nextContext = contextHtml(`Class ${clazz}A Bracket`, controlsSummary, mode, { bar: true });
+  nextContext = contextHtml(`Class ${clazz}A Bracket`, controlsSummary, oddsLeft ? mode : null, { bar: true });
   // The bracket's odds are worked out from these same region rows.
   nextComputedAt = standings?.computed_from ? { from: standings.computed_from, to: standings.computed_to } : null;
   const focusNote = ctx.team
