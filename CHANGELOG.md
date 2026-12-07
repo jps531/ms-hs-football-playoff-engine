@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.2
+
+- **The bracket page's header stays put:** the site's name, menu, search and class picker no longer
+  move to the left on a bracket page. Only the bracket itself is wider than the rest of the page;
+  its title, the champion and the share picture line up with the header, as on every other page.
+
 ## 1.56.0
 
 Search engines: past seasons, helmets and images.
