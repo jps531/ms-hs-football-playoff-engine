@@ -20,6 +20,11 @@ outside the code.
   within the season, and in the sitemap. The current season's year in the path is the plain page
   (its canonical). The old `?season=2025` on those pages redirects there (301, the rest of the
   query kept); the Maps pages keep `?season=`.
+- **The Maps views' own titles and previews.** A class's and a county's Compare (the two maps it opens
+  on: "Class 3A Regions: 2026 vs. 2027 and 2028", with what changed) and Timeline (every season: "Class
+  3A Regions, 2015 to 2028"; a followed team's, `?team=`, from its first season to its last) each get
+  their own title and description (`share_regions.write_regions`), with the class's or the county's
+  link preview. A Compare link naming two other maps (`?season=`, `?vs=`) keeps the site's generic tags.
 - **Real 404s.** Only real page routes get the app (`/standings/{1-7}a`,
   `/standings/{1-7}a/{region}`, `/brackets/{1-7}a`, each optionally ending in `/{season}`,
   `/maps/regions/{1-7}a`); anything else gets

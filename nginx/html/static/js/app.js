@@ -28,7 +28,7 @@ import { FRONT_PAGE_URL, LANDING_FALLBACK, isFrontPage } from "./landing.js";
 import { mountTurnstile, removeTurnstile, resetTurnstile, turnstileToken } from "./turnstile.js";
 import { CLASSES, FORMER_SLUGS, slugify, parseLocation, buildPath } from "./routes.js";
 import { countiesShareModel, regionsShareModel } from "./mapshare.js";
-import { regionsFile, pickOption, compareDefault, regionsPage, regionsTitle, teamRegionsTitle, seasonsLabel, wireRegionsMap, place as regionPlace, mapsViews, comparePage, notOnMapHtml, timelinePage, timelineSeasons, timelineSpan, countyPage, countyLayer, countyHome, countiesPage, countiesPath, countyTitle, countyCounts, schoolsCount, hoverSpot, countyMark, countShade, countyJumpHtml, timelineSteps, countyComparePage, countyTimelinePage, namesIn, nameIn, mergeSameSeasons, countySeasonKey } from "./regions.js";
+import { regionsFile, pickOption, compareDefault, spanWords, viewTitle, regionsPage, regionsTitle, teamRegionsTitle, seasonsLabel, wireRegionsMap, place as regionPlace, mapsViews, comparePage, notOnMapHtml, timelinePage, timelineSeasons, timelineSpan, countyPage, countyLayer, countyHome, countiesPage, countiesPath, countyTitle, countyCounts, schoolsCount, hoverSpot, countyMark, countShade, countyJumpHtml, timelineSteps, countyComparePage, countyTimelinePage, namesIn, nameIn, mergeSameSeasons, countySeasonKey } from "./regions.js";
 import { startAnalytics, track, keepCampaignTags, campaignTags } from "./analytics.js";
 import {
   CATEGORIES, MESSAGE_MAX, NOTE_MAX, MIN_FILL_MS, feedbackProblem, feedbackBody, scoreProblem, scoreBody, dateProblem, dateBody,
@@ -3114,7 +3114,10 @@ async function renderCounties(token) {
   } finally {
     if (token === renderToken) app.removeAttribute("aria-busy");
   }
-  document.title = pageTitle(null, null, "counties");
+  const named = route.countyName;
+  document.title = named && route.view === "compare" ? `${viewTitle(countyTitle(named), "compare", countyCompareLine)} — ${SITE}`
+    : named && route.view === "timeline" ? `${viewTitle(countyTitle(named), "timeline", countyTimelineWords)} — ${SITE}`
+      : pageTitle(null, null, "counties");
 }
 
 // A county's Compare: the second map's season (?vs=, or by default compareDefault's), and
@@ -3122,6 +3125,7 @@ async function renderCounties(token) {
 let countyCompareVs = null;
 let countyCompareLine = "";
 let countyTimelineLine = "";
+let countyTimelineWords = ""; // the same seasons in the page's title: "2015 to 2028"
 
 /**
  * A county's Compare: the county in two seasons side by side (the first: the page's season; the second:
@@ -3221,6 +3225,7 @@ async function renderCountyTimeline(token, index, base, county, { finder, views 
   // Each season's map in its own looks (a school's mascot and colors then); merged seasons, the newest's.
   for (const x of seasons) x.teams = helmets[options.findIndex((o) => o.season === x.option.season)] ?? {};
   countyTimelineLine = timelineSpan(seasons);
+  countyTimelineWords = spanWords(seasons);
   const has = seasons.some((x) => x.payload.schools.some((r) => r.county === county));
   app.innerHTML = countyTimelinePage(county, base, seasons, { controls: `<div class="regions-controls">${finder}${timelineSteps()}</div>`, views, teams, share: has ? shareButton("map") : "" });
   // A school picked on one map is picked on every map it's on (by its name that season), and the others
@@ -3515,7 +3520,9 @@ async function renderTimeline(token, index) {
   const title = follow ? teamRegionsTitle(follow.name) : regionsTitle(route.clazz);
   showContext(contextHtml(title, { week: timelineSpan(seasons) }, null, { bar: true }));
   history.replaceState(null, "", hrefWith({}));
-  document.title = follow ? `${title} — ${SITE}` : pageTitle(route.clazz, null, "regions");
+  // Its seasons: every one, or a followed team's from its first to its last (those it has a row in).
+  const words = spanWords(follow ? seasons.filter((x) => x.row) : seasons);
+  document.title = `${viewTitle(title, "timeline", words)} — ${SITE}`;
 }
 
 /**
@@ -3636,7 +3643,9 @@ async function renderCompare(token, index) {
   const [older, newer] = second.season < first.season ? [sides[1], sides[0]] : sides;
   showContext(contextHtml(regionsTitle(route.clazz), { week: `${older.option.label} ${older.clazz}A vs. ${newer.option.label} ${newer.clazz}A` }, null, { bar: true }));
   history.replaceState(null, "", hrefWith({ vs: second.season === before.season ? null : second.season }));
-  document.title = pageTitle(route.clazz, null, "regions");
+  const pair = older.clazz === newer.clazz ? `${older.option.label} vs. ${newer.option.label}`
+    : `${older.option.label} ${older.clazz}A vs. ${newer.option.label} ${newer.clazz}A`;
+  document.title = `${viewTitle(regionsTitle(route.clazz), "compare", pair)} — ${SITE}`;
 }
 
 /** The team typed into the map's search: picked here, or its class's map opened with it picked. */

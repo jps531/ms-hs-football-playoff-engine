@@ -361,3 +361,31 @@ def test_a_county_is_compared_only_when_its_schools_classes_or_regions_changed()
     paths = {j.path for j in county_jobs(options, seasons)}
     assert "regions/2026/county-compare/hinds-light.png" in paths
     assert "regions/2026/county-compare/lee-light.png" not in paths
+
+
+def test_compare_and_the_timeline_have_their_own_previews(written):
+    """Compare's preview names the two maps it opens on and what changed; the Timeline's, every season, and
+    each school followed on it its own (under its newest name, from its first season to its last)."""
+    out, *_ = written
+    compare = (out / "meta" / "regions-5-compare.html").read_text()
+    assert "<title>Class 5A Regions: 2026 vs. 2027 and 2028</title>" in compare
+    assert (
+        "How Class 5A&#x27;s regions change from 2026 to 2027 and 2028: 3 schools move into 5A and 1 keeps its region."
+        in compare
+    )
+    assert '<link rel="canonical" href="https://example.com/maps/regions/5a/compare">' in compare
+    timeline = (out / "meta" / "regions-5-timeline.html").read_text()
+    assert "<title>Class 5A Regions, 2026 to 2028</title>" in timeline
+    assert "Every Class 5A region alignment from 2026 to 2028" in timeline
+    tippah = (out / "meta" / "regions-3-timeline" / "north-tippah.html").read_text()
+    assert "<title>North Tippah’s Regions, 2026 to 2028</title>" in tippah  # Walnut's 2026 is its own
+    assert (out / "meta" / "regions-4-timeline" / "greenwood.html").exists()  # in 4A in 2026
+    assert not (out / "meta" / "regions-1-timeline").exists() or not any(
+        (out / "meta" / "regions-1-timeline").iterdir()
+    )
+    county = (out / "meta" / "counties-leflore-compare.html").read_text()
+    assert "<title>Leflore County: 2026 vs. 2027 and 2028</title>" in county
+    assert "Leflore County&#x27;s MHSAA schools change from 2026 to 2027 and 2028" in county
+    assert (
+        "<title>Leflore County, 2026 to 2028</title>" in (out / "meta" / "counties-leflore-timeline.html").read_text()
+    )

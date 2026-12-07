@@ -5,6 +5,15 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.8
+
+- **Compare and Timeline have their own titles and descriptions:** a class's or a county's Compare
+  now says which two maps it shows and what changed between them ("Class 3A Regions: 2026 vs. 2027
+  and 2028"; "5 schools move into 3A, 5 move out, 16 change region and 18 keep theirs"), and its
+  Timeline the seasons it covers ("Class 3A Regions, 2015 to 2028", or a followed team's), in the
+  browser tab, search results and link previews, instead of the Season view's title or the site's
+  own description.
+
 ## 1.56.7
 
 - **Compare opens on what's about to change:** a class's or a county's Compare now opens on this

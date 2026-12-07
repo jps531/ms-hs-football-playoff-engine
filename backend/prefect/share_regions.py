@@ -66,11 +66,17 @@ from backend.helpers.marks import with_art
 from backend.helpers.region_files import REGIONS_DIR
 from backend.helpers.region_map_image import region_order
 from backend.helpers.region_pages import (
+    class_changes,
+    compare_default,
+    compare_description,
     counties_body,
     counties_path,
     counties_trail,
     county_body,
+    county_changes,
+    county_compare_description,
     county_description,
+    county_timeline_description,
     county_title,
     regions_body,
     regions_description,
@@ -81,7 +87,12 @@ from backend.helpers.region_pages import (
     season_options,
     season_payload,
     seasons_label,
+    span_words,
     team_regions_description,
+    team_regions_title,
+    team_timeline_description,
+    timeline_description,
+    view_title,
 )
 from backend.helpers.share_cards import SITE_CARD_ALT, description, meta_tags, slugify
 from backend.helpers.static_pages import breadcrumb_ld, json_ld
@@ -503,6 +514,31 @@ def write_regions(
 
     payload = payloads[season]
     sitemap = []
+    # Compare and the Timeline (their link previews: the two maps Compare opens on, every season's span),
+    # and each school the Timeline can follow, by its slug in the newest season that has it.
+    partner = compare_default(options, shown, shown["season"])
+    older, newer = sorted((shown, partner), key=lambda o: o["season"])
+    span = span_words(options[-1]["seasons"][0], options[0]["seasons"][-1])
+    follows: dict[str, tuple[str, int]] = {}
+    for o in options:  # newest first
+        for r in payloads[o["season"]]["schools"]:
+            follows.setdefault(r["slug"], (r["school"], o["season"]))
+    rows_by_name = {o["season"]: {r["school"]: r for r in payloads[o["season"]]["schools"]} for o in options}
+    followed: dict[str, tuple[str, str, set[int]]] = {}  # slug: (name, span of its rows, its classes)
+    for slug, (name, at) in follows.items():
+        had = [
+            (o, rows)
+            for o in reversed(options)  # oldest first
+            if (
+                rows := [
+                    rows_by_name[o["season"]][n]
+                    for n in names_in(name, at, o["season"])
+                    if n in rows_by_name[o["season"]]
+                ]
+            )
+        ]
+        classes = {r["class"] for _, rows in had for r in rows}
+        followed[slug] = (name, span_words(had[0][0]["seasons"][0], had[-1][0]["seasons"][-1]), classes)
     for clazz in CLASSES:
         if not any(s["class"] == clazz for s in payload["schools"]):
             continue
@@ -545,6 +581,54 @@ def write_regions(
             if path.stem not in keep:
                 path.unlink(missing_ok=True)
         sitemap.append((regions_path(clazz), None, [image]))
+        preview = f"{site_url}/static/og/regions-{clazz}.png{version}"
+        preview_alt = (
+            f"A map of Mississippi showing Class {clazz}A's regions for the {seasons_label(payload['seasons'])}."
+        )
+        if partner is not shown:
+            sides = [{"season": o["season"], "schools": payloads[o["season"]]["schools"]} for o in (older, newer)]
+            write(
+                out_dir / "meta" / f"regions-{clazz}-compare.html",
+                meta_tags(
+                    view_title(regions_title(clazz), "compare", f"{older['label']} vs. {newer['label']}"),
+                    description(
+                        compare_description(clazz, class_changes(*sides, clazz), older["label"], newer["label"])
+                    ),
+                    preview,
+                    f"{page_url}/compare",
+                    image_alt=preview_alt,
+                ),
+            )
+        write(
+            out_dir / "meta" / f"regions-{clazz}-timeline.html",
+            meta_tags(
+                view_title(regions_title(clazz), "timeline", span),
+                description(timeline_description(clazz, span)),
+                preview,
+                f"{page_url}/timeline",
+                image_alt=preview_alt,
+            ),
+        )
+        # Each school that was ever in the class, followed on its Timeline (?team=).
+        follow_dir = out_dir / "meta" / f"regions-{clazz}-timeline"
+        keep = set()
+        for slug, (name, team_span, classes) in followed.items():
+            if clazz not in classes:
+                continue
+            keep.add(slug)
+            write(
+                follow_dir / f"{slug}.html",
+                meta_tags(
+                    view_title(team_regions_title(name), "timeline", team_span),
+                    description(team_timeline_description(name, team_span)),
+                    preview,
+                    f"{page_url}/timeline?team={slug}",
+                    image_alt=preview_alt,
+                ),
+            )
+        for path in follow_dir.glob("*.html"):
+            if path.stem not in keep:
+                path.unlink(missing_ok=True)
 
     # The Counties pages (the regions the pages open on): every county, and each county's schools, each with its
     # link preview (county_jobs draws them).
@@ -593,4 +677,36 @@ def write_regions(
             ),
         )
         sitemap.append((counties_path(county), None, []))
+        county_image = f"{site_url}/static/og/counties/{slug}.png{version}" if has[county] else card
+        county_alt = (
+            f"A map of {county_title(county)}'s MHSAA schools for the {seasons_label(payload['seasons'])}, "
+            "each labeled with its region and class."
+            if has[county]
+            else SITE_CARD_ALT
+        )
+        if partner is not shown:
+            sides = [
+                {"label": o["label"], "season": o["season"], "schools": payloads[o["season"]]["schools"]}
+                for o in (older, newer)
+            ]
+            write(
+                out_dir / "meta" / f"counties-{slug}-compare.html",
+                meta_tags(
+                    view_title(county_title(county), "compare", f"{older['label']} vs. {newer['label']}"),
+                    description(county_compare_description(county, county_changes(*sides, county))),
+                    county_image,
+                    f"{site_url}{counties_path(county)}/compare",
+                    image_alt=county_alt,
+                ),
+            )
+        write(
+            out_dir / "meta" / f"counties-{slug}-timeline.html",
+            meta_tags(
+                view_title(county_title(county), "timeline", span),
+                description(county_timeline_description(county, span)),
+                county_image,
+                f"{site_url}{counties_path(county)}/timeline",
+                image_alt=county_alt,
+            ),
+        )
     return counts, sitemap

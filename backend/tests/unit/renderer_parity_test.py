@@ -414,6 +414,9 @@ CASES = [
     *[(f"standingsHref {a}", rp.standings_href(5, 2, *a), _call("regions", "standingsHref", 5, 2, *a), "data")
       for a in ((None, 2026), (2026, 2026), (2025, 2026))],
     *[(f"seasonsLabel {s}", rp.seasons_label(s), _call("regions", "seasonsLabel", s), "data") for s in ([2027, 2028], [2026])],
+    *[(f"viewTitle {v} {w!r}", rp.view_title("Class 3A Regions", v, w), _call("regions", "viewTitle", "Class 3A Regions", v, w), "data")
+      for v in ("compare", "timeline", "map") for w in ("2026 vs. 2027 and 2028", "2015 to 2028", "")],
+    ("teamRegionsTitle", rp.team_regions_title("Winona"), _call("regions", "teamRegionsTitle", "Winona"), "data"),
     *[(f"countyHeader {c}", rp.county_header(c, COUNTY, COUNTY_BASE), _call("regions", "countyHeader", c, COUNTY, COUNTY_BASE), "html")
       for c in ("Hinds", "Issaquena", "Nowhere")],
     *[(f"countyMark {c} {a}", rp.county_mark(COUNTY_BASE, c, *a), _call("regions", "countyMark", COUNTY_BASE, c, {"size": a[0], "shade": a[1]}), "html")

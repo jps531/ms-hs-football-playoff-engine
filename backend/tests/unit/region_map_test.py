@@ -7,6 +7,7 @@ from shapely.geometry import Point
 
 from backend.helpers import region_map as rm
 from backend.helpers import region_map_image as ri
+from backend.helpers import region_pages as rp
 
 # ----------------------------------------------------------------- the map
 
@@ -360,3 +361,87 @@ def test_the_pages_data_keeps_independents_with_a_class():
     hickory = next(s for s in payload["schools"] if s["school"] == "Hickory Flat")
     assert hickory["region"] is None and hickory["before"] == {"class": 1, "region": 2}
     assert "2 schools in 1 regions" in rp.regions_description(1, payload)  # an independent isn't a region
+
+
+def test_compare_descriptions_name_each_group_that_has_schools():
+    """Only groups with schools, the first naming them, one school in the singular; nothing changed says so."""
+    c = {"in": 5, "out": 5, "moved": 16, "same": 18}
+    assert rp.compare_description(3, c, "2026", "2027 and 2028") == (
+        "How Class 3A's regions change from 2026 to 2027 and 2028: 5 schools move into 3A, 5 move out, "
+        "16 change region and 18 keep theirs."
+    )
+    c = {"in": 0, "out": 1, "moved": 1, "same": 23}
+    assert rp.compare_description(7, c, "2026", "2027 and 2028").endswith(
+        ": 1 school moves out of 7A, 1 changes region and 23 keep theirs."
+    )
+    c = {"in": 1, "out": 0, "moved": 0, "same": 24}
+    assert rp.compare_description(5, c, "2025", "2026").endswith(": 1 school moves into 5A and 24 keep their region.")
+    c = {"in": 0, "out": 0, "moved": 0, "same": 39}
+    assert rp.compare_description(3, c, "2025", "2026") == (
+        "Class 3A's regions are the same in 2025 and 2026: all 39 schools keep their region."
+    )
+
+
+def test_class_changes_counts_what_compare_lists():
+    """Moved in (from another class or new), moved out (to another class or gone), changed region, kept it;
+    a renamed school is the same school."""
+    older = {
+        "season": 2025,
+        "schools": [
+            {"school": "A", "class": 3, "region": 1},
+            {"school": "B", "class": 3, "region": 1},
+            {"school": "C", "class": 3, "region": 2},
+            {"school": "D", "class": 4, "region": 1},
+            {"school": "Leake Central", "class": 3, "region": 2},
+        ],
+    }
+    newer = {
+        "season": 2026,
+        "schools": [
+            {"school": "A", "class": 3, "region": 1},
+            {"school": "B", "class": 3, "region": 2},
+            {"school": "D", "class": 3, "region": 1},
+            {"school": "Leake", "class": 3, "region": 2},
+        ],
+    }
+    assert rp.class_changes(older, newer, 3) == {"in": 1, "out": 1, "moved": 1, "same": 2}
+
+
+def test_compare_opens_the_current_season_beside_the_next_regions():
+    """region_pages.compare_default, as regions.js compareDefault."""
+    o27, o26, o25 = ({"season": 2027}, {"season": 2026}, {"season": 2025})
+    options = [o27, o26, o25]
+    assert rp.compare_default(options, o26, 2026) is o27
+    assert rp.compare_default(options, o27, 2026) is o26
+    assert rp.compare_default(options, o25, 2026) is o26
+    assert rp.compare_default([o27, o26], o27, 2027) is o26
+
+
+def test_a_countys_compare_and_timeline_descriptions():
+    """What joins, leaves, changes or keeps its class and region; a county without a school says so."""
+    a = {
+        "label": "2026",
+        "season": 2026,
+        "schools": [
+            {"school": "X", "class": 3, "region": 1, "county": "Hinds"},
+            {"school": "Y", "class": 4, "region": 2, "county": "Hinds"},
+        ],
+    }
+    b = {
+        "label": "2027 and 2028",
+        "season": 2027,
+        "schools": [
+            {"school": "X", "class": 4, "region": 1, "county": "Hinds"},
+            {"school": "Y", "class": 4, "region": 2, "county": "Hinds"},
+        ],
+    }
+    assert rp.county_compare_description("Hinds", rp.county_changes(a, b, "Hinds")) == (
+        "How Hinds County's MHSAA schools change from 2026 to 2027 and 2028: 1 school changes class or region "
+        "and 1 keeps its class and region."
+    )
+    assert rp.county_compare_description("Rankin", rp.county_changes(a, b, "Rankin")) == (
+        "Rankin County, Mississippi has no MHSAA football school in 2026 or 2027 and 2028."
+    )
+    assert rp.county_timeline_description("Hinds", "2015 to 2028") == (
+        "Hinds County's MHSAA schools and their regions in each season from 2015 to 2028, on maps of Mississippi."
+    )

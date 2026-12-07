@@ -426,6 +426,17 @@ test("a county's independent is a gray 'Ind. 1A' pill, and brings no region-mate
   assert.equal(regions.countyShades([payload.schools[1]]).get("1-ind").light.fill, "#E4E6E9");
 });
 
+test("a Maps page's title in its view, and a Timeline's seasons in it", async () => {
+  const { viewTitle, spanWords } = await import("../html/static/js/regions.js");
+  assert.equal(viewTitle("Class 3A Regions", "compare", "2026 vs. 2027 and 2028"), "Class 3A Regions: 2026 vs. 2027 and 2028");
+  assert.equal(viewTitle("Winona’s Regions", "timeline", "2015 to 2028"), "Winona’s Regions, 2015 to 2028");
+  assert.equal(viewTitle("Class 3A Regions", "map", "2026"), "Class 3A Regions");
+  const s = (season, seasons) => ({ option: { season, seasons } });
+  assert.equal(spanWords([s(2015, [2015]), s(2027, [2027, 2028])]), "2015 to 2028");
+  assert.equal(spanWords([s(2026, [2026])]), "2026");
+  assert.equal(spanWords([]), "");
+});
+
 test("Compare opens the site's current season beside the next regions, else those before", async () => {
   const { compareDefault } = await import("../html/static/js/regions.js");
   const o27 = { season: 2027, seasons: [2027, 2028] };

@@ -494,6 +494,26 @@ export function countySeasonKey(payload, county) {
 }
 
 /** The seasons the timeline covers: "2025 to 2028 seasons" (or "2026 season", just one). */
+/**
+ * "2015 to 2028", or "2026": the seasons from the first of *seasons* (choices on a Timeline, oldest first)
+ * to the last, in a title (region_pages.span_words); "" for none.
+ */
+export function spanWords(seasons) {
+  const from = seasons[0]?.option.seasons?.[0] ?? seasons[0]?.option.season;
+  const to = seasons[seasons.length - 1]?.option.seasons?.at(-1) ?? seasons[seasons.length - 1]?.option.season;
+  if (from == null) return "";
+  return from === to ? String(from) : `${from} to ${to}`;
+}
+
+/**
+ * A Maps page's title in its view (region_pages.view_title): Compare's two maps, "Class 3A Regions: 2026
+ * vs. 2027 and 2028"; the Timeline's seasons, "Class 3A Regions, 2015 to 2028"; else *title*.
+ */
+export function viewTitle(title, view, words) {
+  if (!words || (view !== "compare" && view !== "timeline")) return title;
+  return view === "compare" ? `${title}: ${words}` : `${title}, ${words}`;
+}
+
 export function timelineSpan(seasons) {
   const from = seasons[0]?.option.seasons?.[0] ?? seasons[0]?.option.season;
   const to = seasons[seasons.length - 1]?.option.seasons?.at(-1) ?? seasons[seasons.length - 1]?.option.season;
