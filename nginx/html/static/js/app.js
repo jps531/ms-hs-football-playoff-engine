@@ -1528,7 +1528,7 @@ function bracketHtml() {
       </div>`
     : "";
   const tabs = `<div class="round-tabs" role="group" aria-label="Jump to a round">
-      ${cols.map((c, i) => `<button type="button" class="round-tabs__item" data-round-jump="${i}" aria-current="${i === 0}" aria-label="${esc(c.name)}" title="${esc(c.name)}">${esc(shortRound(c.name))}</button>`).join("")}
+      ${cols.map((c, i) => `<button type="button" class="round-tabs__item" data-round-jump="${i}" aria-current="${i === 0}" title="${esc(c.name)}">${esc(shortRound(c.name))}<span class="visually-hidden">: ${esc(c.name)}</span></button>`).join("")}
     </div>`;
   const columns = cols.map((c) => `<section class="tcol" aria-label="${esc(c.name)}">
       <h2 class="tcol__title">${esc(c.name)}</h2>
