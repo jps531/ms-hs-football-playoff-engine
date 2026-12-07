@@ -8,7 +8,7 @@ packages = ["backend"]
 [project]
 name = "ms-hs-football-playoff-engine"
 version = "1.56.3"
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 dependencies = [
     # The caps on prefect, griffe, anyio and pydantic are deliberate, for
     # Prefect 2 (the flows are Prefect 2; Prefect 3 is a rewrite): pydantic
