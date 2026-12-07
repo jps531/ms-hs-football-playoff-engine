@@ -74,14 +74,24 @@ def test_the_header_s_home_link_and_theme_switch_match_the_app_shell(page):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_the_main_nav_and_tab_bar_name_the_same_destinations(page):
-    """Standings, Bracket, Maps and About in the header; Home and the same four in the phone tab bar."""
+    """Standings, Brackets, Maps and About in the header; Home and the same four in the phone tab bar."""
     nav = _block(page, r'<nav class="site-nav".*?</nav>')
     assert re.findall(r'data-nav="(\w+)"[^>]*>([^<]+)</a>', nav) == [
         ("standings", "Standings"),
-        ("bracket", "Bracket"),
+        ("bracket", "Brackets"),
         ("maps", "Maps"),
         ("method", "About"),
     ]
     tabs = _block(page, r'<nav class="tab-bar".*?</nav>')
     assert re.findall(r'data-nav="(\w+)"', tabs) == ["home", "standings", "bracket", "maps", "method"]
-    assert re.findall(r"<span>([^<]+)</span></a>", tabs) == ["Home", "Standings", "Bracket", "Maps", "About"]
+    assert re.findall(r"<span>([^<]+)</span></a>", tabs) == ["Home", "Standings", "Brackets", "Maps", "About"]
+
+
+@pytest.mark.parametrize("page", ["about.html", "404.html"])
+def test_the_reader_pages_outside_the_app_have_the_app_s_team_search(page):
+    """About and the 404 page carry the header's team search, the same markup as the app shell's, and the
+    script that makes it work (header-search.js). /moderate, for moderators, has none."""
+    pattern = r'<form class="team-search".*?</form>'
+    assert _block(page, pattern) == _block("index.html", pattern), page
+    assert '<script type="module" src="/static/js/header-search.js"></script>' in PAGES[page], page
+    assert 'class="team-search"' not in PAGES["moderate.html"]

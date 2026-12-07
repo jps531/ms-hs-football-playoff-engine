@@ -84,7 +84,9 @@ run them under Node.
 | `scenarios.js` | The API's paths, insights and complete scenarios turned into the outcome cards, explanations included. |
 | `bracket.js` | Bracket shaping: game states, occupants, matchups, layout. |
 | `landing.js` | The front page's URL and fallback. |
-| `search.js` | Team search matching. |
+| `search.js` | Team search matching, and the place a result shows under its name ("Region 6-3A"). |
+| `combobox.js` | The site's search box: the header's, the Maps' and /moderate's. |
+| `header-search.js` | The header's team search on About and the 404 page, outside the app. |
 | `feedback.js`, `turnstile.js` | The feedback form's data and the Turnstile spam check. |
 | `analytics.js` | PostHog counts ([ANALYTICS.md](../reference/ANALYTICS.md)). |
 | `nav.js`, `theme.js` | The header and tab bar's current page; light/dark/system theme. |
