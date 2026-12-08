@@ -973,7 +973,11 @@ def render_team_card(
         draw.text((x, y), " · ", font=line_font, fill=TEXT_2, anchor="ls")
         x += draw.textlength(" · ", font=line_font)
         draw.text(
-            (x, y), status[1], font=line_font, fill=CLINCHED if status[0] in ("clinched", "champion") else TEXT_2, anchor="ls"
+            (x, y),
+            status[1],
+            font=line_font,
+            fill=CLINCHED if status[0] in ("clinched", "champion") else TEXT_2,
+            anchor="ls",
         )
     # Odds that can no longer change are left out, as the page leaves them out: its seeding odds once its seed
     # is settled, and its odds of each round once its run through the bracket is over.
@@ -1000,11 +1004,34 @@ def render_team_card(
     return img
 
 
+CHAMPION_STEP = "Won the state championship"
+
+
+def road_steps(road: list[dict]) -> list[tuple[str, str]]:
+    """A playoff road as lines: ("First Round", "Beat Holly Springs 49–8"), ("Quarterfinals", "Lost to
+    Noxubee County 33–34"), ("Second Round", "Next: at Hazlehurst" / "Next: vs Kossuth, at home" / "Next:
+    vs the Region 5 #4 seed"), and ("", "Won the state championship") after a won final."""
+    steps = []
+    for r in road:
+        if r["kind"] == "next":
+            text = f"at {r['opponent']}" if r["where"] == "away" else f"vs {r['opponent']}"
+            steps.append((r["round"], f"Next: {text}{', at home' if r['where'] == 'home' else ''}"))
+            continue
+        score = (
+            f" {r['score_for']}\u2013{r['score_against']}"
+            if r["score_for"] is not None and r["score_against"] is not None
+            else ""
+        )
+        steps.append((r["round"], f"{'Beat' if r['kind'] == 'won' else 'Lost to'} {r['opponent']}{score}"))
+        if r["kind"] == "won" and r["round"] == "Championship Game":
+            steps.append(("", CHAMPION_STEP))
+    return steps
+
+
 def _road_rows(img: Image.Image, draw: ImageDraw.ImageDraw, top: float, road: list[dict]) -> None:
     """A finished playoff run under its title (baseline *top*): each round and its result, as the region's
-    image lists them (``region_image.road_steps``), with the trophy at the right after a won final."""
-    from backend.helpers.bracket_image import trophy  # it imports this module
-    from backend.helpers.region_image import CHAMPION_STEP, road_steps
+    image lists them (:func:`road_steps`), with the trophy at the right after a won final."""
+    from backend.helpers.marks import trophy  # it imports this module
 
     steps = road_steps(road)
     draw.text((PAD, top), "Playoffs", font=_nippo(30), fill=TEXT, anchor="ls")

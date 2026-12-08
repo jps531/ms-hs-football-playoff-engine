@@ -125,3 +125,15 @@ def test_team_icon_prefers_artwork_then_colors_then_nothing(online):
     plain = marks.team_icon(COLORS, 40, "#FFFFFF")
     assert plain.tobytes() == marks.helmet("#1A3B8C", "#FFD100", 40, "#FFFFFF").tobytes()
     assert marks.team_icon({}, 40, "#FFFFFF") is None
+
+
+def test_a_helmet_facing_left_without_artwork_is_its_generic_helmet_turned_and_fit_like_artwork():
+    """A game's two helmets face each other (components.js's matchupHelmets): without artwork for that side,
+    the team's colors, turned; cropped to its outline, so it's drawn as large as artwork in the same box."""
+    right = marks.facing_helmet(COLORS, 160, 136, "right", "#A4A3A4")
+    left = marks.facing_helmet(COLORS, 160, 136, "left", "#A4A3A4")
+    assert right.size == left.size == (160, 136)
+    assert left.tobytes() == right.transpose(Image.FLIP_LEFT_RIGHT).tobytes()
+    box = right.getbbox()
+    assert box[2] - box[0] >= 150 or box[3] - box[1] >= 126  # it fills the box one way or the other
+    assert marks.facing_helmet({}, 160, 136, "left", "#A4A3A4") is None  # no colors: its initials instead

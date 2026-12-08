@@ -21,6 +21,7 @@ from backend.helpers.bracket_image import THEMES, Theme, team_icon, trophy
 from backend.helpers.certainty import CERTAIN_EPS
 from backend.helpers.marks import facing_helmet
 from backend.helpers.share_cards import (
+    CHAMPION_STEP,
     SITE_HOST,
     _inter,
     _nippo,
@@ -35,6 +36,7 @@ from backend.helpers.share_cards import (
     page_status,
     position_labels,
     record_text,
+    road_steps,
     seeds_settled,
     settled_seed,
     slugify,
@@ -333,9 +335,6 @@ def _ties(page: _Page, top: float, bottom: float, ties: list[dict]) -> bool:
 # ----------------------------------------------------------------- a finished region's playoffs
 
 
-CHAMPION_STEP = "Won the state championship"
-
-
 def _round_index(game: dict) -> int:
     """A bracket game's round, first round 0 (the championship game last)."""
     return 99 if game["id"] == "final" else int(game["id"].split("-")[1])
@@ -427,27 +426,6 @@ def playoff_road(team: str, games: list[dict], results: dict) -> list[dict]:
             )
             break
     return road
-
-
-def road_steps(road: list[dict]) -> list[tuple[str, str]]:
-    """A playoff road as lines: ("First Round", "Beat Holly Springs 49–8"), ("Quarterfinals", "Lost to
-    Noxubee County 33–34"), ("Second Round", "Next: at Hazlehurst" / "Next: vs Kossuth, at home" / "Next:
-    vs the Region 5 #4 seed"), and ("", "Won the state championship") after a won final."""
-    steps = []
-    for r in road:
-        if r["kind"] == "next":
-            text = f"at {r['opponent']}" if r["where"] == "away" else f"vs {r['opponent']}"
-            steps.append((r["round"], f"Next: {text}{', at home' if r['where'] == 'home' else ''}"))
-            continue
-        score = (
-            f" {r['score_for']}\u2013{r['score_against']}"
-            if r["score_for"] is not None and r["score_against"] is not None
-            else ""
-        )
-        steps.append((r["round"], f"{'Beat' if r['kind'] == 'won' else 'Lost to'} {r['opponent']}{score}"))
-        if r["kind"] == "won" and r["round"] == "Championship Game":
-            steps.append(("", CHAMPION_STEP))
-    return steps
 
 
 def region_playoffs(seeds: dict[str, int], games: list[dict], results: dict) -> list[dict]:

@@ -211,15 +211,6 @@ def _opponent_lines(page: _Page, x: float, base: float, width: float, joiner: st
     return base + 40 * len(lines)
 
 
-def score_size(d, letter: str, score: str, width: float) -> int:
-    """The largest size (56 down to 28) at which a playoff result's letter and score fit in *width*: a score is
-    never cut short."""
-    for size in range(56, 28, -2):
-        if d.textlength(letter, font=_inter(size + 4, 700)) + 14 + d.textlength(score, font=_inter(size, 700)) <= width:
-            return size
-    return 28
-
-
 def _home_last(step: dict, season: int) -> bool:
     """Whether the team is drawn on the right of its game, as the home team is in a game's pop-up; in the
     championship, at a neutral site, the designated home team is (``static_pages.championship_home``)."""
@@ -250,7 +241,11 @@ def _result(page: _Page, x: float, y0: float, w: float, h: float, school: str, s
     hh = round(min((inner / 2 - 6) * 136 / 160, score_base - 52 - (y0 + 150)))
     hw = round(hh * 160 / 136)
     top = score_base - 52 - hh
-    sides = [(opponent, school), (school, opponent)] if _home_last(step, season) else [(school, opponent), (opponent, school)]
+    sides = (
+        [(opponent, school), (school, opponent)]
+        if _home_last(step, season)
+        else [(school, opponent), (opponent, school)]
+    )
     scores = {school: step["score_for"], opponent: step["score_against"]}
     winner = school if won else opponent
     for k, ((team, other), facing) in enumerate(zip(sides, ("right", "left"), strict=True)):
@@ -258,12 +253,18 @@ def _result(page: _Page, x: float, y0: float, w: float, h: float, school: str, s
         page.helmet(team, other, mid_x, top, hw, hh, facing)
         if scores[team] is not None:
             d.text(
-                (mid_x, score_base), str(scores[team]), font=_nippo(56),
-                fill=t.text if team == winner else t.text_2, anchor="ms",
+                (mid_x, score_base),
+                str(scores[team]),
+                font=_nippo(56),
+                fill=t.text if team == winner else t.text_2,
+                anchor="ms",
             )
     d.text(
-        (x + w / 2, letter_base), "W" if won else "L", font=_nippo(56),
-        fill="#137252" if won else "#B91C1C", anchor="ms",
+        (x + w / 2, letter_base),
+        "W" if won else "L",
+        font=_nippo(56),
+        fill="#137252" if won else "#B91C1C",
+        anchor="ms",
     )
 
 
