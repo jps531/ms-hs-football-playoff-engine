@@ -357,7 +357,9 @@ dark text in dark mode. Unselected labels `--text-secondary` (verify
 Sticky at the top of the region view, inside an opaque wrapper with a bottom
 `--border` so scrolling content terminates cleanly beneath it.
 
-Horizontally scrollable on mobile with the active item scrolled into view.
+Horizontally scrollable on mobile with the active item scrolled into view. (On phones it now also folds into
+a button once you scroll, and on Maps sits under a Regions | Counties switch: see
+[CONTROLS.md](CONTROLS.md#the-class-picker).)
 Arrow keys move between items; the group is a single tab stop.
 
 ### 5.7 Tug-of-war / win-probability bars
