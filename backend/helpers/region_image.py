@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from PIL import Image, ImageDraw
 
 from backend.helpers.bracket_image import THEMES, Theme, team_icon, trophy
-from backend.helpers.marks import facing_helmet
 from backend.helpers.certainty import CERTAIN_EPS
+from backend.helpers.marks import facing_helmet
 from backend.helpers.share_cards import (
     SITE_HOST,
     _inter,
