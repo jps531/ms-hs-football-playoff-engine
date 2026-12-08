@@ -381,16 +381,28 @@ export function scenarioCard({ title, p = null, groups, provenanceHtml = "", tea
 
 // ------------------------------------------------------------- game card
 
-/** A game card's report links: "Wrong date?", and "Wrong score?" or "Report score" (see gameCard). */
-function reportButtons(game, label, played, today) {
-  if (!game.date) return "";
+/** A game as a report names it: "Seminary 21, Raleigh 28" once played, else "Seminary at Raleigh". */
+export function gameLabel(game) {
+  return game.awayScore != null && game.homeScore != null
+    ? `${game.away} ${game.awayScore}, ${game.home} ${game.homeScore}`
+    : `${game.away} ${game.joiner} ${game.home}`;
+}
+
+/**
+ * A game's report buttons, in the day's report sheet (dayReportSheet): "Wrong score" for a finished
+ * game, "Report score" for one from `today` (ISO) or earlier with no score yet, and "Wrong date".
+ */
+export function reportButtons(game, today) {
+  const label = gameLabel(game);
+  const played = game.awayScore != null && game.homeScore != null;
   const at = `data-date="${esc(game.date)}" data-away="${esc(game.away)}" data-home="${esc(game.home)}" data-joiner="${esc(game.joiner)}"`;
-  const buttons = [`<button type="button" class="game-card__report" data-date-report ${at}>Wrong date?<span class="visually-hidden"> Report the right date for ${esc(label)}</span></button>`];
+  const buttons = [];
   if (played) {
-    buttons.push(`<button type="button" class="game-card__report" data-score-report ${at} data-away-score="${esc(game.awayScore)}" data-home-score="${esc(game.homeScore)}">Wrong score?<span class="visually-hidden"> Report a correction for ${esc(label)}</span></button>`);
+    buttons.push(`<button type="button" class="game-card__report" data-score-report ${at} data-away-score="${esc(game.awayScore)}" data-home-score="${esc(game.homeScore)}">Wrong score<span class="visually-hidden"> for ${esc(label)}</span></button>`);
   } else if (today && game.date <= today) {
     buttons.push(`<button type="button" class="game-card__report" data-score-report ${at}>Report score<span class="visually-hidden"> for ${esc(label)}</span></button>`);
   }
+  buttons.push(`<button type="button" class="game-card__report" data-date-report ${at}>Wrong date<span class="visually-hidden"> for ${esc(label)}</span></button>`);
   return `<div class="game-card__reports">${buttons.join("")}</div>`;
 }
 
@@ -399,11 +411,9 @@ function reportButtons(game, label, played, today) {
  * site), the home team below. Finished games add each side's score and
  * bold the winner. `game` is { date?, away, home, joiner, awayScore?,
  * homeScore?, winner? }; `focus` outlines the card when the picked team
- * plays in it. With `report`, a game with a date offers "Wrong date?"; a
- * finished game also offers "Wrong score?", and a game without a score whose
- * date is `today` (ISO) or earlier "Report score".
+ * plays in it. Its reports are offered once per game day (app.js's dayReport).
  */
-export function gameCard(game, teams, { focus = null, report = false, today = null } = {}) {
+export function gameCard(game, teams, { focus = null } = {}) {
   const played = game.awayScore != null && game.homeScore != null;
   const side = (name, score) => {
     const won = played && game.winner === name;
@@ -411,14 +421,11 @@ export function gameCard(game, teams, { focus = null, report = false, today = nu
       + `${played ? `<span class="game-card__score">${esc(score)}</span>` : ""}</span>`;
   };
   const mine = focus && (game.away === focus || game.home === focus);
-  const label = played
-    ? `${game.away} ${game.awayScore}, ${game.home} ${game.homeScore}`
-    : `${game.away} ${game.joiner} ${game.home}`;
+  const label = gameLabel(game);
   return `<li class="game-card${mine ? " is-focus" : ""}">
     <span class="visually-hidden">${esc(label)}</span>
     <div class="game-card__row" aria-hidden="true">${side(game.away, game.awayScore)}<span class="game-card__joiner">${esc(game.joiner)}</span></div>
     <div class="game-card__row" aria-hidden="true">${side(game.home, game.homeScore)}</div>
-    ${report ? reportButtons(game, label, played, today) : ""}
   </li>`;
 }
 

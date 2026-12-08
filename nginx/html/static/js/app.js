@@ -12,7 +12,7 @@
 import { escapeHtml as esc, formatPct, isCertain, recordText, shortDate, gameDate, calculatedSpan, kickoffText, centralDay } from "./format.js";
 import {
   oddsCell, provenance, statusBadges, teamMark, matchupHelmets, teamLabel, scenarioCard, classScrubber, chevronIcon,
-  ODDS_MODES, modeLabel, tableMode, infoButton, gameCard, outcomeScenarioCard, whyTies, breadcrumbs,
+  ODDS_MODES, modeLabel, tableMode, infoButton, gameCard, gameLabel, reportButtons, outcomeScenarioCard, whyTies, breadcrumbs,
   conditionGroups, allOfConditions, conditionsThen, championBanner, finalNote, championLine, venueName,
   SHARE_ICON, shareShot, bracketShotText, regionShotText,
 } from "./components.js";
@@ -1235,15 +1235,22 @@ app.addEventListener("click", (e) => {
   navigate(hrefWith({ team: selected ? null : toggle.dataset.team }), { replace: true });
 });
 
-/** Region games as a card grid under a heading for each game day. */
+/**
+ * Region games as a card grid under a heading for each game day. A dated day
+ * has one "Something wrong?" link, which asks which game (dayReportSheet).
+ */
 function gamesSection(id, title, games, teams, focus) {
-  // A finished game can be reported as a wrong score, and one from today or
-  // earlier that has no score yet can have its final score reported.
-  const now = today();
-  const days = byDay(games).map(({ date, items }) => `<div class="game-day">
-      <h3 class="game-day__title">${date ? esc(gameDate(date)) : "Date to be announced"}</h3>
-      <ul class="game-grid">${items.map((g) => gameCard(g, teams, { focus, report: true, today: now })).join("")}</ul>
-    </div>`);
+  const days = byDay(games).map(({ date, items }) => {
+    const day = date ? gameDate(date) : null;
+    const games = items.map(({ date, away, home, joiner, awayScore, homeScore }) => ({ date, away, home, joiner, awayScore, homeScore }));
+    const report = day
+      ? `<button type="button" class="link-button game-day__report" data-day-report data-day="${esc(day)}" data-games="${esc(JSON.stringify(games))}">Something wrong?<span class="visually-hidden"> Report a score or date for ${esc(day)}</span></button>`
+      : "";
+    return `<div class="game-day">
+      <div class="game-day__head"><h3 class="game-day__title">${day ? esc(day) : "Date to be announced"}</h3>${report}</div>
+      <ul class="game-grid">${items.map((g) => gameCard(g, teams, { focus })).join("")}</ul>
+    </div>`;
+  });
   return `<section class="section" aria-labelledby="${id}-title">
     <h2 class="section-title" id="${id}-title">${title}</h2>
     ${days.join("")}
@@ -3889,13 +3896,14 @@ function feedbackPage() {
     <header class="entry-head">
       <h1 class="title">Send feedback</h1>
       <p class="prose">Spotted a wrong score, see odds or a scenario that can’t be right, or have an idea? Let us know.
-        To correct a region game’s score, open its region and select “Wrong score?” on the game, or “Report score” on one that has no score yet; “Wrong date?” reports a game on the wrong day. For any other game, choose “A score” below.</p>
+        To correct a region game’s score or date, open its region and select “Something wrong?” beside the game’s day. For any other game, choose “A score” below.</p>
     </header>
     <div class="fb-page">${feedbackForm({ page: "/feedback" })}</div>
   </div>`;
 }
 
-function openFeedback({ game = null, dateGame = null, playoffGame = null, category = "other", team = null, about = null } = {}) {
+/** The feedback dialog, made once: the forms and a day's report list share it. */
+function feedbackDialog() {
   if (sheet?.open) sheet.close(); // from the bracket's game sheet: one sheet at a time
   if (!feedbackSheet) {
     feedbackSheet = document.createElement("dialog");
@@ -3906,10 +3914,32 @@ function openFeedback({ game = null, dateGame = null, playoffGame = null, catego
       if (e.target === feedbackSheet || e.target.closest("[data-sheet-close]")) feedbackSheet.close();
     });
   }
+  removeTurnstile(feedbackSheet.querySelector("[data-fb-form]"));
+  return feedbackSheet;
+}
+
+/** A dated game day's report list: each game with what can be reported about it (reportButtons). */
+function openDayReport(day, games) {
+  const dialog = feedbackDialog();
+  track("feedback_opened", { kind: "day" });
+  const now = today();
+  dialog.innerHTML = `<div class="game-sheet__head">
+      <div>
+        <p class="game-sheet__kicker">Feedback · ${esc(day)}</p>
+        <h2 class="game-sheet__title" id="feedback-title" tabindex="-1" autofocus>Which game?</h2>
+      </div>
+      <button type="button" class="game-sheet__close" data-sheet-close>${CLOSE}<span class="visually-hidden">Close</span></button>
+    </div>
+    <div class="game-sheet__body"><ul class="day-report">${games.map((g) => `<li class="day-report__game">
+      <span class="day-report__label">${esc(gameLabel(g))}</span>${reportButtons(g, now)}</li>`).join("")}</ul></div>`;
+  if (!dialog.open) dialog.showModal();
+}
+
+function openFeedback({ game = null, dateGame = null, playoffGame = null, category = "other", team = null, about = null } = {}) {
+  feedbackDialog();
   const context = game || dateGame || playoffGame ? null : feedbackContext({ team, about });
   track("feedback_opened", { kind: game || playoffGame ? "score" : dateGame ? "date" : category });
   const page = location.pathname + location.search;
-  removeTurnstile(feedbackSheet.querySelector("[data-fb-form]"));
   feedbackSheet.innerHTML = `<div class="game-sheet__head">
       <div>
         <p class="game-sheet__kicker">Feedback</p>
@@ -3918,7 +3948,7 @@ function openFeedback({ game = null, dateGame = null, playoffGame = null, catego
       <button type="button" class="game-sheet__close" data-sheet-close>${CLOSE}<span class="visually-hidden">Close</span></button>
     </div>
     <div class="game-sheet__body">${feedbackForm({ game, dateGame, playoffGame, category, context, page })}</div>`;
-  feedbackSheet.showModal();
+  if (!feedbackSheet.open) feedbackSheet.showModal(); // already open when picked from a day's list
   mountTurnstile(feedbackSheet.querySelector("[data-fb-form]"), API);
 }
 
@@ -4076,6 +4106,11 @@ document.addEventListener("submit", (e) => {
 });
 
 document.addEventListener("click", (e) => {
+  const dayReport = e.target.closest("[data-day-report]");
+  if (dayReport) {
+    openDayReport(dayReport.dataset.day, JSON.parse(dayReport.dataset.games));
+    return;
+  }
   const dateReport = e.target.closest("[data-date-report]");
   if (dateReport) {
     const d = dateReport.dataset;

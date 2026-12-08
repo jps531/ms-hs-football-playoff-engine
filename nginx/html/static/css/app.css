@@ -797,6 +797,7 @@ button { font: inherit; color: inherit; }
 
 /* Region games: a card per game, grouped under each game day. */
 .game-day + .game-day { margin-top: 24px; }
+.game-day__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .game-day__title {
   font-family: var(--font-display); font-weight: 700;
   font-size: 15px; line-height: 20px;
@@ -1569,9 +1570,21 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
   cursor: pointer;
 }
 .link-button:hover { color: var(--link-hover); }
+/* A game day's "Something wrong?" (app.js gamesSection): quiet beside the day, like the cards it reports on. */
+.game-day__report { min-height: 32px; font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.game-day__report:hover { color: var(--link); }
+@media (pointer: coarse) { .game-day__report { min-height: 44px; } } /* a full-size target for a finger */
 .report-line { margin-top: 16px; font-size: 14px; line-height: 20px; }
 .report-line .link-button { min-height: 44px; text-align: left; } /* a line of its own, so a full-size target */
 
+/* A game day's report list (openDayReport): each game, then what can be reported about it. */
+.day-report { display: grid; gap: 4px; }
+.day-report__game {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px;
+  padding: 6px 0; border-bottom: 1px solid var(--border);
+}
+.day-report__game:last-child { border-bottom: 0; }
+.day-report__label { font-weight: 600; }
 .game-card__reports { justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
 .game-card__report {
   min-height: 32px; padding: 0 2px;
