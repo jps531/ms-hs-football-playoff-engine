@@ -672,9 +672,8 @@ button { font: inherit; color: inherit; }
 .standings tbody th { font-weight: 400; }
 .standings .col-odds { width: 4.4em; padding-inline: 2px; } /* 3px pushed the table 1px past a 375px phone */
 .standings .col-rec { white-space: nowrap; }
-/* Records, odds and settled seeds sit centered under centered headers. */
-.standings .col-rec, .standings .col-odds, .standings .col-seed { text-align: center; }
-.standings .col-seed { width: 4.4em; white-space: nowrap; }
+/* Records and odds sit centered under centered headers. */
+.standings .col-rec, .standings .col-odds { text-align: center; }
 .standings tr.is-eliminated .team-name { color: var(--text-secondary); }
 /* The picked team: a rule in the identity green, not a fill (a fill would
    match the lowest odds-ramp slot and hide those cells). */
@@ -763,7 +762,7 @@ button { font: inherit; color: inherit; }
 .table-hint { display: none; margin-top: 8px; font-size: 13px; line-height: 18px; }
 @media (max-width: 40em) {
   .standings .col-mid, .standings .col-overall { display: none; }
-  /* With seeds in the odds columns' place, a settled region has room for the overall record. */
+  /* Without odds columns, a settled region has room for the overall record. */
   .standings.is-settled .col-overall { display: table-cell; }
   .table-hint { display: block; }
   /* A status chip that doesn't fit beside the name takes its own line across the whole team cell

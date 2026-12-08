@@ -44,7 +44,7 @@ import {
 } from "./scenarios.js";
 import {
   standingPositions, positionLabels, playoffPath, regionGames, displayOrder, regionComplete, snapshotDate, pickWeek,
-  orient, byDay, teamSchedule, tieHeading, settledSeed, seedsSettled, bracketOddsOpen,
+  orient, byDay, teamSchedule, tieHeading, settledSeed, seedsSettled, bracketOddsOpen, playoffStatus,
 } from "./standings.js";
 
 const API = "/api/v1";
@@ -921,22 +921,22 @@ async function classView(ctx) {
       const rec = t.record;
       const cls = [t.eliminated ? "is-eliminated" : "", t.school === ctx.team ? "is-focus" : ""].filter(Boolean).join(" ");
       return `<tr class="${cls}">
-        <td class="col-pos">${positions[i]}</td>
+        <td class="col-pos">${positionCell(t, positions[i])}</td>
         <th scope="row" class="col-team"><a class="team-link" href="${esc(hrefWith({ region: r.region, team: t.school }))}">${teamMark(t.school, teams[t.school])}<span class="row-toggle__label"><span class="team-name">${esc(t.school)}</span>${statusBadges(t, { regionComplete: complete, clazz })}</span></a></th>
         <td class="col-rec">${esc(recordText(rec.region_wins, rec.region_losses, rec.region_ties))}</td>
-        ${settled ? seedCell(t) : `<td class="col-odds">${oddsCell(o.p1)}</td>
+        ${settled ? "" : `<td class="col-odds">${oddsCell(o.p1)}</td>
         <td class="col-odds">${oddsCell(o.p_playoffs)}</td>`}
       </tr>`;
     });
     return `<section class="region-block" aria-labelledby="region-${r.region}">
       <h2 class="region-block__title" id="region-${r.region}"><a href="${esc(hrefWith({ region: r.region, team: r.teams.some((t) => t.school === ctx.team) ? ctx.team : null }))}">Region ${r.region}</a></h2>
-      <table class="standings standings--compact">
+      <table class="standings standings--compact${settled ? " is-settled" : ""}">
         <caption><span class="visually-hidden">Region ${r.region}-${clazz}A standings and ${settled ? "seeds" : `${mode === "projected" ? "projected" : "toss-up"} odds`}</span>${settled ? "" : tableMode(mode)}</caption>
         <thead><tr>
           <th scope="col" class="col-pos"><span class="visually-hidden">Position</span></th>
           <th scope="col" class="col-team">Team</th>
           <th scope="col" class="col-rec">Region</th>
-          ${settled ? SEED_HEAD : `${oddsHead(ODDS_BY_KEY.p1)}
+          ${settled ? "" : `${oddsHead(ODDS_BY_KEY.p1)}
           ${oddsHead(ODDS_BY_KEY.p_playoffs)}`}
         </tr></thead>
         <tbody>${rows.join("")}</tbody>
@@ -1045,13 +1045,13 @@ const ODDS_BY_KEY = Object.fromEntries(ODDS_COLUMNS.map((c) => [c.key, c]));
 // headers' tooltips never show on a phone): where the rest of the odds are.
 const TABLE_HINT = "Select a team to see its odds of every seed.";
 
-// A settled region's seed column, in the odds columns' place.
-const SEED_HEAD = '<th scope="col" class="col-seed">Seed</th>';
-
-/** A team's settled seed: "#2", or a dash (spoken "No seed") for a team that missed the playoffs. */
-function seedCell(t) {
+/**
+ * A standings row's first cell: the team's seed, boxed, once nothing can change it; otherwise its
+ * place in the standings ("3", or "T-3" for a tie the remaining games or tiebreakers still decide).
+ */
+function positionCell(t, position) {
   const seed = settledSeed(t);
-  return `<td class="col-seed">${seed ? `#${seed}` : '<span class="muted" aria-hidden="true">–</span><span class="visually-hidden">No seed</span>'}</td>`;
+  return seed ? `<span class="outcome__seed"><span class="visually-hidden">Seed </span>${seed}</span>` : position;
 }
 
 /** An odds column header: the short label on screen, what it measures for screen readers and on hover. */
@@ -1068,12 +1068,12 @@ function standingsTable(data, teams, mode, focus, clazz, games, settled = false)
     const o = oddsFor(t, mode);
     const detailId = `detail-${i}`;
     const focused = t.school === focus;
-    const cells = settled ? [seedCell(t)] : ODDS_COLUMNS.map(
+    const cells = settled ? [] : ODDS_COLUMNS.map(
       (c) => `<td class="col-odds${c.mid ? " col-mid" : ""}">${oddsCell(o[c.key])}</td>`,
     );
     const cls = [t.eliminated ? "is-eliminated" : "", focused ? "is-focus" : ""].filter(Boolean).join(" ");
     return `<tr class="${cls}"${focused ? ' id="focus-row"' : ""}>
-        <td class="col-pos">${positions[i]}</td>
+        <td class="col-pos">${positionCell(t, positions[i])}</td>
         <th scope="row" class="col-team">
           <button type="button" class="row-toggle" data-team="${esc(t.school)}" aria-expanded="${focused}" aria-controls="${detailId}">
             ${chevronIcon}${teamMark(t.school, teams[t.school])}<span class="row-toggle__label"><span class="team-name">${esc(t.school)}</span>${statusBadges(t, { regionComplete: complete, clazz })}</span>
@@ -1086,7 +1086,7 @@ function standingsTable(data, teams, mode, focus, clazz, games, settled = false)
       <tr class="detail${focused ? " is-focus" : ""}" id="${detailId}"${focused ? "" : " hidden"}><td colspan="9">${focused ? rowDetail(t, mode, clazz, complete, teams, games, settled) : ""}</td></tr>`;
   });
 
-  const oddsHeads = settled ? [SEED_HEAD] : ODDS_COLUMNS.map((c) => oddsHead(c, c.mid ? " col-mid" : ""));
+  const oddsHeads = settled ? [] : ODDS_COLUMNS.map((c) => oddsHead(c, c.mid ? " col-mid" : ""));
   const caption = settled
     ? "Final standings and seeds. Select a team to see its games and playoff path."
     : `Standings and ${mode === "projected" ? "projected" : "toss-up"} odds of finishing in each playoff position. Select a team to see its playoff path and scenarios.`;
@@ -1166,7 +1166,10 @@ function rowDetail(t, mode, clazz, complete, teams, games, settled = false) {
 
   // Teams that made the playoffs keep their path after elimination: it
   // records how far they got.
-  const path = t.eliminated && !t.clinched ? [] : playoffPath(t, mode, clazz);
+  // Once its run is over (out, or champion), the badge says how far it got: only the link to the bracket stays.
+  const runOver = ["lost", "champion"].includes(playoffStatus(t, clazz)?.kind);
+  const path = (t.eliminated && !t.clinched) || runOver ? [] : playoffPath(t, mode, clazz);
+  const bracketLink = `<p class="detail__link"><a href="${esc(hrefWith({ page: "bracket", region: null, team: t.school }))}">See ${esc(t.school)}’s path in the bracket</a></p>`;
   const pathPanel = path.length
     ? `<section class="detail__panel detail__panel--path" aria-label="Playoff path">
         <h2 class="detail__title">Playoff path</h2>
@@ -1183,9 +1186,12 @@ function rowDetail(t, mode, clazz, complete, teams, games, settled = false) {
         <p class="detail__note muted"><strong>Reaches round</strong> is the chance they play in that round at all.
           <strong>Hosts, if they get there</strong> is the chance they host that round, if they reach it.
           <strong>Hosts, overall</strong> is the chance they both reach that round and host it.</p>
-        <p class="detail__link"><a href="${esc(hrefWith({ page: "bracket", region: null, team: t.school }))}">See ${esc(t.school)}’s path in the bracket</a></p>
+        ${bracketLink}
       </section>`
-    : "";
+    : runOver ? `<section class="detail__panel detail__panel--path" aria-label="Playoff path">
+        <h2 class="detail__title">Playoff path</h2>
+        ${bracketLink}
+      </section>` : "";
   return `${top}<div class="detail__panels">${gamesPanel}${seeding}${pathPanel}</div>
     <p class="report-line"><button type="button" class="link-button" data-feedback="odds" data-team="${esc(t.school)}">Does something look wrong for ${esc(t.school)}? Let us know.</button></p>`;
 }
