@@ -405,8 +405,11 @@ URL and is fetched fresh.
 
 ## Feedback, moderation and spam protection
 
-The feedback form (`/feedback`, and the "Wrong score?", "Report score", "Wrong date?", the bracket's "Report the final score" and "Let us know" links) files
-submissions into the moderation queue. Moderators review them at `/moderate`, and
+The feedback form (`/feedback`, a region game day's "Something wrong?" link with its "Wrong score", "Report score",
+"Wrong date" and "Wrong location" choices, and the bracket's "Report the final score" and "Let us know" links) files
+submissions into the moderation queue. A "Wrong location" report arrives as feedback and changes nothing when approved:
+fix the game with `PUT /api/v1/admin/games/{school}/{date}/overrides` (field `location`: `home`, `away` or `neutral`)
+on both schools' rows, and the schedule pipeline keeps it. Moderators review them at `/moderate`, and
 a daily email lists what came in. Each piece below is off until it's configured.
 
 ### Moderation page (`/moderate`)

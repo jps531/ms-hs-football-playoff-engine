@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  feedbackSubject, feedbackProblem, feedbackBody, scoreProblem, scoreBody, dateProblem, dateBody, playoffScoreProblem, playoffScoreBody, submissionError, MESSAGE_MAX,
+  feedbackSubject, feedbackProblem, feedbackBody, scoreProblem, scoreBody, dateProblem, dateBody, locationChoices, locationProblem, locationBody, playoffScoreProblem, playoffScoreBody, submissionError, MESSAGE_MAX,
 } from "../html/static/js/feedback.js";
 
 const GAME = { date: "2026-10-09", away: "Seminary", home: "Raleigh", awayScore: 21, homeScore: 28 };
@@ -69,6 +69,29 @@ test("a date report needs a new date in the game's season, and sends the visitin
   assert.deepEqual(dateBody(game, { newDate: "2026-10-10", note: " MHSAA moved it ", page: "/standings/3a/6" }), {
     school: "Seminary", date: "2026-10-09", new_date: "2026-10-10", page: "/standings/3a/6", note: "MHSAA moved it",
   });
+});
+
+test("a location report offers only places other than the one shown", () => {
+  const at = { date: "2026-10-09", away: "Columbus", home: "Caledonia", joiner: "at" };
+  assert.deepEqual(locationChoices(at), [{ value: "away", label: "At Columbus" }, { value: "neutral", label: "At a neutral site" }]);
+  assert.deepEqual(locationChoices({ ...at, joiner: "vs" }), [{ value: "away", label: "At Columbus" }, { value: "home", label: "At Caledonia" }]);
+  assert.match(locationProblem(at, { where: "" }), /Choose where/);
+  assert.match(locationProblem(at, { where: "home" }), /Choose where/); // where it's already shown
+  assert.equal(locationProblem(at, { where: "neutral" }), null);
+});
+
+test("a location report goes to the feedback queue, saying where it's shown and where it was reported", () => {
+  const game = { date: "2026-10-09", away: "Columbus", home: "Caledonia", joiner: "at" };
+  assert.deepEqual(locationBody(game, { where: "neutral", note: " Played at Ole Miss. ", context: "Region 1-5A", page: "/standings/5a/1" }), {
+    subject: "Wrong location · Region 1-5A · Columbus at Caledonia, 2026-10-09",
+    message: "Columbus at Caledonia, 2026-10-09: shown at Caledonia; reported at a neutral site.\n\nPlayed at Ole Miss.",
+    category: "other",
+    page: "/standings/5a/1",
+  });
+  const neutral = locationBody({ ...game, joiner: "vs" }, { where: "home", note: "", context: null, page: "/", website: "x" });
+  assert.equal(neutral.subject, "Wrong location · Columbus vs Caledonia, 2026-10-09");
+  assert.equal(neutral.message, "Columbus vs Caledonia, 2026-10-09: shown at a neutral site; reported at Caledonia.");
+  assert.equal(neutral.website, "x");
 });
 
 test("a playoff score report needs a played date in the season and both scores, and sends the bracket game", () => {

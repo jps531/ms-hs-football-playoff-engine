@@ -5,6 +5,16 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.57.0
+
+- **Report a wrong location:** a region game can now be reported as played somewhere other than
+  where the site shows it (at the other school, or at a neutral site), with an optional note. The
+  report goes to the moderation queue, and a moderator corrects the game by hand.
+- **One report link per game day:** a region page's game cards no longer each carry their own report
+  links. Each dated game day has one "Something wrong?" link, which lists that day's games, each with
+  "Wrong score" (or "Report score" for a game from today or earlier with no score yet), "Wrong date"
+  and "Wrong location". The feedback page's help text says so.
+
 ## 1.56.11
 
 - **Class link previews once the regions are decided:** once every region's seeds are settled (when

@@ -4,7 +4,8 @@
 //   POST /api/v1/submissions/scores    a specific game's final score, or a correction to it
 //   POST /api/v1/submissions/dates     the right date for a specific game
 //   POST /api/v1/submissions/playoff-scores  a settled bracket game's final score
-//   POST /api/v1/submissions/feedback  anything else (category: score, odds, other)
+//   POST /api/v1/submissions/feedback  anything else (category: score, odds, other), and a region
+//                                      game's location (category other; a moderator fixes it by hand)
 
 export const CATEGORIES = [
   { value: "score", label: "A score", subject: "Score report" },
@@ -95,6 +96,46 @@ export function dateProblem(game, { newDate }) {
 export function dateBody(game, { newDate, note, page, website }) {
   const body = { school: game.away, date: game.date, new_date: String(newDate).trim(), page };
   if (note?.trim()) body.note = note.trim().slice(0, NOTE_MAX);
+  if (website) body.website = website;
+  return body;
+}
+
+/**
+ * Where a region game can be reported as played, leaving out where it's shown: at the visitor's
+ * field, at the home team's, or at a neutral site. A game shown "vs" is shown at a neutral site.
+ */
+export function locationChoices(game) {
+  const neutral = game.joiner === "vs";
+  return [
+    { value: "away", label: `At ${game.away}` },
+    ...(neutral ? [{ value: "home", label: `At ${game.home}` }] : []),
+    ...(neutral ? [] : [{ value: "neutral", label: "At a neutral site" }]),
+  ];
+}
+
+/** A problem with a location report, as a sentence for the form, or null. */
+export function locationProblem(game, { where }) {
+  return locationChoices(game).some((c) => c.value === where) ? null : "Choose where the game was played.";
+}
+
+/**
+ * Request body for /submissions/feedback reporting a region game's location: the subject names
+ * the game, and the message says where it's shown and where it was reported.
+ */
+export function locationBody(game, { where, note, context, page, website }) {
+  const place = (w) => (w === "neutral" ? "at a neutral site" : `at ${w === "away" ? game.away : game.home}`);
+  const shown = game.joiner === "vs" ? "neutral" : "home";
+  const lines = [
+    `${game.away} ${game.joiner} ${game.home}, ${game.date}: shown ${place(shown)}; reported ${place(where)}.`,
+  ];
+  if (note?.trim()) lines.push(note.trim().slice(0, NOTE_MAX));
+  const about = `${game.away} ${game.joiner} ${game.home}, ${game.date}`;
+  const body = {
+    subject: `Wrong location · ${context ? `${context} · ` : ""}${about}`.slice(0, SUBJECT_MAX),
+    message: lines.join("\n\n"),
+    category: "other",
+    page,
+  };
   if (website) body.website = website;
   return body;
 }

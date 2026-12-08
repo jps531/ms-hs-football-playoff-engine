@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   oddsCell, provenance, teamStatuses, statusBadges, infoButton, teamMark, conditionChip, conditionGroups, classScrubber,
-  gameCard, outcomeScenarioCard, breadcrumbs, whyTies, scenarioCard, tableMode, allOfConditions, conditionsThen, championBanner, venueName, finalNote,
+  gameCard, gameLabel, reportButtons, outcomeScenarioCard, breadcrumbs, whyTies, scenarioCard, tableMode, allOfConditions, conditionsThen, championBanner, venueName, finalNote,
   sizedImage, matchupHelmets, helmetAlt, shareShot, bracketShotText, regionShotText,
 } from "../html/static/js/components.js";
 
@@ -147,35 +147,35 @@ test("game card: visitor on top with the joiner, winner bolded, a readable summa
   assert.doesNotMatch(upcoming, /game-card__score/);
 });
 
-test("game card: a completed game can be reported as a wrong score, with everything the form needs", () => {
+test("game card: no report links of its own (they're per game day)", () => {
   const game = { date: "2026-10-09", away: "Seminary", home: "Raleigh", joiner: "at", awayScore: 21, homeScore: 28, winner: "Raleigh" };
-  const html = gameCard(game, {}, { report: true });
-  assert.match(html, /data-score-report data-date="2026-10-09" data-away="Seminary" data-home="Raleigh" data-joiner="at" data-away-score="21" data-home-score="28"/);
-  assert.match(html, /Wrong score\?<span class="visually-hidden"> Report a correction for Seminary 21, Raleigh 28/);
-  assert.doesNotMatch(gameCard(game, {}), /data-score-report/);
-  assert.doesNotMatch(gameCard({ away: "A", home: "B", joiner: "vs" }, {}, { report: true }), /data-score-report/);
+  assert.doesNotMatch(gameCard(game, {}), /report/);
 });
 
-test("game card: a game with no score yet can have its final score reported from its day on", () => {
+test("game label: the score once played, else who's visiting", () => {
+  assert.equal(gameLabel({ away: "Seminary", home: "Raleigh", joiner: "at", awayScore: 21, homeScore: 28 }), "Seminary 21, Raleigh 28");
+  assert.equal(gameLabel({ away: "Seminary", home: "Raleigh", joiner: "vs" }), "Seminary vs Raleigh");
+});
+
+test("report buttons: a finished game offers a wrong score, with everything the form needs, then date and location", () => {
+  const game = { date: "2026-10-09", away: "Seminary", home: "Raleigh", joiner: "at", awayScore: 21, homeScore: 28 };
+  const html = reportButtons(game, "2026-10-30");
+  assert.match(html, /data-score-report data-date="2026-10-09" data-away="Seminary" data-home="Raleigh" data-joiner="at" data-away-score="21" data-home-score="28">Wrong score<span class="visually-hidden"> for Seminary 21, Raleigh 28/);
+  assert.match(html, /data-date-report data-date="2026-10-09" data-away="Seminary" data-home="Raleigh" data-joiner="at">Wrong date<span class="visually-hidden"> for Seminary 21, Raleigh 28/);
+  assert.match(html, /data-location-report data-date="2026-10-09" data-away="Seminary" data-home="Raleigh" data-joiner="at">Wrong location<span class="visually-hidden"> for Seminary 21, Raleigh 28/);
+  assert.ok(html.indexOf("Wrong score") < html.indexOf("Wrong date"));
+  assert.ok(html.indexOf("Wrong date") < html.indexOf("Wrong location"));
+});
+
+test("report buttons: a game with no score yet can have its final score reported from its day on", () => {
   const game = { date: "2026-10-30", away: "Seminary", home: "Raleigh", joiner: "at" };
-  const html = gameCard(game, {}, { report: true, today: "2026-10-30" });
+  const html = reportButtons(game, "2026-10-30");
   assert.match(html, /data-score-report data-date="2026-10-30" data-away="Seminary" data-home="Raleigh" data-joiner="at">Report score<span class="visually-hidden"> for Seminary at Raleigh/);
   assert.doesNotMatch(html, /data-away-score/);
-  assert.doesNotMatch(gameCard(game, {}, { report: true, today: "2026-10-29" }), /data-score-report/); // not played yet
-  assert.doesNotMatch(gameCard({ ...game, date: null }, {}, { report: true, today: "2026-10-30" }), /data-score-report/); // date to be announced
-  assert.doesNotMatch(gameCard(game, {}, { today: "2026-10-30" }), /data-score-report/);
-});
-
-test("game card: a game with a date can be reported as on the wrong date, before or after it's played", () => {
-  const upcoming = { date: "2026-11-06", away: "Seminary", home: "Raleigh", joiner: "at" };
-  const html = gameCard(upcoming, {}, { report: true, today: "2026-10-30" });
-  assert.match(html, /data-date-report data-date="2026-11-06" data-away="Seminary" data-home="Raleigh" data-joiner="at">Wrong date\?<span class="visually-hidden"> Report the right date for Seminary at Raleigh/);
-  assert.doesNotMatch(html, /data-score-report/); // not played yet: only the date
-  const played = gameCard({ ...upcoming, date: "2026-10-09", awayScore: 21, homeScore: 28, winner: "Raleigh" }, {}, { report: true });
-  assert.ok(played.indexOf("Wrong date?") < played.indexOf("Wrong score?"));
-  assert.match(played, /class="game-card__reports"/);
-  assert.doesNotMatch(gameCard({ ...upcoming, date: null }, {}, { report: true }), /game-card__reports/);
-  assert.doesNotMatch(gameCard(upcoming, {}), /data-date-report/);
+  const upcoming = reportButtons(game, "2026-10-29"); // not played yet: only date and location
+  assert.doesNotMatch(upcoming, /data-score-report/);
+  assert.match(upcoming, /data-date-report/);
+  assert.match(upcoming, /data-location-report/);
 });
 
 test("scenario box lists the seeds, who's out, then IF and the conditions", () => {
