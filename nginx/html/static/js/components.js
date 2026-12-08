@@ -389,7 +389,7 @@ export function gameLabel(game) {
 }
 
 /**
- * A game's report buttons, in the day's report sheet (dayReportSheet): "Wrong score" for a finished
+ * A game's report buttons, in a game day's report list (app.js openDayReport): "Wrong score" for a finished
  * game, "Report score" for one from `today` (ISO) or earlier with no score yet, "Wrong date", and
  * "Wrong location".
  */

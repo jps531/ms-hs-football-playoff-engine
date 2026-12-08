@@ -1238,7 +1238,7 @@ app.addEventListener("click", (e) => {
 
 /**
  * Region games as a card grid under a heading for each game day. A dated day
- * has one "Something wrong?" link, which asks which game (dayReportSheet).
+ * has one "Something wrong?" link, which asks which game (openDayReport).
  */
 function gamesSection(id, title, games, teams, focus) {
   const days = byDay(games).map(({ date, items }) => {
