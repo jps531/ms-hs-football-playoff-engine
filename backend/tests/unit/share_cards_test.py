@@ -14,6 +14,7 @@ from backend.helpers.share_cards import (
     bracket_description,
     bracket_favorites,
     bracket_odds_open,
+    classes_settled,
     description,
     display_order,
     format_pct,
@@ -154,11 +155,32 @@ def test_meta_tags_escape_and_carry_every_preview_tag():
 def test_a_team_card_s_alt_names_the_playoff_rounds_only_when_the_card_shows_them():
     """The alt text says what's on the card: the round chances appear only with a playoff path."""
     t = _bracket_team("Raleigh", 0.4, 0.2, 0.12)
+    t = {**t, "odds": {**t["odds"], "p1": 0.6, "p1_weighted": 0.6, "p2": 0.4, "p2_weighted": 0.4}}  # seed still open
     assert team_card_alt(t, 3, 6, "projected") == (
         "Raleigh, Region 6-3A: its records and its chances of each seed and of making the playoffs, and its"
         " chance of reaching each playoff round."
     )
     assert "playoff round" not in team_card_alt({**t, "bracket_odds": None}, 3, 6, "projected")
+
+
+def test_card_alts_say_what_a_settled_card_shows():
+    """Once the odds are gone from a card, its alt text doesn't describe them."""
+    from backend.helpers.share_cards import class_card_alt, region_card_alt
+
+    assert class_card_alt(3, settled=True) == (
+        "Class 3A: each region's winner, with its region record and how its season ended."
+    )
+    assert region_card_alt(3, 6, settled=True) == (
+        "Region 6-3A standings and seeds, with the teams' region and overall records."
+    )
+    road = [{"round": "Semifinals", "kind": "lost", "opponent": "Union", "score_for": 7, "score_against": 21}]
+    semis = _seeded("Raleigh", 1, second_round=1, quarterfinals=1, semifinals=1)
+    assert team_card_alt(semis, 3, 6, "tossup", road) == "Raleigh, Region 6-3A: its records and its playoff games."
+    assert team_card_alt(_seeded("Mize", 0), 3, 6, "tossup") == "Mize, Region 6-3A: its records."
+    running = _seeded("Raleigh", 1, second_round=1, quarterfinals=0.5)
+    assert team_card_alt(running, 3, 6, "tossup") == (
+        "Raleigh, Region 6-3A: its records and its chance of reaching each playoff round."
+    )
 
 
 def test_headline_wraps_to_at_most_three_lines():
@@ -408,6 +430,54 @@ def test_a_finished_runs_card_lists_its_games_and_a_champion_gets_the_trophy():
     lost = [{**road[0], "kind": "lost"}]
     semis = _seeded("Raleigh", 1, second_round=1, quarterfinals=1, semifinals=1)
     assert "#D9A520" not in _colors(render_team_card(3, 6, semis, "x", "tossup", road=lost))
+
+
+def test_a_settled_class_card_names_each_regions_winner_without_odds():
+    """Once every region's seeds are settled (the class page drops its odds), no odds pills: each region's
+    winner and how its season ended."""
+    settled = [_seeded("Raleigh", 1), _seeded("Seminary", 2), _seeded("Mize", 0)]
+    for n in (4, 8):
+        payload = {"regions": [{"region": r, "teams": settled} for r in range(1, n + 1)]}
+        assert classes_settled(payload)
+        assert ODDS_BG[5] not in _colors(render_class_card(3, payload, "x", "tossup"))
+    racing = {"regions": [{"region": 1, "teams": settled}, {"region": 2, "teams": TEAMS}]}
+    assert not classes_settled(racing)
+    assert ODDS_BG[5] in _colors(render_class_card(3, racing, "x", "tossup"))
+    assert not classes_settled({"regions": []})
+
+
+def test_settled_classes_and_played_finals_name_no_odds_mode(tmp_path):
+    """The class page's copy and card, and the bracket's, stop naming an odds mode when the page does: once
+    every region's seeds are settled, and once the championship game is played."""
+    settled = [_seeded("Raleigh", 1, champion=1.0), _seeded("Union", 2), _seeded("Mize", 0)]
+
+    def build(teams, final):
+        api = {
+            "/seasons": [{"season": 2026}],
+            "/standings/3?season=2026": {"as_of_date": "2026-10-09", "regions": [{"region": 6, "teams": teams}]},
+            "/seasons/2026/dates?class=3": {"dates": DATES},
+            "/standings/3/6?season=2026": {"as_of_date": "2026-10-09", "headline": None, "teams": teams},
+            "/bracket/matchups?season=2026&class=3": {"games": GAMES},
+        }
+        if final:
+            result = {
+                "winner": {"school": "Raleigh"},
+                "loser": {"school": "Union"},
+                "winner_score": 21,
+                "loser_score": 7,
+            }
+            api["/bracket?season=2026&class=3"] = {"bracket_layout": {"championship": {"result": result}}}
+        out = tmp_path / f"{len(teams)}-{final}"
+        build_share_assets(api.get, out, "https://mshsfootball.com", date(2026, 10, 14))
+        bracket = out / "body" / "bracket-3.html"
+        return (out / "body" / "3.html").read_text(), bracket.read_text() if bracket.exists() else ""
+
+    class_page, bracket_page = build(settled, final=True)
+    assert "Projected" not in class_page and "Projected" not in bracket_page
+    class_page, bracket_page = build(settled, final=False)
+    assert "Projected" not in class_page and "Projected" in bracket_page  # the bracket's odds still open
+    class_page, _ = build(TEAMS, final=False)  # seeds still open
+    assert "Projected" in class_page
 
 
 def test_team_description_states_its_numbers():

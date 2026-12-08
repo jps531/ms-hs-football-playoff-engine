@@ -5,6 +5,19 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.11
+
+- **Class link previews once the regions are decided:** once every region's seeds are settled (when
+  the class page drops its odds), a class's link preview lists each region's winner with its region
+  record and how its season ended ("4–0 in region · Semifinalist", "State Champion") in place of
+  100% "Wins region" odds, and its footer stops naming an odds mode, as does the class page's
+  server-drawn copy.
+- **Bracket footers once the final is played:** the bracket's link preview, its teams' bracket cards and
+  the bracket page's server-drawn copy stop naming an odds mode once the championship game is played,
+  as the bracket page does. Past seasons' class and bracket pages do the same.
+- The class, region and team link previews' image descriptions (alt text) say what a settled card
+  shows, not odds it no longer has.
+
 ## 1.56.10
 
 - **Share images match settled regions:** once every seed in a region is settled, its overview
