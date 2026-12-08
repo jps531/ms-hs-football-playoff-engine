@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.57.3
+
+- **Front page previews stay out of the Tab order:** the small page copies in the front page's preview
+  cards are pictures only, hidden from screen readers, but after the page loaded the keyboard could
+  still Tab into them. They are now skipped again. Nothing on screen changes.
+
 ## 1.57.2
 
 - **Maps' season picker is a box:** on a class's Season map, the Counties map and a county's page, the
