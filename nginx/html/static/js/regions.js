@@ -1190,7 +1190,10 @@ export function wireRegionsMap(root, base, payload, clazz, { picked = null, team
   // if it was lost.
   let covered = [];
   const behind = (on) => {
-    for (const el of covered) el.inert = false;
+    for (const el of covered) {
+      el.inert = false;
+      delete el.dataset.mapCovered;
+    }
     covered = [];
     if (!on) {
       if (document.activeElement === document.body) fullButton?.focus({ preventScroll: true });
@@ -1202,7 +1205,10 @@ export function wireRegionsMap(root, base, payload, clazz, { picked = null, team
     }
     const footer = document.querySelector(".site-footer");
     if (footer && !footer.inert) covered.push(footer);
-    for (const el of covered) el.inert = true;
+    for (const el of covered) {
+      el.inert = true;
+      el.dataset.mapCovered = ""; // for app.js to undo if the page changes in full screen
+    }
   };
   fullButton?.addEventListener("click", () => full(!figure.classList.contains("is-full")));
   const onKey = (e) => {

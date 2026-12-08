@@ -359,7 +359,12 @@ let scrollToFocus = false;
 async function render() {
   const token = ++renderToken;
   document.documentElement.classList.remove("is-map-full"); // a Regions map left in full screen
-  for (const el of document.querySelectorAll("[inert]")) el.inert = false; // what it covered (regions.js)
+  // What a full-screen map covered (regions.js marks it); not every [inert], which would also wake the
+  // front page's previews, whose copies of pages are only pictures.
+  for (const el of document.querySelectorAll("[data-map-covered]")) {
+    el.inert = false;
+    delete el.dataset.mapCovered;
+  }
   headerMapSearch(null);
   nextComputedAt = null;
   showComputedAt(null);
