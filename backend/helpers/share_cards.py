@@ -681,7 +681,8 @@ def render_region_card(clazz: int, region: int, payload: dict, stamp: str, mode:
 
 
 def render_class_card(clazz: int, payload: dict, stamp: str, mode: str) -> Image.Image:
-    """A class's card: every region's leader and its odds of winning the region.
+    """A class's card: every region's leader and its odds of winning the region; once every region's seeds
+    are settled (when the class page drops its odds), each region's winner and how its season ended.
 
     *payload* is the API's class standings response (``/standings/{class}``).
     """
@@ -690,10 +691,17 @@ def render_class_card(clazz: int, payload: dict, stamp: str, mode: str) -> Image
     draw.text((PAD, PAD + 58), f"Class {clazz}A", font=_nippo(76), fill=TEXT, anchor="ls")
     regions = sorted(payload.get("regions") or [], key=lambda r: r["region"])
     leaders = [(r["region"], display_order(r["teams"])[0]) for r in regions if r.get("teams")]
+    settled = classes_settled(payload)
     y = PAD + 58
     if len(leaders) <= 4:
-        draw.text((PAD, y + 50), "Region leaders", font=_inter(34, 600), fill=TEXT_2, anchor="ls")
+        title = "Region winners" if settled else "Region leaders"
+        draw.text((PAD, y + 50), title, font=_inter(34, 600), fill=TEXT_2, anchor="ls")
         y += 50
+    if settled:
+        rows = [(f"R{region}", t, page_status(t, clazz)) for region, t in leaders[:8]]
+        _winners_table(draw, y + (46 if len(rows) > 4 else 20), rows)  # one column has no header row
+        _footer(img, stamp)
+        return img
     rows = [
         (
             f"R{region}",
@@ -709,6 +717,41 @@ def render_class_card(clazz: int, payload: dict, stamp: str, mode: str) -> Image
         _table(draw, y + 46, [(*r[:3], [r[3]]) for r in rows], "REGION", ["WINS REGION"], PAD + 56)
     _footer(img, stamp)
     return img
+
+
+def classes_settled(payload: dict) -> bool:
+    """Every region of a class has its seeds settled, so the class page shows no odds (app.js's class page)."""
+    regions = [r for r in payload.get("regions") or [] if r.get("teams")]
+    return bool(regions) and all(seeds_settled(r["teams"]) for r in regions)
+
+
+def _winners_table(draw, top: float, rows: list[tuple[str, dict, tuple[str, str] | None]]) -> None:
+    """Each region's winner: its region and name, and under the name its region record and its status in
+    the page's words ("4–0 in region · Semifinalist"); one column for up to four regions, two for more."""
+    two = len(rows) > 4
+    col_w = (WIDTH - 2 * PAD - 48) / 2 if two else WIDTH - 2 * PAD
+    if two:
+        _tracked(draw, (PAD, top), "REGION WINNERS", _nippo(17), TEXT_2, 1.6)
+    row_h = 74 if two else min(74, (_TABLE_BOTTOM - top - 14) / max(1, len(rows)))
+    name_font, line_font = _inter(28, 600), _inter(22, 500)
+    for i, (label, team, status) in enumerate(rows):
+        col, row = divmod(i, 4) if two else (0, i)
+        left = PAD + col * (col_w + 48)
+        right = left + col_w
+        y = top + 14 + row * row_h
+        draw.line((left, y, right, y), fill=RULE, width=1)
+        middle = y + row_h / 2
+        draw.text((left, middle), label, font=_inter(24, 500), fill=TEXT_2, anchor="lm")
+        name_x = left + 52
+        name = fit(draw, team["school"], name_font, right - name_x)
+        draw.text((name_x, middle - 13), name, font=name_font, fill=TEXT, anchor="lm")
+        x = name_x
+        parts = [(f"{_region_record(team)} in region", TEXT_2)]
+        if status:
+            parts += [(" · ", TEXT_2), (status[1], CLINCHED if status[0] in ("clinched", "champion") else TEXT)]
+        for text, color in parts:
+            draw.text((x, middle + 19), text, font=line_font, fill=color, anchor="lm")
+            x += draw.textlength(text, font=line_font)
 
 
 def _class_table(draw, top: float, rows: list[tuple[str, str, str, float]]) -> None:

@@ -110,6 +110,7 @@ from backend.helpers.share_cards import (
     class_card_alt,
     class_description,
     class_title,
+    classes_settled,
     description,
     meta_tags,
     odds_left,
@@ -270,11 +271,16 @@ def build_share_assets(
         mode = odds_mode(all_teams)
         as_of = date.fromisoformat(standings["as_of_date"])
         stamp = provenance(as_of, dates, mode, today)
+        plain = provenance(as_of, dates, None, today)
+        # Once every region's seeds are settled, the class page shows no odds and names no odds mode.
+        class_stamp = plain if classes_settled(standings) else stamp
         version = f"{as_of:%Y%m%d}"
 
         card_jobs.append(
             ImageJob(
-                f"og/{clazz}.png", CLASS_CARD, {"clazz": clazz, "payload": standings, "stamp": stamp, "mode": mode}
+                f"og/{clazz}.png",
+                CLASS_CARD,
+                {"clazz": clazz, "payload": standings, "stamp": class_stamp, "mode": mode},
             )
         )
         # Under the page's own name and the season's (/standings/3a/2026: the same page, its canonical the plain one).
@@ -290,17 +296,29 @@ def build_share_assets(
                 json_ld(breadcrumb_ld(site_url, class_trail(clazz))),
                 image_alt=class_card_alt(clazz),
             ),
-            class_body(clazz, standings, f"{season} season · {stamp}", mode, teams),
+            class_body(clazz, standings, f"{season} season · {class_stamp}", mode, teams),
         )
         sitemap.append((class_path(clazz), as_of, [f"{site_url}/static/og/{clazz}.png"]))
         written["classes"] += 1
 
         image_stamps = {
             "odds": f"{season} season · {provenance(as_of, dates, 'projected', today)}",
-            "blank": f"{season} season · {provenance(as_of, dates, None, today)}",
+            "blank": f"{season} season · {plain}",
         }
         bracket = _write_bracket_assets(
-            out_dir, site_url, clazz, season, standings, stamp, mode, version, fetch, card_jobs, teams, image_stamps
+            out_dir,
+            site_url,
+            clazz,
+            season,
+            standings,
+            stamp,
+            mode,
+            version,
+            fetch,
+            card_jobs,
+            teams,
+            image_stamps,
+            plain,
         )
         written["brackets"] += bracket["brackets"]
         written["bracket_teams"] += bracket["bracket_teams"]
@@ -536,6 +554,7 @@ def _write_past_season(
         mode = odds_mode([t for r in standings["regions"] for t in r["teams"]])
         as_of = date.fromisoformat(standings["as_of_date"]) if standings.get("as_of_date") else None
         stamp = f"{season} season · {provenance(as_of, dates, mode, today)}"
+        plain = f"{season} season · {provenance(as_of, dates, None, today)}"  # once no odds can change
         # The preview: the season's bracket card, once it has a bracket (else the site's).
         card = out_dir / "og" / f"bracket-{season}-{clazz}.png"
         version = f"{as_of:%Y%m%d}" if as_of else f"{today:%Y%m%d}"
@@ -567,7 +586,7 @@ def _write_past_season(
         )
         _write_text(
             out_dir / "body" / f"{season}-{clazz}.html",
-            season_links(class_body(clazz, standings, stamp, mode, teams), season),
+            season_links(class_body(clazz, standings, plain if classes_settled(standings) else stamp, mode, teams), season),
         )
         pages.append((path, as_of, [image.split("?")[0]] if games and card.exists() else []))
         if games:
@@ -581,7 +600,7 @@ def _write_past_season(
                 "as_of": matchups.get("as_of_date"),
                 "current": False,
             }
-            body = bracket_body(clazz, games, ctx, stamp)
+            body = bracket_body(clazz, games, ctx, plain if results.get("final") else stamp)
             if body:
                 path = season_path(bracket_path(clazz), season)
                 _write_text(out_dir / "body" / f"bracket-{season}-{clazz}.html", season_links(body, season))
@@ -986,9 +1005,12 @@ def _write_bracket_assets(
     jobs: list[ImageJob],
     teams_by_school: dict | None = None,
     image_stamps: dict[str, str] | None = None,
+    plain_stamp: str | None = None,
 ) -> dict:
     """The class bracket card, its page content, its images to share, and each playoff team's road card;
     removes ones for teams no longer in it. *image_stamps* label the images ("odds": Projected, "blank").
+    Once the championship game is played the page names no odds mode, so nor do they: the images, the
+    page and the teams' cards are stamped with *plain_stamp* (the provenance with no mode) then.
     The images are added to *jobs*, to be drawn with the others.
 
     Returns {"brackets", "bracket_teams", "image"}: counts, and the whole-bracket image's URL (or None).
@@ -1007,6 +1029,9 @@ def _write_bracket_assets(
     layout = bracket.get("bracket_layout")
     teams_by_school = _game_teams(teams_by_school or {}, bracket)
     projected = any(o.get("p_reach_weighted") is not None for g in games for o in g["side_a"]["occupants"])
+    if plain_stamp and layout_results(layout).get("final"):  # app.js's oddsLeft: the final has a winner
+        stamp = plain_stamp
+        image_stamps = {**(image_stamps or {}), "odds": f"{season} season · {plain_stamp}"}
     # The link preview: a picture of the whole bracket, named for its season, so a link to this season
     # (?season=2026, or none) keeps showing this season's bracket after the next one starts. Without
     # the bracket's games yet, the favorites' table.
