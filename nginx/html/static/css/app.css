@@ -2022,8 +2022,9 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .share-sheet__group { display: grid; gap: 6px; }
 /* The site's boxed dropdown: the browser's own (its own list, a phone's own picker, its keys), drawn to
    match the text fields beside it: their height, border, corners and type. The share sheet's, the
-   Maps' Compare view's season and class (.select-box), and every form's (/moderate's, the feedback
-   form's). The provenance line's are a different thing: words in a sentence (.inline-select). */
+   Maps' season (.select-box: Compare's season and class for each map, the Season and county maps'),
+   and every form's (/moderate's, the feedback form's). The provenance line's are a different thing:
+   words in a sentence (.inline-select). See docs/design/CONTROLS.md. */
 .share-sheet__select, .select-box, .fb-form select, .ms-season select, select[data-champ-season] {
   appearance: none;
   justify-self: start; max-width: 100%; min-height: 44px; padding: 10px 40px 10px 12px; /* the text fields' padding: their height */

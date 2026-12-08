@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.57.2
+
+- **Maps' season picker is a box:** on a class's Season map, the Counties map and a county's page, the
+  season is now picked from a box, like Compare's, rather than from underlined words beside the search
+  box. On a phone it sits on its own line above the search box.
+
 ## 1.57.1
 
 - **Search boxes say what picking does:** the statewide Counties map's box now says "Go to a county"
