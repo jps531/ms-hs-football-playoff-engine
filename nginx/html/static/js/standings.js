@@ -79,6 +79,30 @@ export function regionComplete(entries) {
 }
 
 /**
+ * A team's seed once nothing can change it: 1-4, 0 when it's certain to miss the playoffs, or null
+ * while any of its seeding odds is still open. Read from the Toss-up odds, which are certain exactly
+ * when the Projected ones are.
+ */
+export function settledSeed(entry) {
+  const o = entry?.odds;
+  if (!o) return null;
+  const seeds = [1, 2, 3, 4].map((k) => o[`p${k}`]);
+  if (![...seeds, o.p_playoffs].every((p) => isCertain(p) || isImpossible(p))) return null;
+  const k = seeds.findIndex((p) => isCertain(p));
+  return k + 1; // 0 when no seed is certain
+}
+
+/** Every team's seed is settled, so the region's seeding odds can no longer change. */
+export function seedsSettled(entries) {
+  return entries.length > 0 && entries.every((e) => settledSeed(e) != null);
+}
+
+/** Some round of the bracket is still open for some team: its bracket odds can still change. */
+export function bracketOddsOpen(entries, clazz) {
+  return entries.some((e) => playoffPath(e, "tossup", clazz).some((r) => r.reach != null && !isCertain(r.reach) && !isImpossible(r.reach)));
+}
+
+/**
  * A team's road through the playoff bracket, one row per round:
  * { round, reach, neutral, hostIfReach, hostOverall }. Hosting applies
  * through the semifinals; the championship is at a neutral site. 5A-7A skip the second
@@ -127,7 +151,7 @@ export function playoffStatus(entry, clazz) {
   if (i < 0) return null;
   const next = path[i + 1];
   if (isImpossible(next.reach)) {
-    return { kind: "lost", label: `Lost in ${rounds[i].round}` };
+    return { kind: "lost", label: `Lost in ${rounds[i].round}`, round: rounds[i].round };
   }
   if (i === 0) return null; // in the bracket, first round still to play
   return { kind: "advanced", label: `Advanced to ${rounds[i].round}` };

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   standingPositions, positionLabels, playoffPath, regionGames, displayOrder, regionComplete, snapshotDate, pickWeek,
-  orient, byDay, teamSchedule, playoffStatus, tieHeading,
+  orient, byDay, teamSchedule, playoffStatus, tieHeading, settledSeed, seedsSettled, bracketOddsOpen,
 } from "../html/static/js/standings.js";
 
 const rec = (w, l, t = 0) => ({ record: { region_wins: w, region_losses: l, region_ties: t } });
@@ -216,16 +216,16 @@ const playoffTeam = (reach) => ({
 });
 
 test("playoff run: lost in a round, advanced to the next, or state champion", () => {
-  assert.deepEqual(playoffStatus(playoffTeam([0, 0, 0, 0, 0]), 3), { kind: "lost", label: "Lost in First Round" });
-  assert.deepEqual(playoffStatus(playoffTeam([1, 0, 0, 0, 0]), 3), { kind: "lost", label: "Lost in Second Round" });
+  assert.deepEqual(playoffStatus(playoffTeam([0, 0, 0, 0, 0]), 3), { kind: "lost", label: "Lost in First Round", round: "First Round" });
+  assert.deepEqual(playoffStatus(playoffTeam([1, 0, 0, 0, 0]), 3), { kind: "lost", label: "Lost in Second Round", round: "Second Round" });
   assert.deepEqual(playoffStatus(playoffTeam([1, 1, 0.5, 0.2, 0.1]), 3), { kind: "advanced", label: "Advanced to Quarterfinals" });
   assert.deepEqual(playoffStatus(playoffTeam([1, 1, 1, 1, 0.5]), 3), { kind: "advanced", label: "Advanced to Championship Game" });
-  assert.deepEqual(playoffStatus(playoffTeam([1, 1, 1, 1, 0]), 3), { kind: "lost", label: "Lost in Championship Game" });
+  assert.deepEqual(playoffStatus(playoffTeam([1, 1, 1, 1, 0]), 3), { kind: "lost", label: "Lost in Championship Game", round: "Championship Game" });
   assert.deepEqual(playoffStatus(playoffTeam([1, 1, 1, 1, 1]), 3), { kind: "champion", label: "State Champion" });
 });
 
 test("playoff run: 5A-7A skip the second round", () => {
-  assert.deepEqual(playoffStatus(playoffTeam([null, 0, 0, 0, 0]), 6), { kind: "lost", label: "Lost in First Round" });
+  assert.deepEqual(playoffStatus(playoffTeam([null, 0, 0, 0, 0]), 6), { kind: "lost", label: "Lost in First Round", round: "First Round" });
   assert.deepEqual(playoffStatus(playoffTeam([null, 1, 0.5, 0.2, 0.1]), 6), { kind: "advanced", label: "Advanced to Quarterfinals" });
 });
 
@@ -259,4 +259,22 @@ test("a tie's heading says its places, and a shared record only when it is one",
     tieHeading({ teams: ["A", "B"], records: ["2-0", "1-0"], places: [1, 2] }),
     { title: "Tied for 1st and 2nd", teams: "A (2-0) and B (1-0)" },
   );
+});
+
+test("a seed is settled once none of a team's seeding odds can change", () => {
+  const team = (p1, p2 = 0, p3 = 0, p4 = 0) => ({ odds: { p1, p2, p3, p4, p_playoffs: p1 + p2 + p3 + p4 } });
+  assert.equal(settledSeed(team(0, 1)), 2);
+  assert.equal(settledSeed(team(0.9999999999999998)), 1); // float noise still counts as certain
+  assert.equal(settledSeed(team(0)), 0); // certain to miss the playoffs
+  assert.equal(settledSeed(team(0, 0.5, 0.5)), null); // in for sure, seed still open
+  assert.equal(settledSeed({}), null);
+  assert.equal(seedsSettled([team(1), team(0, 1), team(0)]), true);
+  assert.equal(seedsSettled([team(1), team(0, 0.5, 0.5), team(0, 0.5, 0.5)]), false);
+  assert.equal(seedsSettled([]), false);
+});
+
+test("bracket odds stay open until every playoff team's path is decided", () => {
+  assert.equal(bracketOddsOpen([playoffTeam([1, 1, 1, 1, 1]), playoffTeam([0, 0, 0, 0, 0])], 3), false);
+  assert.equal(bracketOddsOpen([playoffTeam([1, 1, 0.5, 0.2, 0.1])], 3), true);
+  assert.equal(bracketOddsOpen([{ odds: { p_playoffs: 0 } }], 3), false); // no bracket odds at all
 });

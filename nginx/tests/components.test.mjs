@@ -30,7 +30,7 @@ test("statuses: every one that applies, the clinch first", () => {
   assert.deepEqual(labels({ odds: odds(1.0000000000000027), clinched: true }), ["Clinched #1"]);
   assert.deepEqual(labels({ odds: odds(0, 0.5, 0.5), clinched: true }), ["Clinched"]);
   assert.deepEqual(labels({ odds: odds(0, 0.5, 0.5), clinched: true, coin_flip_needed: true }), ["Clinched", "Coin flip"]);
-  assert.deepEqual(labels({ odds: odds(0), eliminated: true, coin_flip_needed: true }), ["Eliminated", "Coin flip"]);
+  assert.deepEqual(labels({ odds: odds(0), eliminated: true, coin_flip_needed: true }), ["Missed Playoffs", "Coin flip"]);
   assert.deepEqual(labels({ odds: odds(0.5, 0.5) }), []);
   const badges = statusBadges({ odds: odds(0, 1), clinched: true, coin_flip_needed: true }, done);
   assert.equal((badges.match(/<svg/g) || []).length, 2); // icon + text, never color alone
@@ -201,16 +201,22 @@ test("a tie row lists its teams over its places with what decides it, never an o
   assert.match(html, /class="outcome__tie is-focus"/);
 });
 
-test("in the playoffs the run replaces the clinch; teams that missed stay Eliminated", () => {
+test("in the playoffs the run replaces the clinch, and how far it got ends it; teams that missed say so", () => {
   const bracket = (r) => ({ second_round: r[0], quarterfinals: r[1], semifinals: r[2], finals: r[3], champion: r[4] });
   const lost = { clinched: true, eliminated: true, odds: { p1: 1, p_playoffs: 1 }, bracket_odds: bracket([0, 0, 0, 0, 0]) };
-  assert.deepEqual(teamStatuses(lost, { clazz: 2 }).map((st) => [st.kind, st.label]), [["eliminated", "Lost in First Round"]]);
+  assert.deepEqual(teamStatuses(lost, { clazz: 2 }).map((st) => [st.kind, st.label]), [["ended", "Lost in First Round"]]);
+  const runnerUp = { ...lost, bracket_odds: bracket([1, 1, 1, 1, 0]) };
+  assert.deepEqual(teamStatuses(runnerUp, { clazz: 2 }).map((st) => [st.kind, st.label]), [["ended", "Runner-Up"]]);
+  const semis = { ...lost, bracket_odds: bracket([1, 1, 1, 0, 0]) };
+  assert.deepEqual(teamStatuses(semis, { clazz: 2 }).map((st) => st.label), ["Semifinalist"]);
+  assert.doesNotMatch(statusBadges(semis, { clazz: 2 }), /<svg/); // neutral: no tick, no cross
   const alive = { clinched: true, odds: { p2: 1, p_playoffs: 1 }, bracket_odds: bracket([1, 1, 1, 0.5, 0.2]) };
   assert.deepEqual(teamStatuses(alive, { clazz: 2 }).map((st) => st.label), ["Advanced to Semifinals"]);
   const champ = { clinched: true, odds: { p1: 1, p_playoffs: 1 }, bracket_odds: bracket([1, 1, 1, 1, 1]) };
   assert.deepEqual(teamStatuses(champ, { clazz: 2 }).map((st) => [st.kind, st.label]), [["champion", "State Champion"]]);
   const missed = { eliminated: true, odds: { p_playoffs: 0 }, bracket_odds: bracket([0, 0, 0, 0, 0]) };
   assert.deepEqual(teamStatuses(missed, { clazz: 2 }).map((st) => st.label), ["Eliminated"]);
+  assert.deepEqual(teamStatuses(missed, { clazz: 2, regionComplete: true }).map((st) => [st.kind, st.label]), [["eliminated", "Missed Playoffs"]]);
   assert.match(statusBadges(champ, { clazz: 2 }), /badge--champion/);
 });
 

@@ -556,6 +556,8 @@ button { font: inherit; color: inherit; }
 .badge svg { width: 12px; height: 12px; flex: none; align-self: flex-start; margin-top: 3px; }
 .badge--clinched, .badge--champion { background: var(--state-clinched); color: #FFFFFF; }
 .badge--eliminated { background: var(--state-eliminated); color: #FFFFFF; }
+/* How far a finished playoff run got: a fact, so neutral. Its border keeps it a chip on the raised surface. */
+.badge--ended { background: var(--surface-raised); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border); padding-inline: 7px; }
 .badge--coinflip { background: var(--state-coinflip); color: var(--neutral-900); }
 
 /* ------------------------------------------------------------ team marks */
@@ -762,6 +764,8 @@ button { font: inherit; color: inherit; }
 .table-hint { display: none; margin-top: 8px; font-size: 13px; line-height: 18px; }
 @media (max-width: 40em) {
   .standings .col-mid, .standings .col-overall { display: none; }
+  /* Without odds columns, a settled region has room for the overall record. */
+  .standings.is-settled .col-overall { display: table-cell; }
   .table-hint { display: block; }
   /* A status chip that doesn't fit beside the name takes its own line across the whole team cell
      (under the chevron and helmet too), so "Advanced to Second Round" needs at most two lines. */

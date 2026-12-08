@@ -227,6 +227,24 @@ class TestRegionBody:
         assert '<tr class="is-eliminated">' in body
         assert '<span class="badge badge--eliminated"><svg' in body and "</svg>Eliminated</span>" in body
 
+    def test_settled_region_shows_boxed_seeds_and_no_odds(self):
+        """Once every seed is settled, the table shows the seeds (boxed, in place of the position) and no odds."""
+        second = {**_team("Seminary", 1.0), "odds": {**_team("Seminary", 1.0)["odds"], "p2": 1.0}}
+        out = {**_team("Mize", 0.0), "eliminated": True}
+        settled = [_team("Raleigh", 1.0, 1.0), second, out]
+        body = region_body(3, 6, _region(teams=settled, remaining_games=[]), STAMP, "projected", {})
+        seed = '<td class="col-pos"><span class="outcome__seed">2<span class="visually-hidden"> Seed</span></span></td>'
+        assert seed in body
+        assert 'class="col-odds' not in body and "table-hint" not in body and "Projected odds" not in body
+        assert '<table class="standings is-settled">' in body and "final standings and seeds" in body
+        assert "</svg>Missed Playoffs</span>" in body
+        block = class_body(3, {"regions": [{"region": 6, "teams": settled}]}, STAMP, "projected", {})
+        assert 'class="col-odds' not in block and "Region 6-3A standings and seeds" in block
+        # An open region keeps its odds; a team whose seed is settled still shows it boxed.
+        racing = [_team("Raleigh", 1.0, 1.0), _team("Magee", 0.42)]
+        open_body = region_body(3, 6, _region(teams=racing), STAMP, "projected", {})
+        assert 'class="col-odds' in open_body and '1<span class="visually-hidden"> Seed</span>' in open_body
+
 
 def test_initials_match_the_app():
     """Same rule as format.js: skip County/High/School/Academy, two letters at most."""

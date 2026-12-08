@@ -33,11 +33,13 @@ from backend.helpers.share_cards import (
     format_pct,
     mode_odds,
     odds_bucket,
+    page_status,
     position_labels,
     record_text,
+    seeds_settled,
+    settled_seed,
     slugify,
     standing_positions,
-    team_status,
 )
 
 # (key, header, what it measures): headers and their full names match ODDS_COLUMNS in app.js.
@@ -549,7 +551,7 @@ def region_complete(teams: list[dict]) -> bool:
 def _badge(team: dict, clazz: int, complete: bool = False) -> str:
     """The team's status badges as components.js's ``statusBadges`` draws them (Clinched #1, Eliminated, …)."""
     badges = []
-    status = team_status(team, clazz)
+    status = page_status(team, clazz, complete)
     if status:
         badges.append(status)
     if complete and team.get("coin_flip_needed"):
@@ -663,8 +665,12 @@ def insight_lines(insights: Iterable[dict] | None) -> list[str]:
 
 
 def _row_start(team: dict, pos: str) -> str:
-    """A table row's opening and position cell; eliminated teams are dimmed as in the app."""
+    """A table row's opening and position cell; eliminated teams are dimmed as in the app. A settled seed
+    shows boxed in place of the position (app.js's ``positionCell``)."""
     cls = "is-eliminated" if team.get("eliminated") else ""
+    seed = settled_seed(team)
+    if seed:
+        pos = f'<span class="outcome__seed">{seed}<span class="visually-hidden"> Seed</span></span>'
     return f'<tr class="{cls}"><td class="col-pos">{pos}</td>'
 
 
@@ -752,11 +758,17 @@ def region_table(clazz: int, region: int, payload: dict, mode: str, teams: dict[
     positions = position_labels(standing_positions(ordered))
     page = region_path(clazz, region)
     complete = not payload.get("remaining_games")
+    # Once every seed is settled the odds can't change: the table shows the seeds without them, as the app does.
+    settled = seeds_settled(ordered)
     rows = []
     for pos, team in zip(positions, ordered, strict=True):
-        odds = "".join(
-            f'<td class="col-odds{" col-mid" if key in MID_COLUMNS else ""}">{_odds(mode_odds(team, key, mode))}</td>'
-            for key, _, _ in ODDS_COLUMNS
+        odds = (
+            ""
+            if settled
+            else "".join(
+                f'<td class="col-odds{" col-mid" if key in MID_COLUMNS else ""}">{_odds(mode_odds(team, key, mode))}</td>'
+                for key, _, _ in ODDS_COLUMNS
+            )
         )
         rows.append(
             f"{_row_start(team, pos)}{_team_cell(team, page, clazz, teams, complete, link)}"
@@ -764,15 +776,23 @@ def region_table(clazz: int, region: int, payload: dict, mode: str, teams: dict[
             f'<td class="col-rec col-overall">{_overall_record(team)}</td>{odds}</tr>'
         )
     heads = "".join(_odds_head(key, " col-mid" if key in MID_COLUMNS else "") for key, _, _ in ODDS_COLUMNS)
+    hint = "" if settled else f'<p class="table-hint muted">{TABLE_HINT}</p>'
+    if settled:
+        heads = ""
+        caption = f'<caption><span class="visually-hidden">Region {region}-{clazz}A final standings and seeds.</span></caption>'
+    else:
+        caption = (
+            f'<caption><span class="visually-hidden">Region {region}-{clazz}A standings and {MODE_NAMES[mode]} odds of '
+            f"finishing in each playoff position.</span>{table_mode(mode)}</caption>"
+        )
     return (
-        '<table class="standings">'
-        f'<caption><span class="visually-hidden">Region {region}-{clazz}A standings and {MODE_NAMES[mode]} odds of '
-        f"finishing in each playoff position.</span>{table_mode(mode)}</caption>"
+        f'<table class="standings{" is-settled" if settled else ""}">'
+        f"{caption}"
         '<thead><tr><th scope="col" class="col-pos"><span class="visually-hidden">Position</span></th>'
         '<th scope="col" class="col-team">Team</th><th scope="col" class="col-rec">Region</th>'
         f'<th scope="col" class="col-rec col-overall">Overall</th>{heads}</tr></thead>'
         f"<tbody>{''.join(rows)}</tbody></table>"
-        f'<p class="table-hint muted">{TABLE_HINT}</p>'
+        f"{hint}"
     )
 
 
@@ -819,25 +839,36 @@ def class_region_block(
     positions = position_labels(standing_positions(ordered))
     page = region_path(clazz, region)
     complete = region_complete(ordered)
+    settled = seeds_settled(ordered)  # the seeds can't change: no odds columns
     title = f'<a href="{page}">Region {region}</a>' if link else f"Region {region}"
     labelled = f' aria-labelledby="region-{region}"' if link else ""
     heading_id = f' id="region-{region}"' if link else ""
     rows = "".join(
         f"{_row_start(t, pos)}{_team_cell(t, page, clazz, teams, complete, link)}"
         f'<td class="col-rec">{_region_record(t)}</td>'
-        f'<td class="col-odds">{_odds(mode_odds(t, "p1", mode))}</td>'
-        f'<td class="col-odds">{_odds(mode_odds(t, "p_playoffs", mode))}</td></tr>'
+        + (
+            ""
+            if settled
+            else f'<td class="col-odds">{_odds(mode_odds(t, "p1", mode))}</td>'
+            f'<td class="col-odds">{_odds(mode_odds(t, "p_playoffs", mode))}</td>'
+        )
+        + "</tr>"
         for pos, t in zip(positions, ordered, strict=True)
     )
+    if settled:
+        caption = f"Region {region}-{clazz}A standings and seeds</span>"
+        heads = ""
+    else:
+        caption = f"Region {region}-{clazz}A standings and {MODE_NAMES[mode]} odds</span>{table_mode(mode)}"
+        heads = f"{_odds_head('p1')}{_odds_head('p_playoffs')}"
     return (
         f'<section class="region-block"{labelled}>'
         f'<{heading} class="region-block__title"{heading_id}>{title}</{heading}>'
-        '<table class="standings standings--compact">'
-        f'<caption><span class="visually-hidden">Region {region}-{clazz}A standings and {MODE_NAMES[mode]} odds'
-        f"</span>{table_mode(mode)}</caption>"
+        f'<table class="standings standings--compact{" is-settled" if settled else ""}">'
+        f'<caption><span class="visually-hidden">{caption}</caption>'
         '<thead><tr><th scope="col" class="col-pos"><span class="visually-hidden">Position</span></th>'
         '<th scope="col" class="col-team">Team</th><th scope="col" class="col-rec">Region</th>'
-        f"{_odds_head('p1')}{_odds_head('p_playoffs')}</tr></thead>"
+        f"{heads}</tr></thead>"
         f"<tbody>{rows}</tbody></table></section>"
     )
 

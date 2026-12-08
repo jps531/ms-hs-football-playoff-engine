@@ -142,11 +142,22 @@ EXPLANATION = [
 CONDITION = {"type": "game_result", "school": "Mize", "opponent": "Raleigh", "required_result": "win", "min_margin": 8}
 SCENARIO_CARD = {"title": "Mize clinches the region", "team": "Mize", "p": 0.25, "groups": [[CONDITION]]}
 
+ROUND_KEYS = ("second_round", "quarterfinals", "semifinals", "finals", "champion")
 BADGE_TEAMS = [
     {**TEAMS[0], "clinched": True, "odds": _odds(1, 0, 0, 0)},
     {**TEAMS[0], "clinched": True, "odds": _odds(0, 0.5, 0.5, 0)},
     {**TEAMS[0], "eliminated": True, "odds": _odds(0, 0, 0, 0)},
     {**TEAMS[0], "coin_flip_needed": True},
+    # Finished playoff runs (the neutral "how far it got" badges) and the champion.
+    *[
+        {
+            **TEAMS[0],
+            "clinched": True,
+            "odds": _odds(1, 0, 0, 0),
+            "bracket_odds": dict(zip(ROUND_KEYS, reach, strict=True)),
+        }
+        for reach in ((0, 0, 0, 0, 0), (1, 1, 0, 0, 0), (1, 1, 1, 0, 0), (1, 1, 1, 1, 0), (1, 1, 1, 1, 1))
+    ],
 ]
 
 NAMES = ["St. Andrew's Academy", "D'Iberville", "Jefferson Davis County High School", "Leake"]

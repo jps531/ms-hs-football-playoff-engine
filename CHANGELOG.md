@@ -5,6 +5,23 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.9
+
+- **Settled seeds replace odds that can't change:** once a team's seed is certain, the standings
+  show it as a boxed number in place of its place ("T-1" becomes "1" or "2"). Once every seed in a
+  region is settled, the region's page and its table on the class page drop the odds columns, the
+  scenarios and the expanded row's seeding odds; on a phone the Overall record comes back. The
+  Projected/Toss-up switch goes once nothing on the page can change (for a bracket, once the
+  championship game is played).
+- **Season endings read as facts:** a playoff team whose run is over is labelled with how far it got
+  in neutral grey ("Lost in First Round", "Quarterfinalist", "Semifinalist", "Runner-Up"), the
+  champion keeps its green "State Champion", and a team that missed the playoffs reads "Missed
+  Playoffs" once region play is over ("Eliminated" before). Its expanded row keeps only the link to
+  its path in the bracket. About explains the boxed seed and the new labels.
+- The standings pages' server-drawn copy (what search engines, link previews and browsers without
+  JavaScript get) shows the same seeds, badges and odds, from the next `share-assets` run. The region
+  share images keep the old badges and odds for now.
+
 ## 1.56.8
 
 - **Compare and Timeline have their own titles and descriptions:** a class's or a county's Compare

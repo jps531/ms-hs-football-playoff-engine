@@ -83,8 +83,10 @@ export function provenance({ label, date, live = false, mode = null } = {}, form
  * always get settled on the field.
  *
  * Once a playoff team has played in the bracket (`clazz` given), its run
- * replaces the clinch: "Advanced to Semifinals", "Lost in First Round",
- * "State Champion". Teams that missed the playoffs stay "Eliminated".
+ * replaces the clinch: "Advanced to Semifinals" while it lasts, then how far it
+ * got, in neutral grey ("Lost in First Round" to "Runner-Up"), or "State Champion".
+ * A team out of the playoffs is "Eliminated" while its region is still playing,
+ * and "Missed Playoffs" once region play is complete.
  */
 export function teamStatuses(entry, { regionComplete = false, clazz = null } = {}) {
   if (!entry) return [];
@@ -92,15 +94,21 @@ export function teamStatuses(entry, { regionComplete = false, clazz = null } = {
   const o = entry.odds ?? {};
   const seed = [1, 2, 3, 4].find((s) => isCertain(o[`p${s}`]));
   const run = clazz ? playoffStatus(entry, clazz) : null;
-  if (run) statuses.push({ kind: run.kind === "lost" ? "eliminated" : run.kind === "champion" ? "champion" : "clinched", label: run.label });
-  else if (entry.eliminated) statuses.push({ kind: "eliminated", label: "Eliminated" });
+  if (run?.kind === "lost") statuses.push({ kind: "ended", label: RUN_ENDS[run.round] ?? run.label });
+  else if (run?.kind === "champion") statuses.push({ kind: "champion", label: "State Champion" });
+  else if (run) statuses.push({ kind: "clinched", label: run.label });
+  else if (entry.eliminated) statuses.push({ kind: "eliminated", label: regionComplete ? "Missed Playoffs" : "Eliminated" });
   else if (seed) statuses.push({ kind: "clinched", label: `Clinched #${seed}` });
   else if (entry.clinched) statuses.push({ kind: "clinched", label: "Clinched" });
   if (regionComplete && entry.coin_flip_needed) statuses.push({ kind: "coinflip", label: "Coin flip" });
   return statuses;
 }
 
-const BADGE_ICONS = { clinched: ICONS.check, champion: ICONS.check, eliminated: ICONS.cross, coinflip: ICONS.coin };
+// How far a playoff run got, by the round it ended in.
+const RUN_ENDS = { Quarterfinals: "Quarterfinalist", Semifinals: "Semifinalist", "Championship Game": "Runner-Up" };
+
+// A run that ended is a fact, not good or bad news: its neutral badge has no icon.
+const BADGE_ICONS = { clinched: ICONS.check, champion: ICONS.check, eliminated: ICONS.cross, coinflip: ICONS.coin, ended: "" };
 
 export function statusBadges(entry, options) {
   return teamStatuses(entry, options)
