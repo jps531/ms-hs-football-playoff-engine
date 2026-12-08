@@ -5,6 +5,22 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.56.10
+
+- **Share images match settled regions:** once every seed in a region is settled, its overview
+  image, its teams' images and its link preview drop the odds columns and show each seed boxed, as the
+  page does; the region's link preview adds the Overall record. The badges are the page's ("State
+  Champion", "Semifinalist", "Missed Playoffs"). Once none of a region's odds can change, its images
+  are drawn once and their footer names no odds mode, and the share sheet stops offering a choice of
+  odds.
+- **Playoff games as matchups:** in a team's image, each playoff game it played shows the two helmets
+  facing each other (the home team's on the right, as in a game's pop-up), each team's score under its
+  helmet, and a W or L; a helmet without artwork is drawn as large as the artwork it faces. A team
+  image whose region play is over says "Missed the playoffs" in place of "Eliminated from the
+  playoffs".
+- **Team link previews:** a team whose playoff run is over lists its playoff games in place of odds
+  that can't change, with the trophy for the state champion; its status uses the page's labels.
+
 ## 1.56.9
 
 - **Settled seeds replace odds that can't change:** once a team's seed is certain, the standings

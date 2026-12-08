@@ -112,6 +112,7 @@ from backend.helpers.share_cards import (
     class_title,
     description,
     meta_tags,
+    odds_left,
     odds_mode,
     past_bracket_description,
     provenance,
@@ -313,7 +314,8 @@ def build_share_assets(
                 continue
             r_mode = odds_mode(payload["teams"])
             r_as_of = date.fromisoformat(payload["as_of_date"]) if payload.get("as_of_date") else as_of
-            r_stamp = provenance(r_as_of, dates, r_mode, today)
+            # Once none of its odds can change, the page names no odds mode, and nor do its images.
+            r_stamp = provenance(r_as_of, dates, r_mode if odds_left(payload["teams"], clazz) else None, today)
             name = f"{clazz}-{region}"
             card_jobs.append(
                 ImageJob(
@@ -362,7 +364,7 @@ def build_share_assets(
             sitemap.append((region_path(clazz, region), r_as_of, images))
             written["regions"] += 1
             written["teams"] += _write_team_assets(
-                out_dir, site_url, clazz, region, payload, r_stamp, r_mode, r_as_of, card_jobs, teams
+                out_dir, site_url, clazz, region, payload, r_stamp, r_mode, r_as_of, card_jobs, teams, bracket
             )
     # The front page, with the most open race as its live example. The app shows this same file at "/".
     summary = fetch(f"/standings/summary?season={season}")
@@ -612,7 +614,8 @@ def _write_past_season(
                     region_trail(clazz, region),
                 ),
             )
-            r_stamp = f"{season} season · {provenance(r_as_of, dates, r_mode, today)}"
+            shown_mode = r_mode if odds_left(payload["teams"], clazz) else None
+            r_stamp = f"{season} season · {provenance(r_as_of, dates, shown_mode, today)}"
             _write_text(
                 out_dir / "body" / f"{name}.html",
                 season_links(region_body(clazz, region, payload, r_stamp, r_mode, teams, region_games, season), season),
@@ -708,7 +711,8 @@ def _region_image_jobs(
     payload with each team's paths, while games remain) what has to happen for it, in each odds mode it has
     (Projected only while there are Projected odds) and each theme. A *finished* season's two modes show the
     same numbers, so its images are drawn in one (Projected where it has Projected odds), as its page's
-    share sheet offers them (share.js regionModes). Each job carries only what its image shows, so its
+    share sheet offers them (share.js regionModes); so are a region's once none of its odds can change
+    (``odds_left``), and their stamp then names no mode, as the page's controls name none. Each job carries only what its image shows, so its
     fingerprint changes only when the image would: the snapshot and computation times aren't drawn, so
     they're left out."""
     shown = {k: v for k, v in payload.items() if k not in ("computation_state", "as_of_date")}
@@ -734,6 +738,8 @@ def _region_image_jobs(
         team_jobs.append((school, mine, road, {n: teams.get(n) for n in sorted(names)}))
     outcomes = {t["school"]: _outcomes_payload(paths, t["school"]) for t in payload["teams"]} if paths else {}
     mode = odds_mode(payload["teams"])
+    changing = odds_left(payload["teams"], clazz)
+    finished = finished or not changing
     modes = (mode,) if finished else ("projected", "tossup") if mode == "projected" else ("tossup",)
     jobs = []
     for mode in modes:
@@ -743,7 +749,7 @@ def _region_image_jobs(
                 "region": region,
                 "season": season,
                 "payload": shown,
-                "stamp": f"{season} season · {provenance(as_of, dates, mode, today)}",
+                "stamp": f"{season} season · {provenance(as_of, dates, mode if changing else None, today)}",
                 "mode": mode,
                 "theme": theme,
                 "teams": region_teams,
@@ -1333,9 +1339,13 @@ def _write_team_assets(
     as_of: date,
     jobs: list[ImageJob],
     looks: dict | None = None,
+    bracket: dict | None = None,
 ) -> int:
     """Each team's card (added to *jobs*) and meta file for one region; removes ones for teams no longer
-    in it. *looks* are the ``/teams`` entries by school, for the cards' helmets."""
+    in it. *looks* are the ``/teams`` entries by school, for the cards' helmets; *bracket* (its ``games``
+    and ``results``) gives a seeded team's playoff games, which its card lists once its run is over."""
+    seeds = region_seeds(payload)
+    b_games, b_results = (bracket or {}).get("games") or [], (bracket or {}).get("results") or {}
     name = f"{clazz}-{region}"
     meta_dir = out_dir / "meta" / name
     og_dir = out_dir / "og" / name
@@ -1356,6 +1366,7 @@ def _write_team_assets(
                     "stamp": stamp,
                     "mode": mode,
                     "look": (looks or {}).get(team["school"]),
+                    "road": playoff_road(team["school"], b_games, b_results) if team["school"] in seeds else None,
                 },
             )
         )

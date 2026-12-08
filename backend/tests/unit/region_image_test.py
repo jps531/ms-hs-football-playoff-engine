@@ -7,6 +7,7 @@ from backend.helpers.region_image import (
     SIZE,
     _games_list,
     _Page,
+    playoff_road,
     region_playoffs,
     region_seeds,
     render_region_overview,
@@ -114,6 +115,11 @@ def test_a_playoff_road_lists_each_game_played_then_the_next():
         ("Second Round", "Next: vs an opponent not yet set"),
     ]
     assert after[1]["steps"] == [("First Round", "Lost to Union 27–33")]
+    # Each game played says who hosted it and the team's side, for the team image's helmets.
+    raleigh = playoff_road("Raleigh", games, results)[0]
+    assert (raleigh["where"], raleigh["side"]) == ("home", "a")
+    magee = playoff_road("Magee", games, results)[0]
+    assert (magee["where"], magee["side"]) == ("away", "b")
     # The championship won: the road ends with the title.
     final = _later("final", "Championship Game", "Raleigh", "Noxubee County", None)
     results["final"] = {"winner": "Raleigh", "loser": "Noxubee County", "winner_score": 12, "loser_score": 6}

@@ -8,15 +8,18 @@ from PIL import Image, ImageChops, ImageDraw
 
 from backend.helpers.share_cards import (
     HEIGHT,
+    ODDS_BG,
     WIDTH,
     _inter,
     bracket_description,
     bracket_favorites,
+    bracket_odds_open,
     description,
     display_order,
     format_pct,
     meta_tags,
     odds_bucket,
+    odds_left,
     odds_mode,
     page_status,
     position_labels,
@@ -27,6 +30,7 @@ from backend.helpers.share_cards import (
     render_site_card,
     render_team_bracket_card,
     render_team_card,
+    road_steps,
     seeds_settled,
     settled_seed,
     slugify,
@@ -352,6 +356,58 @@ def test_settled_seeds_match_the_page():
     assert seeds_settled([_team("Raleigh", 1.0, 1.0), second, _team("Mize", 0.0)])
     assert not seeds_settled([_team("Raleigh", 1.0, 1.0), _team("Magee", 0.42)])
     assert not seeds_settled([])
+
+
+def _seeded(name, seed, **reach):
+    """A team sure of its seed (0: sure to miss the playoffs), with these bracket reach odds."""
+    odds = {**_team(name, 1.0 if seed else 0.0)["odds"], **{f"p{k}": float(k == seed) for k in (1, 2, 3, 4)}}
+    odds |= {f"{k}_weighted": v for k, v in odds.items() if not k.endswith("_weighted")}
+    return _with_bracket({**_team(name, 1.0 if seed else 0.0), "odds": odds}, **reach)
+
+
+def _colors(img):
+    """Every color in *img*, as hex like ODDS_BG's."""
+    return {"#{:02X}{:02X}{:02X}".format(*px) for px in img.getdata()}
+
+
+def test_odds_are_left_while_seeds_or_bracket_odds_can_change():
+    """standings.js's bracketOddsOpen, and whether a region's images still have odds to show (the page's switch)."""
+    open_ = [_seeded("Raleigh", 1, second_round=1.0, quarterfinals=0.5), _seeded("Mize", 0)]
+    over = [_seeded("Raleigh", 1, second_round=1.0, quarterfinals=0.0), _seeded("Mize", 0)]
+    assert bracket_odds_open(open_, 3) and not bracket_odds_open(over, 3)
+    assert odds_left(open_, 3)
+    assert not odds_left(over, 3)
+    assert odds_left([_team("Raleigh", 1.0, 0.5), _seeded("Mize", 0)], 3)  # a seed still open
+
+
+def test_a_settled_regions_card_drops_its_odds_and_boxes_its_seeds():
+    """No odds pills once every seed is settled (an odds-ramp green is a pill); the seeds boxed, as on the page."""
+    settled = {"headline": None, "teams": [_seeded("Raleigh", 1), _seeded("Seminary", 2), _seeded("Mize", 0)]}
+    racing = {"headline": None, "teams": TEAMS}
+    assert ODDS_BG[5] in _colors(render_region_card(3, 6, racing, "x", "tossup"))
+    card = render_region_card(3, 6, settled, "x", "tossup")
+    assert ODDS_BG[5] not in _colors(card)
+    assert ODDS_BG[1] in _colors(card)  # the seeds' boxes
+
+
+def test_a_finished_runs_card_lists_its_games_and_a_champion_gets_the_trophy():
+    """Once a team's run is over, its card lists its playoff games in place of odds that can't change."""
+    road = [
+        {"round": "Semifinals", "kind": "won", "opponent": "Union", "score_for": 21, "score_against": 7},
+        {"round": "Championship Game", "kind": "won", "opponent": "Magee", "score_for": 14, "score_against": 10},
+    ]
+    assert road_steps(road) == [
+        ("Semifinals", "Beat Union 21–7"),
+        ("Championship Game", "Beat Magee 14–10"),
+        ("", "Won the state championship"),
+    ]
+    champ = _seeded("Raleigh", 1, second_round=1, quarterfinals=1, semifinals=1, finals=1, champion=1)
+    card = render_team_card(3, 6, champ, "x", "tossup", road=road)
+    assert ODDS_BG[5] not in _colors(card)  # no odds pills
+    assert "#D9A520" in _colors(card)  # the trophy's gold
+    lost = [{**road[0], "kind": "lost"}]
+    semis = _seeded("Raleigh", 1, second_round=1, quarterfinals=1, semifinals=1)
+    assert "#D9A520" not in _colors(render_team_card(3, 6, semis, "x", "tossup", road=lost))
 
 
 def test_team_description_states_its_numbers():

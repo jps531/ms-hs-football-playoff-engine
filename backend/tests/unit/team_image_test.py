@@ -1,10 +1,8 @@
 """A team's season as an image to share: its games, its playoff rounds, and its road through the bracket."""
 
-from PIL import Image, ImageDraw
 
 from backend.helpers.region_image import SIZE, _Page
-from backend.helpers.share_cards import _inter
-from backend.helpers.team_image import _ladder, playoff_rounds, render_team_season, score_size, team_games
+from backend.helpers.team_image import _home_last, _ladder, playoff_rounds, render_team_season, team_games
 from backend.tests.unit.region_image_test import GOLD
 from backend.tests.unit.share_cards_test import TEAMS
 
@@ -56,14 +54,6 @@ def test_the_season_is_a_4_by_5_page_in_either_theme():
         assert page.size == SIZE
 
 
-def test_every_score_fits_its_box():
-    d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
-    for score in ("12–6", "34–28", "100–98"):
-        size = score_size(d, "W", score, 253)  # a box's inside when a class has all six rounds
-        assert d.textlength("W", font=_inter(size + 4, 700)) + 14 + d.textlength(score, font=_inter(size, 700)) <= 253
-    assert score_size(d, "W", "12–6", 253) == 56  # a short score keeps the full size
-
-
 def _rounds():
     return [
         {"round": r, "reach": 1.0, "neutral": r == "Championship Game", "host_if_reach": None, "host_overall": None}
@@ -75,10 +65,19 @@ def _won(rnd, opp):
     return {"round": rnd, "kind": "won", "opponent": opp, "score_for": 28, "score_against": 14, "where": None}
 
 
+def test_a_played_round_puts_the_home_team_on_the_right_as_a_games_pop_up_does():
+    """Away on the left, home on the right; the championship's designated home team on the right."""
+    assert _home_last({"where": "home", "side": "b"}, 2026)
+    assert not _home_last({"where": "away", "side": "a"}, 2026)
+    # 2026's designated home team is the North half's ("a"); 2027's the South's.
+    assert _home_last({"where": "neutral", "side": "a"}, 2026)
+    assert not _home_last({"where": "neutral", "side": "a"}, 2027)
+
+
 def test_the_road_stops_at_a_loss_and_a_champion_gets_the_trophy():
     def draw(road):
         page = _Page.new("dark", {})
-        _ladder(page, 0, _rounds(), road)
+        _ladder(page, 0, _rounds(), road, "Raleigh", 2026)
         return page.img
 
     lost = [_won("First Round", "Pisgah"), {**_won("Second Round", "Union"), "kind": "lost"}]
@@ -227,6 +226,28 @@ def test_the_pipeline_draws_each_teams_what_has_to_happen_and_indexes_it(tmp_pat
         for j in _region_image_jobs(3, 6, 2026, payload, [], [], date(2026, 10, 9), date(2026, 10, 10), {}, {})
         if j.renderer == TEAM_SCENARIOS
     ]
+
+
+def test_a_settled_region_is_drawn_in_one_odds_mode_with_a_stamp_naming_none():
+    """Once none of a region's odds can change, its page drops the odds switch, and its images are drawn
+    once, their stamp naming no odds mode (share.js regionModes, given finished)."""
+    from datetime import date
+
+    from backend.helpers.image_jobs import REGION_OVERVIEW
+    from backend.prefect.share_assets_pipeline import _region_image_jobs
+    from backend.tests.unit.share_cards_test import DATES, _seeded
+
+    def overviews(teams):
+        payload = {"teams": teams, "remaining_games": []}
+        jobs = _region_image_jobs(3, 6, 2026, payload, [], DATES, date(2026, 10, 3), date(2026, 10, 10), {}, {})
+        return [j for j in jobs if j.renderer == REGION_OVERVIEW]
+
+    settled = overviews([_seeded("Raleigh", 1), _seeded("Seminary", 2), _seeded("Mize", 0)])
+    assert {j.kwargs["mode"] for j in settled} == {"projected"}
+    assert all("odds" not in j.kwargs["stamp"].lower() for j in settled)
+    racing = overviews(TEAMS)
+    assert {j.kwargs["mode"] for j in racing} == {"projected", "tossup"}
+    assert all("odds" in j.kwargs["stamp"].lower() for j in racing)
 
 
 def test_what_has_to_happen_on_one_image():

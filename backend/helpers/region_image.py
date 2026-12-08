@@ -19,7 +19,9 @@ from PIL import Image, ImageDraw
 
 from backend.helpers.bracket_image import THEMES, Theme, team_icon, trophy
 from backend.helpers.certainty import CERTAIN_EPS
+from backend.helpers.marks import facing_helmet
 from backend.helpers.share_cards import (
+    CHAMPION_STEP,
     SITE_HOST,
     _inter,
     _nippo,
@@ -31,12 +33,15 @@ from backend.helpers.share_cards import (
     format_pct,
     mode_odds,
     odds_bucket,
+    page_status,
     position_labels,
     record_text,
+    road_steps,
+    seeds_settled,
+    settled_seed,
     slugify,
     smooth_draw,
     standing_positions,
-    team_status,
     theme_name,
 )
 from backend.helpers.static_pages import (
@@ -47,6 +52,7 @@ from backend.helpers.static_pages import (
     margin_text,
     region_path,
     remaining_games,
+    team_in_game,
     tie_heading,
 )
 
@@ -81,6 +87,19 @@ class _Page:
         img = Image.new("RGB", size, t.bg)
         return cls(img, smooth_draw(img), t, teams)
 
+    def helmet(self, school: str, opponent: str, cx: float, top: float, w: int, h: int, facing: str) -> None:
+        """*school*'s helmet in its game against *opponent*, facing *facing*, *w* by *h* centered on *cx*
+        (``matchupHelmets``); its initials in a circle when it has no helmet."""
+        icon = facing_helmet(team_in_game(self.teams, school, opponent), w, h, facing, self.t.pale_edge)
+        if icon is not None:
+            self.img.paste(icon, (round(cx - w / 2), round(top)), icon)
+            return
+        size = min(w, h) * 0.8
+        mid = top + h / 2
+        self.draw.ellipse((cx - size / 2, mid - size / 2, cx + size / 2, mid + size / 2), fill=self.t.rule)
+        font = _inter(round(size * 0.4), 600)
+        self.draw.text((cx, mid), initials(school), font=font, fill=self.t.text_2, anchor="mm")
+
     def mark(self, school: str, x: float, mid: float, size: int) -> None:
         """A team's helmet (its artwork, else one in its colors), or its initials in a circle when it has neither."""
         top = round(mid - size / 2)
@@ -99,13 +118,18 @@ class _Page:
         self.draw.text((right - 16, mid), format_pct(p), font=_inter(size, 600), fill=self.t.odds_text, anchor="rm")
 
     def badge(self, x: float, mid: float, kind: str, label: str, size: int = 24) -> float:
-        """A status badge (Clinched #1, Eliminated, Coin flip) at *x*; returns its width."""
+        """A status badge (Clinched #1, Eliminated, Coin flip, Semifinalist) at *x*; returns its width. A run
+        that's over ("ended") is neutral, as ``.badge--ended`` is: the raised surface, outlined."""
         font = _inter(size, 600)
         w = self.draw.textlength(label, font=font) + size
-        bg = {"eliminated": ELIMINATED_BG, "coinflip": COINFLIP_BG}.get(kind, CLINCHED_BG)
-        fg = "#272727" if kind == "coinflip" else "#FFFFFF"
+        if kind == "ended":
+            bg, fg = self.t.odds[1], self.t.text  # --odds-1 is --surface-raised in both themes
+        else:
+            bg = {"eliminated": ELIMINATED_BG, "coinflip": COINFLIP_BG}.get(kind, CLINCHED_BG)
+            fg = "#272727" if kind == "coinflip" else "#FFFFFF"
         h = size * 1.55
-        self.draw.rounded_rectangle((x, mid - h / 2, x + w, mid + h / 2), radius=size * 0.35, fill=bg)
+        box = (x, mid - h / 2, x + w, mid + h / 2)
+        self.draw.rounded_rectangle(box, radius=size * 0.35, fill=bg, outline=self.t.rule if kind == "ended" else None)
         self.draw.text((x + size / 2, mid), label, font=font, fill=fg, anchor="lm")
         return w
 
@@ -170,12 +194,27 @@ def _records(team: dict) -> tuple[str, str]:
 def _badges(team: dict, clazz: int, complete: bool) -> list[tuple[str, str]]:
     """The team's status badges as the page draws them (``statusBadges``)."""
     out = []
-    status = team_status(team, clazz)
+    status = page_status(team, clazz, complete)
     if status:
         out.append(status)
     if complete and team.get("coin_flip_needed"):
         out.append(("coinflip", "Coin flip"))
     return out
+
+
+def _position(page: _Page, x: float, mid: float, team: dict, pos: str, size: int, raised: bool = False) -> None:
+    """A row's place, or its seed boxed once nothing can change it (app.js's ``positionCell``). On a *raised*
+    row (a team's own, marked), whose fill is the box's, the box is the page's color, outlined."""
+    seed = settled_seed(team)
+    if not seed:
+        page.draw.text((x, mid), pos, font=_inter(size, 600), fill=page.t.text_2, anchor="lm")
+        return
+    font = _inter(round(size * 0.8), 600)
+    h = round(size * 1.4)
+    w = max(h, page.draw.textlength(str(seed), font=font) + size * 0.6)
+    fill, edge = (page.t.bg, page.t.rule) if raised else (page.t.odds[1], None)
+    page.draw.rounded_rectangle((x, mid - h / 2, x + w, mid + h / 2), radius=h * 0.27, fill=fill, outline=edge)
+    page.draw.text((x + w / 2, mid), str(seed), font=font, fill=page.t.text, anchor="mm")
 
 
 # ----------------------------------------------------------------- the overview
@@ -184,19 +223,21 @@ ODDS_KEYS = (("p1", "1st"), ("p2", "2nd"), ("p3", "3rd"), ("p4", "4th"), ("p_pla
 
 
 def _standings_table(page: _Page, top: float, clazz: int, payload: dict, mode: str, row_h: float = 112) -> float:
-    """The region page's standings table; returns its bottom."""
+    """The region page's standings table; returns its bottom. Once every seed is settled its odds can't
+    change, so they're left out, as the page leaves them out, and the seeds show boxed."""
     d, t = page.draw, page.t
     ordered = display_order(payload["teams"])
     positions = position_labels(standing_positions(ordered))
     complete = not payload.get("remaining_games")
+    keys = () if seeds_settled(ordered) else ODDS_KEYS
     right = SIZE[0] - PAD
     pill_w, gap = 150, 14
-    pill_rights = [right - (len(ODDS_KEYS) - 1 - i) * (pill_w + gap) for i in range(len(ODDS_KEYS))]
-    overall_right = pill_rights[0] - pill_w - 40
-    region_right = overall_right - 140
+    pill_rights = [right - (len(keys) - 1 - i) * (pill_w + gap) for i in range(len(keys))]
+    overall_right = pill_rights[0] - pill_w - 40 if keys else right
+    region_right = overall_right - 140 - (60 if not keys else 0)
     head = top + 30
     page.label(PAD, head, "Standings", 26)
-    for (_, name), r in zip(ODDS_KEYS, pill_rights, strict=True):
+    for (_, name), r in zip(keys, pill_rights, strict=True):
         page.label(r - 16, head, name, 22, anchor="rs")
     page.label(region_right, head, "Region", 22, anchor="rs")
     page.label(overall_right, head, "Overall", 22, anchor="rs")
@@ -206,7 +247,7 @@ def _standings_table(page: _Page, top: float, clazz: int, payload: dict, mode: s
         _rule(page, y)
         mid = y + row_h / 2
         out = team.get("eliminated")
-        d.text((PAD, mid), pos, font=_inter(36, 600), fill=t.text_2, anchor="lm")
+        _position(page, PAD, mid, team, pos, 36)
         page.mark(team["school"], PAD + 70, mid, 64)
         badges = _badges(team, clazz, complete)
         name_font = _inter(42, 600)
@@ -220,7 +261,7 @@ def _standings_table(page: _Page, top: float, clazz: int, payload: dict, mode: s
         reg, ovr = _records(team)
         d.text((region_right, mid), reg, font=_inter(38, 600), fill=t.text_2 if out else t.text, anchor="rm")
         d.text((overall_right, mid), ovr, font=_inter(38, 500), fill=t.text_2, anchor="rm")
-        for (key, _), r in zip(ODDS_KEYS, pill_rights, strict=True):
+        for (key, _), r in zip(keys, pill_rights, strict=True):
             page.pill(r, mid, mode_odds(team, key, mode), pill_w, 64, 34)
         y += row_h
     _rule(page, y)
@@ -294,9 +335,6 @@ def _ties(page: _Page, top: float, bottom: float, ties: list[dict]) -> bool:
 # ----------------------------------------------------------------- a finished region's playoffs
 
 
-CHAMPION_STEP = "Won the state championship"
-
-
 def _round_index(game: dict) -> int:
     """A bracket game's round, first round 0 (the championship game last)."""
     return 99 if game["id"] == "final" else int(game["id"].split("-")[1])
@@ -341,10 +379,11 @@ def region_seeds(payload: dict) -> dict[str, int]:
 
 def playoff_road(team: str, games: list[dict], results: dict) -> list[dict]:
     """A team's playoff games, played then the next while it's still in: [{round, kind, opponent,
-    score_for, score_against, where}], kind "won", "lost" or "next"; *where* (for the next game) is
-    "home", "away" or "neutral" when it's certain who hosts, else None. A won "Championship Game" is
-    the title. *games* are the class's ``/bracket/matchups`` games, *results* the played ones
-    (``static_pages.layout_results``)."""
+    score_for, score_against, where, side}], kind "won", "lost" or "next"; *where* is "home", "away" or
+    "neutral" when it's certain who hosts (or hosted), else None; *side* is the team's side of the game,
+    "a" or "b" (for the championship's designated home team, ``static_pages.championship_home``). A won
+    "Championship Game" is the title. *games* are the class's ``/bracket/matchups`` games, *results* the
+    played ones (``static_pages.layout_results``)."""
     road = []
     for g in sorted(games, key=lambda g: (_round_index(g), g["id"])):
         res = results.get(g["id"])
@@ -355,14 +394,17 @@ def playoff_road(team: str, games: list[dict], results: dict) -> list[dict]:
                 if won
                 else (res.get("loser_score"), res.get("winner_score"))
             )
+            opponent = res["loser"] if won else res["winner"]
+            played_side = next((k for k in ("a", "b") if locked_team(g[f"side_{k}"]) == team), None)
             road.append(
                 {
                     "round": g["round"],
                     "kind": "won" if won else "lost",
-                    "opponent": res["loser"] if won else res["winner"],
+                    "opponent": opponent,
                     "score_for": mine,
                     "score_against": theirs,
-                    "where": None,
+                    "where": _hosts(g, team, opponent) if opponent else None,
+                    "side": played_side,
                 }
             )
             if not won:
@@ -379,31 +421,11 @@ def playoff_road(team: str, games: list[dict], results: dict) -> list[dict]:
                     "score_for": None,
                     "score_against": None,
                     "where": _hosts(g, team, opponent),
+                    "side": side.removeprefix("side_"),
                 }
             )
             break
     return road
-
-
-def road_steps(road: list[dict]) -> list[tuple[str, str]]:
-    """A playoff road as lines: ("First Round", "Beat Holly Springs 49–8"), ("Quarterfinals", "Lost to
-    Noxubee County 33–34"), ("Second Round", "Next: at Hazlehurst" / "Next: vs Kossuth, at home" / "Next:
-    vs the Region 5 #4 seed"), and ("", "Won the state championship") after a won final."""
-    steps = []
-    for r in road:
-        if r["kind"] == "next":
-            text = f"at {r['opponent']}" if r["where"] == "away" else f"vs {r['opponent']}"
-            steps.append((r["round"], f"Next: {text}{', at home' if r['where'] == 'home' else ''}"))
-            continue
-        score = (
-            f" {r['score_for']}\u2013{r['score_against']}"
-            if r["score_for"] is not None and r["score_against"] is not None
-            else ""
-        )
-        steps.append((r["round"], f"{'Beat' if r['kind'] == 'won' else 'Lost to'} {r['opponent']}{score}"))
-        if r["kind"] == "won" and r["round"] == "Championship Game":
-            steps.append(("", CHAMPION_STEP))
-    return steps
 
 
 def region_playoffs(seeds: dict[str, int], games: list[dict], results: dict) -> list[dict]:

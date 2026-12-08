@@ -510,15 +510,17 @@ _TABLE_BOTTOM = HEIGHT - PAD - 48
 def _table(
     draw,
     top: float,
-    rows: list[tuple[str, str, str, list[float]]],
-    record_header: str,
+    rows: list[tuple[str | int, str, str | tuple[str, str], list[float]]],
+    record_header: str | tuple[str, str],
     odds_headers: list[str],
     name_x: float,
     row_h: float = 56,
     pill_widths: list[float] | None = None,
     gap: float = 10,
 ) -> None:
-    """Rows of (label, name, record, [odds...]) under small column headers, odds columns on the right."""
+    """Rows of (label, name, record, [odds...]) under small column headers, odds columns on the right. A label
+    that's a number is a settled seed, drawn boxed as the page draws it. Records and their header may be
+    pairs (region, overall): two record columns."""
     right = WIDTH - PAD
     widths = pill_widths or [118] * len(odds_headers)
     # Right edge of each odds column, last one flush with the margin.
@@ -529,30 +531,40 @@ def _table(
         edge -= w + gap
     record_right = edge + gap - 32
     small = _nippo(17)
-    _tracked(draw, (record_right, top), record_header, small, TEXT_2, 1.6, anchor="rs")
+    headers = record_header if isinstance(record_header, tuple) else (record_header,)
+    record_rights = [record_right - 150 * (len(headers) - 1 - i) for i in range(len(headers))]
+    for header, r in zip(headers, record_rights, strict=True):
+        _tracked(draw, (r, top), header, small, TEXT_2, 1.6, anchor="rs")
     header_font, tracking = small, 1.6
     if any(_tracked_width(draw, h, small, 1.6) > w + gap - 6 for h, w in zip(odds_headers, widths, strict=True)):
         header_font, tracking = _nippo(15), 0.8
     for col_right, header in zip(rights, odds_headers, strict=True):
         _tracked(draw, (col_right, top), header, header_font, TEXT_2, tracking, anchor="rs")
     pill_h = min(44, row_h - 10)
-    pill_size = 27 if min(widths) >= 110 else 23
+    pill_size = 27 if min(widths, default=118) >= 110 else 23
     name_font = _inter(30 if row_h >= 52 else 28, 600)
     record_font = _inter(27 if row_h >= 52 else 25, 500)
     y = top + 14
     for label, name, record, odds in rows:
         draw.line((PAD, y, right, y), fill=RULE, width=1)
         middle = y + row_h / 2
-        draw.text((PAD, middle), label, font=_inter(26, 500), fill=TEXT_2, anchor="lm")
-        record_w = draw.textlength(record, font=record_font)
+        if isinstance(label, int):
+            box = (PAD, middle - 18, PAD + 36, middle + 18)
+            draw.rounded_rectangle(box, radius=8, fill=ODDS_BG[1])  # --surface-raised
+            draw.text((PAD + 18, middle), str(label), font=_inter(24, 600), fill=TEXT, anchor="mm")
+        else:
+            draw.text((PAD, middle), label, font=_inter(26, 500), fill=TEXT_2, anchor="lm")
+        records = record if isinstance(record, tuple) else (record,)
+        record_w = draw.textlength(records[0], font=record_font)
         draw.text(
             (name_x, middle),
-            fit(draw, name, name_font, record_right - record_w - 28 - name_x),
+            fit(draw, name, name_font, record_rights[0] - record_w - 28 - name_x),
             font=name_font,
             fill=TEXT,
             anchor="lm",
         )
-        draw.text((record_right, middle), record, font=record_font, fill=TEXT, anchor="rm")
+        for text, r, color in zip(records, record_rights, (TEXT, TEXT_2), strict=False):
+            draw.text((r, middle), text, font=record_font, fill=color, anchor="rm")
         for col_right, w, p in zip(rights, widths, odds, strict=True):
             _odds_pill(draw, col_right, middle, p, w, pill_h, pill_size)
         y += row_h
@@ -621,7 +633,8 @@ def render_region_card(clazz: int, region: int, payload: dict, stamp: str, mode:
 
     The table is the page's: same order, same tied positions, 1st-4th and
     playoff odds in the odds ramp. Every team that fits is shown (all of them
-    unless a three-line headline leaves room for fewer).
+    unless a three-line headline leaves room for fewer). Once every seed is
+    settled, the odds are left out and the seeds show boxed, as on the page.
 
     *payload* is the API's region standings response (``/standings/{class}/{region}``).
     """
@@ -641,12 +654,14 @@ def render_region_card(clazz: int, region: int, payload: dict, stamp: str, mode:
     fits = max(1, int(space // 40))
     shown = ordered[:fits]
     row_h = min(52, space / max(1, len(shown)))
+    settled = seeds_settled(ordered)
+    keys = () if settled else ("p1", "p2", "p3", "p4", "p_playoffs")
     rows = [
         (
-            positions[i],
+            settled_seed(t) or positions[i],
             t["school"],
-            _region_record(t),
-            [mode_odds(t, k, mode) for k in ("p1", "p2", "p3", "p4", "p_playoffs")],
+            (_region_record(t), _records(t)[0]) if settled else _region_record(t),
+            [mode_odds(t, k, mode) for k in keys],
         )
         for i, t in enumerate(shown)
     ]
@@ -654,11 +669,11 @@ def render_region_card(clazz: int, region: int, payload: dict, stamp: str, mode:
         draw,
         top,
         rows,
-        "REGION",
-        ["1ST", "2ND", "3RD", "4TH", "PLAYOFFS"],
+        ("REGION", "OVERALL") if settled else "REGION",
+        [] if settled else ["1ST", "2ND", "3RD", "4TH", "PLAYOFFS"],
         PAD + 56,  # room for a tied position, "T-2"
         row_h,
-        [88, 88, 88, 88, 116],
+        [] if settled else [88, 88, 88, 88, 116],
         gap=8,
     )
     _footer(img, stamp)
@@ -809,7 +824,7 @@ _RUN_ENDS = {"Quarterfinals": "Quarterfinalist", "Semifinals": "Semifinalist", "
 def page_status(team: dict, clazz: int, complete: bool = False) -> tuple[str, str] | None:
     """The site's status badge for a team, as ``teamStatuses`` in components.js gives it: a run that is over
     says how far it got ("ended", "Semifinalist"), and a team out of the playoffs is "Missed Playoffs" once
-    region play is *complete*. The share images still draw :func:`team_status`'s labels.
+    region play is *complete*. The share images draw these too.
     """
     status = team_status(team, clazz)
     if status is None:
@@ -837,6 +852,19 @@ def settled_seed(team: dict) -> int | None:
 def seeds_settled(teams: list[dict]) -> bool:
     """Every team's seed is settled, so the region's seeding odds can no longer change (``seedsSettled``)."""
     return bool(teams) and all(settled_seed(t) is not None for t in teams)
+
+
+def bracket_odds_open(teams: list[dict], clazz: int) -> bool:
+    """Some team's road through the bracket is still open, so its bracket odds can change (``bracketOddsOpen``)."""
+    return any(
+        p is not None and not _certain(p) and p > _EPS for t in teams for _, _, p in playoff_path(t, "tossup", clazz)
+    )
+
+
+def odds_left(teams: list[dict], clazz: int) -> bool:
+    """Whether a region's images still show odds that can change: its seeds, or its teams' bracket odds. Once
+    none can, they're drawn in one odds mode and their stamp doesn't name one (as the page drops its switch)."""
+    return not seeds_settled(teams) or bracket_odds_open(teams, clazz)
 
 
 def _records(team: dict) -> tuple[str, str]:
@@ -915,10 +943,17 @@ def _pill_row(draw: ImageDraw.ImageDraw, top: float, label: str, cells: list[tup
 
 
 def render_team_card(
-    clazz: int, region: int, team: dict, stamp: str, mode: str, look: dict | None = None
+    clazz: int,
+    region: int,
+    team: dict,
+    stamp: str,
+    mode: str,
+    look: dict | None = None,
+    road: list[dict] | None = None,
 ) -> Image.Image:
     """A team's card: name (and helmet, from *look*, its ``/teams`` entry), records and status, seeding odds,
-    and its odds of reaching each playoff round.
+    and its odds of reaching each playoff round; once its run through the bracket is over, its playoff
+    games instead (*road*, ``region_image.playoff_road``), with the trophy for a state champion.
 
     *team* is one entry of the API's region standings response.
     """
@@ -933,29 +968,84 @@ def render_team_card(
     for text, color in [(f"{overall} overall", TEXT), (" · ", TEXT_2), (f"{in_region} in region", TEXT)]:
         draw.text((x, y), text, font=line_font, fill=color, anchor="ls")
         x += draw.textlength(text, font=line_font)
-    status = team_status(team, clazz)
+    status = page_status(team, clazz)
     if status:
         draw.text((x, y), " · ", font=line_font, fill=TEXT_2, anchor="ls")
         x += draw.textlength(" · ", font=line_font)
         draw.text(
-            (x, y), status[1], font=line_font, fill=CLINCHED if status[0] != "eliminated" else TEXT_2, anchor="ls"
+            (x, y),
+            status[1],
+            font=line_font,
+            fill=CLINCHED if status[0] in ("clinched", "champion") else TEXT_2,
+            anchor="ls",
         )
-    _pill_row(
-        draw,
-        PAD + 206,
-        "Seeding odds",
-        [
-            (h, mode_odds(team, k, mode))
-            for h, k in zip(
-                ("1ST", "2ND", "3RD", "4TH", "MAKES PLAYOFFS"), ("p1", "p2", "p3", "p4", "p_playoffs"), strict=True
-            )
-        ],
-    )
+    # Odds that can no longer change are left out, as the page leaves them out: its seeding odds once its seed
+    # is settled, and its odds of each round once its run through the bracket is over.
+    row_top = PAD + 206
+    if settled_seed(team) is None:
+        _pill_row(
+            draw,
+            row_top,
+            "Seeding odds",
+            [
+                (h, mode_odds(team, k, mode))
+                for h, k in zip(
+                    ("1ST", "2ND", "3RD", "4TH", "MAKES PLAYOFFS"), ("p1", "p2", "p3", "p4", "p_playoffs"), strict=True
+                )
+            ],
+        )
+        row_top += 134
     path = playoff_path(team, mode, clazz)
-    if path:
-        _pill_row(draw, PAD + 340, "Chance of reaching each round", [(label, p) for _, label, p in path])
+    if path and bracket_odds_open([team], clazz):
+        _pill_row(draw, row_top, "Chance of reaching each round", [(label, p) for _, label, p in path])
+    elif road:
+        _road_rows(img, draw, row_top, road)
     _footer(img, stamp)
     return img
+
+
+CHAMPION_STEP = "Won the state championship"
+
+
+def road_steps(road: list[dict]) -> list[tuple[str, str]]:
+    """A playoff road as lines: ("First Round", "Beat Holly Springs 49–8"), ("Quarterfinals", "Lost to
+    Noxubee County 33–34"), ("Second Round", "Next: at Hazlehurst" / "Next: vs Kossuth, at home" / "Next:
+    vs the Region 5 #4 seed"), and ("", "Won the state championship") after a won final."""
+    steps = []
+    for r in road:
+        if r["kind"] == "next":
+            text = f"at {r['opponent']}" if r["where"] == "away" else f"vs {r['opponent']}"
+            steps.append((r["round"], f"Next: {text}{', at home' if r['where'] == 'home' else ''}"))
+            continue
+        score = (
+            f" {r['score_for']}\u2013{r['score_against']}"
+            if r["score_for"] is not None and r["score_against"] is not None
+            else ""
+        )
+        steps.append((r["round"], f"{'Beat' if r['kind'] == 'won' else 'Lost to'} {r['opponent']}{score}"))
+        if r["kind"] == "won" and r["round"] == "Championship Game":
+            steps.append(("", CHAMPION_STEP))
+    return steps
+
+
+def _road_rows(img: Image.Image, draw: ImageDraw.ImageDraw, top: float, road: list[dict]) -> None:
+    """A finished playoff run under its title (baseline *top*): each round and its result, as the region's
+    image lists them (:func:`road_steps`), with the trophy at the right after a won final."""
+    from backend.helpers.marks import trophy  # it imports this module
+
+    steps = road_steps(road)
+    draw.text((PAD, top), "Playoffs", font=_nippo(30), fill=TEXT, anchor="ls")
+    room = _TABLE_BOTTOM - (top + 16)
+    row_h = min(40, room / max(1, len(steps)))
+    size = 26 if row_h >= 36 else 22
+    text_x = PAD + max(draw.textlength(label, font=_inter(size, 500)) for label, _ in steps) + 28
+    for k, (label, text) in enumerate(steps):
+        base = top + 16 + row_h * (k + 1) - (row_h - size) / 2
+        draw.text((PAD, base), label, font=_inter(size, 500), fill=TEXT_2, anchor="ls")
+        draw.text((text_x, base), text, font=_inter(size, 600), fill=TEXT, anchor="ls")
+    if steps and steps[-1][1] == CHAMPION_STEP:
+        cup = trophy(round(min(room + 30, 230)))
+        img.paste(cup, (round(WIDTH - PAD - 40 - cup.width), round(top - 20)), cup)
 
 
 # ---------------------------------------------------------------- brackets
@@ -1237,10 +1327,10 @@ def render_team_bracket_card(
     kicker = f"CLASS {clazz}A BRACKET" + (f" · REGION {region}-{clazz}A" if region else "")
     _tracked(draw, (PAD, PAD + 14), kicker, _nippo(19), TEXT_2, 2)
     _school_title(img, draw, PAD + 84, team["school"], _nippo(64), look)
-    status = team_status(team, clazz)
+    status = page_status(team, clazz)
     champion = _bracket_odds(team, "champion", mode) if team.get("bracket_odds") else None
-    parts = [(status[1], CLINCHED if status[0] != "eliminated" else TEXT_2)] if status else []
-    if champion is not None and not (status and status[0] in ("champion", "eliminated")):
+    parts = [(status[1], CLINCHED if status[0] in ("clinched", "champion") else TEXT_2)] if status else []
+    if champion is not None and not (status and status[0] in ("champion", "eliminated", "ended")):
         parts.append((f"{format_pct(champion)} to win the state championship", TEXT))
     x, y = PAD, PAD + 126
     line_font = _inter(28, 600)
