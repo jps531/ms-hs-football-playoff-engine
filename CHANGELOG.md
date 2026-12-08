@@ -18,6 +18,9 @@ MINOR for a new feature or a change in how the numbers are worked out, PATCH for
   champion keeps its green "State Champion", and a team that missed the playoffs reads "Missed
   Playoffs" once region play is over ("Eliminated" before). Its expanded row keeps only the link to
   its path in the bracket. About explains the boxed seed and the new labels.
+- The standings pages' server-drawn copy (what search engines, link previews and browsers without
+  JavaScript get) shows the same seeds, badges and odds, from the next `share-assets` run. The region
+  share images keep the old badges and odds for now.
 
 ## 1.56.8
 

@@ -802,6 +802,43 @@ def team_status(team: dict, clazz: int) -> tuple[str, str] | None:
     return None
 
 
+# How far a playoff run got, by the round it ended in (components.js's ``RUN_ENDS``).
+_RUN_ENDS = {"Quarterfinals": "Quarterfinalist", "Semifinals": "Semifinalist", "Championship Game": "Runner-Up"}
+
+
+def page_status(team: dict, clazz: int, complete: bool = False) -> tuple[str, str] | None:
+    """The site's status badge for a team, as ``teamStatuses`` in components.js gives it: a run that is over
+    says how far it got ("ended", "Semifinalist"), and a team out of the playoffs is "Missed Playoffs" once
+    region play is *complete*. The share images still draw :func:`team_status`'s labels.
+    """
+    status = team_status(team, clazz)
+    if status is None:
+        return None
+    kind, label = status
+    if kind == "eliminated" and label.startswith("Lost in "):
+        return ("ended", _RUN_ENDS.get(label.removeprefix("Lost in "), label))
+    if kind == "eliminated" and complete:
+        return ("eliminated", "Missed Playoffs")
+    return status
+
+
+def settled_seed(team: dict) -> int | None:
+    """A team's seed once nothing can change it: 1-4, 0 when it's certain to miss the playoffs, or None while
+    any of its seeding odds is open (standings.js's ``settledSeed``)."""
+    odds = team.get("odds")
+    if not odds:
+        return None
+    seeds = [odds.get(f"p{k}") for k in (1, 2, 3, 4)]
+    if not all(_certain(p) or (p is not None and p <= _EPS) for p in [*seeds, odds.get("p_playoffs")]):
+        return None
+    return next((k for k, p in enumerate(seeds, 1) if _certain(p)), 0)
+
+
+def seeds_settled(teams: list[dict]) -> bool:
+    """Every team's seed is settled, so the region's seeding odds can no longer change (``seedsSettled``)."""
+    return bool(teams) and all(settled_seed(t) is not None for t in teams)
+
+
 def _records(team: dict) -> tuple[str, str]:
     """A team's overall and region records: ("5–1", "1–0")."""
     r = team["record"]

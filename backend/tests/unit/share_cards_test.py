@@ -18,6 +18,7 @@ from backend.helpers.share_cards import (
     meta_tags,
     odds_bucket,
     odds_mode,
+    page_status,
     position_labels,
     provenance,
     render_bracket_card,
@@ -26,6 +27,8 @@ from backend.helpers.share_cards import (
     render_site_card,
     render_team_bracket_card,
     render_team_card,
+    seeds_settled,
+    settled_seed,
     slugify,
     standing_positions,
     team_bracket_description,
@@ -320,6 +323,35 @@ def test_team_status_matches_the_page_badges():
     )
     champ = _with_bracket(locked, second_round=1, quarterfinals=1, semifinals=1, finals=1, champion=1)
     assert team_status(champ, 3) == ("champion", "State Champion")
+
+
+def test_page_status_says_how_far_a_run_got_and_who_missed_the_playoffs():
+    """The site's badges (components.js's teamStatuses): a finished run in neutral words, Missed Playoffs once region play is over."""
+    locked = _team("Raleigh", 1.0, 1.0)
+    assert page_status(_with_bracket(locked), 3) == ("ended", "Lost in First Round")
+    assert page_status(_with_bracket(locked, second_round=1.0), 3) == ("ended", "Lost in Second Round")
+    semis = _with_bracket(locked, second_round=1, quarterfinals=1, semifinals=1)
+    assert page_status(semis, 3) == ("ended", "Semifinalist")
+    final = _with_bracket(locked, second_round=1, quarterfinals=1, semifinals=1, finals=1)
+    assert page_status(final, 3) == ("ended", "Runner-Up")
+    champ = _with_bracket(locked, second_round=1, quarterfinals=1, semifinals=1, finals=1, champion=1)
+    assert page_status(champ, 3) == ("champion", "State Champion")
+    out = {**_team("Magee", 0.0), "eliminated": True}
+    assert page_status(out, 3) == ("eliminated", "Eliminated")
+    assert page_status(out, 3, complete=True) == ("eliminated", "Missed Playoffs")
+    assert page_status(locked, 3, complete=True) == ("clinched", "Clinched #1")
+
+
+def test_settled_seeds_match_the_page():
+    """standings.js's settledSeed / seedsSettled: a seed once none of its odds can change, 0 for a sure miss."""
+    second = {**_team("Seminary", 1.0), "odds": {**_team("Seminary", 1.0)["odds"], "p2": 1.0}}
+    assert settled_seed(_team("Raleigh", 1.0, 1.0)) == 1
+    assert settled_seed(second) == 2
+    assert settled_seed(_team("Mize", 0.0)) == 0
+    assert settled_seed(_team("Magee", 1.0, 0.5)) is None
+    assert seeds_settled([_team("Raleigh", 1.0, 1.0), second, _team("Mize", 0.0)])
+    assert not seeds_settled([_team("Raleigh", 1.0, 1.0), _team("Magee", 0.42)])
+    assert not seeds_settled([])
 
 
 def test_team_description_states_its_numbers():
