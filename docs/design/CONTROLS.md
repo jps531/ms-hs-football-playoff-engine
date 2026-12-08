@@ -66,8 +66,6 @@ Two other things choose a class without being the class picker:
 
 ## Not yet following these
 
-- Maps → a class → Timeline's box says "Follow a team"; it should say "Find a team on the maps".
-- Maps → Counties (statewide) box says "Find a county on the map"; it should say "Go to a county".
 - The Season and county maps' season is in words (`.inline-select`) beside the search box; it should be
   a box (`.select-box`).
 

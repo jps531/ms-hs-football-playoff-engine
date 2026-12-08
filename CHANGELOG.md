@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.57.1
+
+- **Search boxes say what picking does:** the statewide Counties map's box now says "Go to a county"
+  (picking a county opens its page), as a county's page already did, and Timeline's says "Find a team
+  on the maps" in place of "Follow a team", as Compare's does.
+
 ## 1.57.0
 
 - **Report a wrong location:** a region game can now be reported as played somewhere other than
