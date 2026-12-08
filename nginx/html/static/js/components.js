@@ -390,7 +390,8 @@ export function gameLabel(game) {
 
 /**
  * A game's report buttons, in the day's report sheet (dayReportSheet): "Wrong score" for a finished
- * game, "Report score" for one from `today` (ISO) or earlier with no score yet, and "Wrong date".
+ * game, "Report score" for one from `today` (ISO) or earlier with no score yet, "Wrong date", and
+ * "Wrong location".
  */
 export function reportButtons(game, today) {
   const label = gameLabel(game);
@@ -403,6 +404,7 @@ export function reportButtons(game, today) {
     buttons.push(`<button type="button" class="game-card__report" data-score-report ${at}>Report score<span class="visually-hidden"> for ${esc(label)}</span></button>`);
   }
   buttons.push(`<button type="button" class="game-card__report" data-date-report ${at}>Wrong date<span class="visually-hidden"> for ${esc(label)}</span></button>`);
+  buttons.push(`<button type="button" class="game-card__report" data-location-report ${at}>Wrong location<span class="visually-hidden"> for ${esc(label)}</span></button>`);
   return `<div class="game-card__reports">${buttons.join("")}</div>`;
 }
 

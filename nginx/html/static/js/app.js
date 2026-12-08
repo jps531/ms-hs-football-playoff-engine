@@ -32,6 +32,7 @@ import { regionsFile, pickOption, compareDefault, spanWords, viewTitle, regionsP
 import { startAnalytics, track, keepCampaignTags, campaignTags } from "./analytics.js";
 import {
   CATEGORIES, MESSAGE_MAX, NOTE_MAX, MIN_FILL_MS, feedbackProblem, feedbackBody, scoreProblem, scoreBody, dateProblem, dateBody,
+  locationChoices, locationProblem, locationBody,
   playoffScoreProblem, playoffScoreBody, submissionError,
 } from "./feedback.js";
 import {
@@ -1244,7 +1245,7 @@ function gamesSection(id, title, games, teams, focus) {
     const day = date ? gameDate(date) : null;
     const games = items.map(({ date, away, home, joiner, awayScore, homeScore }) => ({ date, away, home, joiner, awayScore, homeScore }));
     const report = day
-      ? `<button type="button" class="link-button game-day__report" data-day-report data-day="${esc(day)}" data-games="${esc(JSON.stringify(games))}">Something wrong?<span class="visually-hidden"> Report a score or date for ${esc(day)}</span></button>`
+      ? `<button type="button" class="link-button game-day__report" data-day-report data-day="${esc(day)}" data-games="${esc(JSON.stringify(games))}">Something wrong?<span class="visually-hidden"> Report a score, date or location for ${esc(day)}</span></button>`
       : "";
     return `<div class="game-day">
       <div class="game-day__head"><h3 class="game-day__title">${day ? esc(day) : "Date to be announced"}</h3>${report}</div>
@@ -3799,7 +3800,7 @@ function feedbackContext({ team = null, about = null } = {}) {
  * a finished game, or the final score for one with none yet. Otherwise it's
  * a general report starting on `category`, about `context`.
  */
-function feedbackForm({ game = null, dateGame = null, playoffGame = null, category = "other", context = null, page = "/" } = {}) {
+function feedbackForm({ game = null, dateGame = null, locationGame = null, playoffGame = null, category = "other", context = null, page = "/" } = {}) {
   const honeypot = `<div class="fb-hp" aria-hidden="true"><label>Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>`;
   const opened = Date.now();
   // The fields a problem is about point at this line (sendFeedback), so it's read with them.
@@ -3829,6 +3830,22 @@ function feedbackForm({ game = null, dateGame = null, playoffGame = null, catego
       ${status}
       <div class="fb-actions"><button type="submit" class="fb-submit">Send score</button></div>
       <p class="fb-fine muted">A moderator checks every score before it changes the bracket.</p>
+    </form>`;
+  }
+  if (locationGame) {
+    const g = locationGame;
+    const choices = locationChoices(g).map((c) => `<label class="fb-cat"><input type="radio" name="where" value="${c.value}" required><span>${esc(c.label)}</span></label>`).join("");
+    return `<form class="fb-form" novalidate data-fb-form data-mode="location" data-opened="${opened}" data-page="${esc(page)}" data-game="${esc(JSON.stringify(g))}"${context ? ` data-context="${esc(context)}"` : ""}>
+      <p class="fb-about">${esc(g.away)} ${esc(g.joiner)} ${esc(g.home)} · ${esc(gameDate(g.date))}</p>
+      <fieldset class="fb-cats"><legend>Where was it played?</legend>${choices}</fieldset>
+      <label class="fb-field"><span>Anything else? <span class="muted">(optional)</span></span>
+        <textarea name="note" rows="2" maxlength="${NOTE_MAX}" placeholder="The stadium’s name, a link to the schedule, etc."></textarea>
+      </label>
+      ${honeypot}
+      <div class="fb-turnstile"></div>
+      ${status}
+      <div class="fb-actions"><button type="submit" class="fb-submit">Send correction</button></div>
+      <p class="fb-fine muted">A moderator checks every correction before it changes the schedule.</p>
     </form>`;
   }
   if (dateGame) {
@@ -3896,7 +3913,7 @@ function feedbackPage() {
     <header class="entry-head">
       <h1 class="title">Send feedback</h1>
       <p class="prose">Spotted a wrong score, see odds or a scenario that can’t be right, or have an idea? Let us know.
-        To correct a region game’s score or date, open its region and select “Something wrong?” beside the game’s day. For any other game, choose “A score” below.</p>
+        To correct a region game’s score, date or location, open its region and select “Something wrong?” beside the game’s day. For any other game, choose “A score” below.</p>
     </header>
     <div class="fb-page">${feedbackForm({ page: "/feedback" })}</div>
   </div>`;
@@ -3935,19 +3952,20 @@ function openDayReport(day, games) {
   if (!dialog.open) dialog.showModal();
 }
 
-function openFeedback({ game = null, dateGame = null, playoffGame = null, category = "other", team = null, about = null } = {}) {
+function openFeedback({ game = null, dateGame = null, locationGame = null, playoffGame = null, category = "other", team = null, about = null } = {}) {
   feedbackDialog();
+  // A location report goes to the feedback queue, so it carries the page's context (the region).
   const context = game || dateGame || playoffGame ? null : feedbackContext({ team, about });
-  track("feedback_opened", { kind: game || playoffGame ? "score" : dateGame ? "date" : category });
+  track("feedback_opened", { kind: game || playoffGame ? "score" : dateGame ? "date" : locationGame ? "location" : category });
   const page = location.pathname + location.search;
   feedbackSheet.innerHTML = `<div class="game-sheet__head">
       <div>
         <p class="game-sheet__kicker">Feedback</p>
-        <h2 class="game-sheet__title" id="feedback-title" tabindex="-1" autofocus>${dateGame ? "Report the right date" : playoffGame ? "Report a final score" : !game ? "Send feedback" : game.awayScore == null ? "Report a final score" : "Report a wrong score"}</h2>
+        <h2 class="game-sheet__title" id="feedback-title" tabindex="-1" autofocus>${dateGame ? "Report the right date" : locationGame ? "Report the right location" : playoffGame ? "Report a final score" : !game ? "Send feedback" : game.awayScore == null ? "Report a final score" : "Report a wrong score"}</h2>
       </div>
       <button type="button" class="game-sheet__close" data-sheet-close>${CLOSE}<span class="visually-hidden">Close</span></button>
     </div>
-    <div class="game-sheet__body">${feedbackForm({ game, dateGame, playoffGame, category, context, page })}</div>`;
+    <div class="game-sheet__body">${feedbackForm({ game, dateGame, locationGame, playoffGame, category, context, page })}</div>`;
   if (!feedbackSheet.open) feedbackSheet.showModal(); // already open when picked from a day's list
   mountTurnstile(feedbackSheet.querySelector("[data-fb-form]"), API);
 }
@@ -3977,6 +3995,12 @@ async function sendFeedback(form) {
     problem = playoffScoreProblem(game, values);
     body = playoffScoreBody(game, { ...values, page, website });
     path = "/submissions/playoff-scores";
+  } else if (form.dataset.mode === "location") {
+    const game = JSON.parse(form.dataset.game);
+    const values = { where: String(data.get("where") || ""), note: String(data.get("note") || "") };
+    problem = locationProblem(game, values);
+    body = locationBody(game, { ...values, context: form.dataset.context || null, page, website });
+    path = "/submissions/feedback";
   } else if (form.dataset.mode === "date") {
     const game = JSON.parse(form.dataset.game);
     const values = { newDate: data.get("new_date"), note: String(data.get("note") || "") };
@@ -4045,6 +4069,7 @@ async function sendFeedback(form) {
 function problemFields(form, data) {
   if (form.dataset.mode === "score") return [form.elements.away, form.elements.home];
   if (form.dataset.mode === "date") return [form.elements.new_date];
+  if (form.dataset.mode === "location") return [form.querySelector("[name=where]")];
   if (form.dataset.mode === "playoff") {
     const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(String(data.get("date") || ""));
     return dateOk ? [form.elements.points_a, form.elements.points_b] : [form.elements.date];
@@ -4068,7 +4093,7 @@ function markProblem(form, fields, statusId) {
 
 function feedbackSent(form) {
   const { mode } = form.dataset;
-  track("feedback_sent", { kind: mode === "score" || mode === "playoff" ? "score" : mode === "date" ? "date" : "feedback" });
+  track("feedback_sent", { kind: mode === "score" || mode === "playoff" ? "score" : mode === "date" ? "date" : mode === "location" ? "location" : "feedback" });
   const inSheet = Boolean(form.closest("dialog"));
   const done = document.createElement("div");
   done.className = "fb-sent";
@@ -4078,6 +4103,7 @@ function feedbackSent(form) {
     score: "A moderator will check the score. Once it’s approved, the standings and odds pick it up at the next update.",
     playoff: "A moderator will check the score. Once it’s approved, the bracket picks it up at the next update.",
     date: "A moderator will check the date. Once it’s approved, the game moves to it, and the standings and odds pick it up at the next update.",
+    location: "A moderator will check where the game was played and correct it if it’s wrong.",
   }[mode] ?? "A moderator will read it. If you left an email, we may follow up."}</p>
     ${inSheet ? '<button type="button" class="fb-submit" data-sheet-close>Done</button>' : '<a href="/feedback" class="fb-again">Send something else</a>'}`;
   removeTurnstile(form);
@@ -4115,6 +4141,12 @@ document.addEventListener("click", (e) => {
   if (dateReport) {
     const d = dateReport.dataset;
     openFeedback({ dateGame: { date: d.date, away: d.away, home: d.home, joiner: d.joiner } });
+    return;
+  }
+  const locationReport = e.target.closest("[data-location-report]");
+  if (locationReport) {
+    const d = locationReport.dataset;
+    openFeedback({ locationGame: { date: d.date, away: d.away, home: d.home, joiner: d.joiner } });
     return;
   }
   const report = e.target.closest("[data-score-report]");
