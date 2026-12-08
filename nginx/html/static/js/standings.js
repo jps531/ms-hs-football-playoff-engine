@@ -151,7 +151,7 @@ export function playoffStatus(entry, clazz) {
   if (i < 0) return null;
   const next = path[i + 1];
   if (isImpossible(next.reach)) {
-    return { kind: "lost", label: `Lost in ${rounds[i].round}` };
+    return { kind: "lost", label: `Lost in ${rounds[i].round}`, round: rounds[i].round };
   }
   if (i === 0) return null; // in the bracket, first round still to play
   return { kind: "advanced", label: `Advanced to ${rounds[i].round}` };

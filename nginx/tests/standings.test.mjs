@@ -216,16 +216,16 @@ const playoffTeam = (reach) => ({
 });
 
 test("playoff run: lost in a round, advanced to the next, or state champion", () => {
-  assert.deepEqual(playoffStatus(playoffTeam([0, 0, 0, 0, 0]), 3), { kind: "lost", label: "Lost in First Round" });
-  assert.deepEqual(playoffStatus(playoffTeam([1, 0, 0, 0, 0]), 3), { kind: "lost", label: "Lost in Second Round" });
+  assert.deepEqual(playoffStatus(playoffTeam([0, 0, 0, 0, 0]), 3), { kind: "lost", label: "Lost in First Round", round: "First Round" });
+  assert.deepEqual(playoffStatus(playoffTeam([1, 0, 0, 0, 0]), 3), { kind: "lost", label: "Lost in Second Round", round: "Second Round" });
   assert.deepEqual(playoffStatus(playoffTeam([1, 1, 0.5, 0.2, 0.1]), 3), { kind: "advanced", label: "Advanced to Quarterfinals" });
   assert.deepEqual(playoffStatus(playoffTeam([1, 1, 1, 1, 0.5]), 3), { kind: "advanced", label: "Advanced to Championship Game" });
-  assert.deepEqual(playoffStatus(playoffTeam([1, 1, 1, 1, 0]), 3), { kind: "lost", label: "Lost in Championship Game" });
+  assert.deepEqual(playoffStatus(playoffTeam([1, 1, 1, 1, 0]), 3), { kind: "lost", label: "Lost in Championship Game", round: "Championship Game" });
   assert.deepEqual(playoffStatus(playoffTeam([1, 1, 1, 1, 1]), 3), { kind: "champion", label: "State Champion" });
 });
 
 test("playoff run: 5A-7A skip the second round", () => {
-  assert.deepEqual(playoffStatus(playoffTeam([null, 0, 0, 0, 0]), 6), { kind: "lost", label: "Lost in First Round" });
+  assert.deepEqual(playoffStatus(playoffTeam([null, 0, 0, 0, 0]), 6), { kind: "lost", label: "Lost in First Round", round: "First Round" });
   assert.deepEqual(playoffStatus(playoffTeam([null, 1, 0.5, 0.2, 0.1]), 6), { kind: "advanced", label: "Advanced to Quarterfinals" });
 });
 
