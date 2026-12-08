@@ -670,7 +670,7 @@ def _row_start(team: dict, pos: str) -> str:
     cls = "is-eliminated" if team.get("eliminated") else ""
     seed = settled_seed(team)
     if seed:
-        pos = f'<span class="outcome__seed"><span class="visually-hidden">Seed </span>{seed}</span>'
+        pos = f'<span class="outcome__seed">{seed}<span class="visually-hidden"> Seed</span></span>'
     return f'<tr class="{cls}"><td class="col-pos">{pos}</td>'
 
 

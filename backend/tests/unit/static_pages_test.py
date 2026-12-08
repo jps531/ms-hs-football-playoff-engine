@@ -233,7 +233,7 @@ class TestRegionBody:
         out = {**_team("Mize", 0.0), "eliminated": True}
         settled = [_team("Raleigh", 1.0, 1.0), second, out]
         body = region_body(3, 6, _region(teams=settled, remaining_games=[]), STAMP, "projected", {})
-        seed = '<td class="col-pos"><span class="outcome__seed"><span class="visually-hidden">Seed </span>2</span></td>'
+        seed = '<td class="col-pos"><span class="outcome__seed">2<span class="visually-hidden"> Seed</span></span></td>'
         assert seed in body
         assert 'class="col-odds' not in body and "table-hint" not in body and "Projected odds" not in body
         assert '<table class="standings is-settled">' in body and "final standings and seeds" in body
@@ -243,7 +243,7 @@ class TestRegionBody:
         # An open region keeps its odds; a team whose seed is settled still shows it boxed.
         racing = [_team("Raleigh", 1.0, 1.0), _team("Magee", 0.42)]
         open_body = region_body(3, 6, _region(teams=racing), STAMP, "projected", {})
-        assert 'class="col-odds' in open_body and "Seed </span>1</span>" in open_body
+        assert 'class="col-odds' in open_body and '1<span class="visually-hidden"> Seed</span>' in open_body
 
 
 def test_initials_match_the_app():

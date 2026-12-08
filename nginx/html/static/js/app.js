@@ -1051,7 +1051,7 @@ const TABLE_HINT = "Select a team to see its odds of every seed.";
  */
 function positionCell(t, position) {
   const seed = settledSeed(t);
-  return seed ? `<span class="outcome__seed"><span class="visually-hidden">Seed </span>${seed}</span>` : position;
+  return seed ? `<span class="outcome__seed">${seed}<span class="visually-hidden"> Seed</span></span>` : position;
 }
 
 /** An odds column header: the short label on screen, what it measures for screen readers and on hover. */
