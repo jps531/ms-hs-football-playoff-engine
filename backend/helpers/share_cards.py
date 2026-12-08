@@ -212,28 +212,37 @@ def meta_tags(title: str, desc: str, image_url: str, page_url: str, extra: str =
 SITE_CARD_ALT = f"{SITE_NAME}: {SITE_DESCRIPTION}"
 
 
-def class_card_alt(clazz: int) -> str:
-    """The class card (``render_class_card``)."""
+def class_card_alt(clazz: int, settled: bool = False) -> str:
+    """The class card (``render_class_card``); *settled*: every region's seeds are (:func:`classes_settled`)."""
+    if settled:
+        return f"Class {clazz}A: each region's winner, with its region record and how its season ended."
     return (
         f"Class {clazz}A: the team on top in each region race, with its region record and its chance to win the region."
     )
 
 
-def region_card_alt(clazz: int, region: int) -> str:
-    """The region card (``render_region_card``)."""
+def region_card_alt(clazz: int, region: int, settled: bool = False) -> str:
+    """The region card (``render_region_card``); *settled*: its seeds are (:func:`seeds_settled`)."""
+    if settled:
+        return f"Region {region}-{clazz}A standings and seeds, with the teams' region and overall records."
     return (
         f"Region {region}-{clazz}A standings, with the teams' region records and their chances of finishing "
         "first through fourth and of making the playoffs."
     )
 
 
-def team_card_alt(team: dict, clazz: int, region: int, mode: str) -> str:
-    """A team's card on its region page (``render_team_card``): the round chances only when it shows them."""
-    rounds = ", and its chance of reaching each playoff round" if playoff_path(team, mode, clazz) else ""
-    return (
-        f"{team['school']}, Region {region}-{clazz}A: its records and its chances of each seed and of making "
-        f"the playoffs{rounds}."
-    )
+def team_card_alt(team: dict, clazz: int, region: int, mode: str, road: list[dict] | None = None) -> str:
+    """A team's card on its region page (``render_team_card``): what it shows of its seeding odds, its odds
+    of each round and its playoff games (*road*)."""
+    parts = ["its records"]
+    if settled_seed(team) is None:
+        parts.append("its chances of each seed and of making the playoffs")
+    if playoff_path(team, mode, clazz) and bracket_odds_open([team], clazz):
+        parts.append("its chance of reaching each playoff round")
+    elif road:
+        parts.append("its playoff games")
+    listed = parts[0] + "".join(f"{' and ' if i == 1 else ', and '}{p}" for i, p in enumerate(parts[1:], 1))
+    return f"{team['school']}, Region {region}-{clazz}A: {listed}."
 
 
 def bracket_card_alt(clazz: int, season: int, picture: bool) -> str:

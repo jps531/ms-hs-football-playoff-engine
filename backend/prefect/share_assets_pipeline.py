@@ -119,6 +119,7 @@ from backend.helpers.share_cards import (
     provenance,
     region_card_alt,
     region_title,
+    seeds_settled,
     slugify,
     team_bracket_card_alt,
     team_bracket_description,
@@ -294,7 +295,7 @@ def build_share_assets(
                 f"{site_url}/static/og/{clazz}.png?v={version}",
                 f"{site_url}/standings/{clazz}a",
                 json_ld(breadcrumb_ld(site_url, class_trail(clazz))),
-                image_alt=class_card_alt(clazz),
+                image_alt=class_card_alt(clazz, classes_settled(standings)),
             ),
             class_body(clazz, standings, f"{season} season · {class_stamp}", mode, teams),
         )
@@ -351,7 +352,7 @@ def build_share_assets(
                 f"{site_url}/static/og/{name}.png?v={r_as_of:%Y%m%d}",
                 f"{site_url}/standings/{clazz}a/{region}",
                 json_ld(breadcrumb_ld(site_url, region_trail(clazz, region))),
-                image_alt=region_card_alt(clazz, region),
+                image_alt=region_card_alt(clazz, region, seeds_settled(payload["teams"])),
             )
             games = fetch(f"/games?season={season}&class={clazz}&region={region}") or []
             played = {
@@ -586,7 +587,9 @@ def _write_past_season(
         )
         _write_text(
             out_dir / "body" / f"{season}-{clazz}.html",
-            season_links(class_body(clazz, standings, plain if classes_settled(standings) else stamp, mode, teams), season),
+            season_links(
+                class_body(clazz, standings, plain if classes_settled(standings) else stamp, mode, teams), season
+            ),
         )
         pages.append((path, as_of, [image.split("?")[0]] if games and card.exists() else []))
         if games:
@@ -1380,6 +1383,7 @@ def _write_team_assets(
         if not slug:
             continue
         current.add(slug)
+        road = playoff_road(team["school"], b_games, b_results) if team["school"] in seeds else None
         jobs.append(
             ImageJob(
                 f"og/{name}/{slug}.png",
@@ -1391,7 +1395,7 @@ def _write_team_assets(
                     "stamp": stamp,
                     "mode": mode,
                     "look": (looks or {}).get(team["school"]),
-                    "road": playoff_road(team["school"], b_games, b_results) if team["school"] in seeds else None,
+                    "road": road,
                 },
             )
         )
@@ -1402,7 +1406,7 @@ def _write_team_assets(
                 description(team_description(team, clazz, region, mode)),
                 f"{site_url}/static/og/{name}/{slug}.png?v={as_of:%Y%m%d}",
                 f"{site_url}/standings/{clazz}a/{region}?team={slug}",
-                image_alt=team_card_alt(team, clazz, region, mode),
+                image_alt=team_card_alt(team, clazz, region, mode, road),
             ),
         )
     # A team that moved regions (or a renamed one) shouldn't keep a stale card here.
