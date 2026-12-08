@@ -37,13 +37,14 @@ working on the code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Design (`design/`)
 
-The 2026 interim UI briefs, in order. Each opens with its status.
+The 2026 interim UI briefs, in order, then the rules for the site's controls. Each opens with its status.
 
 | Doc | What's in it |
 |---|---|
 | [2026_INTERIM_UI_BRIEF.md](design/2026_INTERIM_UI_BRIEF.md) | The design system (§§2–7), which still governs the site. |
 | [2026_INTERIM_UI_UPDATE.md](design/2026_INTERIM_UI_UPDATE.md) | The URL shape, the bracket view and share images. |
 | [2026_INTERIM_UI_BRIEF_V3.md](design/2026_INTERIM_UI_BRIEF_V3.md) | Pre-rendered pages, the visible Elo rating, the About page's limits, labeling rules. |
+| [CONTROLS.md](design/CONTROLS.md) | Search boxes, dropdowns and the class picker: which to use where, and their words. |
 
 ## Proposals (`proposals/`)
 
