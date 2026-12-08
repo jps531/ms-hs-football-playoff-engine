@@ -3074,7 +3074,7 @@ async function renderCounties(token) {
     route.countyName = county;
     const counts = countyCounts(base, payload);
     const findable = counties.map((name) => ({ school: countyTitle(name), county: name, count: counts[name] ?? 0 }));
-    const finder = countyFinder(county ? "Go to a county" : undefined);
+    const finder = countyFinder();
     // A county in the results: its shape, shaded as on the map by its count of schools, as a team's helmet.
     const countySearch = {
       one: "county", many: "counties", meta: (item) => schoolsCount(item.count),
@@ -3367,11 +3367,11 @@ function whereOnMaps(name, sides) {
 let pickAnnounce = false;
 
 /**
- * The Counties pages' search box: the team search's field and list, for a county. On the statewide map
- * it finds one there; on a county's page it goes to another.
+ * The Counties pages' search box: the team search's field and list, for a county. Picking one opens
+ * its page, from the statewide map or another county's, so it says "Go to" (docs/design/CONTROLS.md).
  */
-function countyFinder(words = "Find a county on the map") {
-  return regionsFinder(words).replace('aria-label="Teams"', 'aria-label="Counties"');
+function countyFinder() {
+  return regionsFinder("Go to a county").replace('aria-label="Teams"', 'aria-label="Counties"');
 }
 
 /** The statewide map: a county's name and count on hover, and a click (or its list link) opens it. */
@@ -3518,7 +3518,7 @@ async function renderTimeline(token, index) {
     timeline: { follow, span: timelineSpan(seasons) },
   };
   app.innerHTML = timelinePage(route.clazz, base, seasons, {
-    controls: `<div class="regions-controls">${regionsFinder("Follow a team")}${timelineSteps()}</div>`,
+    controls: `<div class="regions-controls">${regionsFinder("Find a team on the maps")}${timelineSteps()}</div>`,
     share: shareButton("map"),
     views: mapsViews("timeline", mapsViewHrefs()),
     follow: follow?.name ?? null,
