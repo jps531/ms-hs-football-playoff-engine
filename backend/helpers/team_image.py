@@ -243,12 +243,13 @@ def _result(page: _Page, x: float, y0: float, w: float, h: float, school: str, s
     lines = _wrap(d, opponent, font, inner - jw)
     for k, line in enumerate(lines[:2]):
         d.text((cx + jw, y0 + 96 + 34 * k), line, font=font, fill=t.text, anchor="ls")
-    # From the bottom up: the W or L, the scores over it, and the helmets as large as the rest allows.
+    # From the bottom up: the W or L, the scores over it, and the helmets, one size in every box: the
+    # largest that fits under an opponent's name on two lines.
     letter_base = y0 + h - 26
     score_base = letter_base - 66
-    top = y0 + 116 + 34 * (min(len(lines), 2) - 1)
-    hh = round(min((inner / 2 - 6) * 136 / 160, score_base - 52 - top))
+    hh = round(min((inner / 2 - 6) * 136 / 160, score_base - 52 - (y0 + 150)))
     hw = round(hh * 160 / 136)
+    top = score_base - 52 - hh
     sides = [(opponent, school), (school, opponent)] if _home_last(step, season) else [(school, opponent), (opponent, school)]
     scores = {school: step["score_for"], opponent: step["score_against"]}
     winner = school if won else opponent

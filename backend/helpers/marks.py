@@ -248,12 +248,15 @@ def facing_helmet(team: dict | None, width: int, height: int, facing: str, pale_
     colors = team_colors(team)
     if not colors:
         return None
-    side = min(width, height)
-    icon = helmet(colors[0], colors[1], side, pale_edge)
+    # Cropped to its outline and fit to the same box as artwork, so it's drawn as large as the helmet it faces.
+    icon = helmet(colors[0], colors[1], 2 * max(width, height), pale_edge)
+    icon = icon.crop(icon.getbbox() or (0, 0, icon.width, icon.height))
     if facing == "left":
         icon = icon.transpose(Image.FLIP_LEFT_RIGHT)
+    scale = min(width / icon.width, height / icon.height)
+    icon = icon.resize((max(1, round(icon.width * scale)), max(1, round(icon.height * scale))), Image.LANCZOS)
     out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    out.alpha_composite(icon, ((width - side) // 2, (height - side) // 2))
+    out.alpha_composite(icon, ((width - icon.width) // 2, (height - icon.height) // 2))
     return out
 
 
