@@ -734,9 +734,18 @@ async function loadTeamSearch(season) {
 // The page's provenance line doubles as its controls: which season, through
 // which week, and which odds mode. Cards repeat it as plain text.
 
+/** A choice in a sentence: words with a dotted underline (docs/design/CONTROLS.md#dropdowns). */
 function select(name, label, options, selected) {
-  const opts = options.map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(selected) ? " selected" : ""}>${esc(o.label)}</option>`);
-  return `<label class="inline-select"><span class="visually-hidden">${esc(label)}</span><select data-control="${name}">${opts.join("")}</select></label>`;
+  return `<label class="inline-select"><span class="visually-hidden">${esc(label)}</span><select data-control="${name}">${optionsHtml(options, selected)}</select></label>`;
+}
+
+/** A choice on its own, beside a field: a box, like Compare's (docs/design/CONTROLS.md#dropdowns). */
+function boxSelect(name, label, options, selected) {
+  return `<label><span class="visually-hidden">${esc(label)}</span><select class="select-box" data-control="${name}">${optionsHtml(options, selected)}</select></label>`;
+}
+
+function optionsHtml(options, selected) {
+  return options.map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(selected) ? " selected" : ""}>${esc(o.label)}</option>`).join("");
 }
 
 /** What the controls line shows, for the context bar: { week, date }. */
@@ -2974,7 +2983,7 @@ async function renderRegions(token) {
     route.teamName = follow?.name ?? null;
     regionsState = { clazz: route.clazz, season: option.season, option, payload, picked, teamClasses: new Set(row ? [row.class] : []) };
     const seasons = index.options.length > 1
-      ? select("regions-season", "Seasons", index.options.map((o) => ({ value: o.season, label: o.label })), option.season)
+      ? boxSelect("regions-season", "Seasons", index.options.map((o) => ({ value: o.season, label: o.label })), option.season)
       : "";
     const finder = regionsFinder("Find a team on the map");
     app.innerHTML = regionsPage(route.clazz, base, payload, index.current_season, {
@@ -3051,7 +3060,7 @@ async function renderCounties(token) {
     if (token !== renderToken) return;
     route.season = option.season === index.default ? null : option.season;
     const seasons = index.options.length > 1
-      ? select("regions-season", "Seasons", index.options.map((o) => ({ value: o.season, label: o.label })), option.season)
+      ? boxSelect("regions-season", "Seasons", index.options.map((o) => ({ value: o.season, label: o.label })), option.season)
       : "";
     const counties = [...base.counties].map((c) => c.name);
     const county = route.county ? counties.find((name) => countiesPath(name) === countiesPath(route.county)) ?? null : null;
