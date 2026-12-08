@@ -1,7 +1,7 @@
 # Controls: search boxes, dropdowns and the class picker
 
-> **Status (December 2026):** decided on 8 December 2026. The rules below are how these controls work
-> from now on; [Not yet following these](#not-yet-following-these) lists what still has to change.
+> **Status (December 2026):** decided on 8 December 2026, and the site follows it. The rules below are
+> how these controls work from now on.
 > This adds to §5 of [2026_INTERIM_UI_BRIEF.md](2026_INTERIM_UI_BRIEF.md), including what's been added
 > to §5.6's class picker since.
 
@@ -63,10 +63,3 @@ Two other things choose a class without being the class picker:
 - **Maps → Compare**, each map's class: a box (see [Dropdowns](#dropdowns)), because it's one map's
   setting, not the page's.
 - **The front page and the 404 page**: rows of 1A–7A links, a list of places to go.
-
-## Not yet following these
-
-- The Season and county maps' season is in words (`.inline-select`) beside the search box; it should be
-  a box (`.select-box`).
-
-Take each line out in the PR that fixes it.
