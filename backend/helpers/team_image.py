@@ -27,6 +27,7 @@ from backend.helpers.region_image import (
     _conditions,
     _footer,
     _Page,
+    _position,
     _records,
     _rule,
     _standings_column,
@@ -43,6 +44,7 @@ from backend.helpers.share_cards import (
     format_pct,
     mode_odds,
     position_labels,
+    seeds_settled,
     standing_positions,
 )
 from backend.helpers.static_pages import game_date, insight_cards, outcome_cards
@@ -282,12 +284,15 @@ def _ladder(page: _Page, top: float, rounds: list[dict], road: list[dict]) -> fl
 
 
 def _strip(page: _Page, x: float, top: float, bottom: float, payload: dict, team: str, mode: str) -> float:
-    """The region's standings in one column, the team's row marked: position, team, region record, playoff odds."""
+    """The region's standings in one column, the team's row marked: position, team, region record, playoff odds.
+    Once every seed is settled, the seeds show boxed and the odds are left out."""
     d, t = page.draw, page.t
     ordered = display_order(payload["teams"])
     positions = position_labels(standing_positions(ordered))
+    settled = seeds_settled(ordered)
     page.label(x, top + 30, "Region standings", 26)
-    page.label(x + COL_W, top + 30, "Playoffs", 20, anchor="rs")
+    if not settled:
+        page.label(x + COL_W, top + 30, "Playoffs", 20, anchor="rs")
     y = top + 48
     row_h = max(62.0, min(104.0, (bottom - y - 20) / max(1, len(ordered))))
     after_team = False
@@ -300,14 +305,16 @@ def _strip(page: _Page, x: float, top: float, bottom: float, payload: dict, team
             _rule(page, y, x, x + COL_W)
         after_team = row["school"] == team
         out = row.get("eliminated")
-        d.text((x, mid), pos, font=_inter(28, 600), fill=t.text_2, anchor="lm")
+        _position(page, x, mid, row, pos, 28, raised=row["school"] == team and t.edge is not None)
         page.mark(row["school"], x + 54, mid, 40)
         reg, _ = _records(row)
         right = x + COL_W
-        d.text((right - 140, mid), reg, font=_inter(30, 600), fill=t.text_2 if out else t.text, anchor="rm")
-        name = fit(d, row["school"], _inter(32, 600), right - 140 - 80 - (x + 106))
+        reg_right = right if settled else right - 140
+        d.text((reg_right, mid), reg, font=_inter(30, 600), fill=t.text_2 if out else t.text, anchor="rm")
+        name = fit(d, row["school"], _inter(32, 600), reg_right - 80 - (x + 106))
         d.text((x + 106, mid), name, font=_inter(32, 600), fill=t.text_2 if out else t.text, anchor="lm")
-        page.pill(right, mid, mode_odds(row, "p_playoffs", mode), 116, 46, 26)
+        if not settled:
+            page.pill(right, mid, mode_odds(row, "p_playoffs", mode), 116, 46, 26)
         y += row_h
     return y
 
@@ -351,7 +358,8 @@ def render_team_season(
         bx += page.badge(bx, top + 44, kind, label, 26) + 12
     top += 90
     bottom = _footer(page, stamp)
-    top = _odds_row(page, top, team, mode)
+    if not seeds_settled(payload["teams"]):  # once they're settled, its seed shows boxed in the standings
+        top = _odds_row(page, top, team, mode)
     ladder_top = bottom - LADDER_H - 20
     played, to_play = team_games(school, games)
     ends = _schedule(page, PAD, top + 20, ladder_top - 30, played, to_play)
@@ -366,7 +374,7 @@ def render_team_season(
         page.label(PAD, ladder_top + 30, "Playoffs", 26)
         page.draw.text(
             (PAD, ladder_top + 110),
-            "Eliminated from the playoffs",
+            "Missed the playoffs" if complete else "Eliminated from the playoffs",
             font=_inter(40, 600),
             fill=page.t.text_2,
             anchor="ls",
