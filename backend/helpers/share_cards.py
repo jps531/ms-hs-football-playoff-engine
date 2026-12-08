@@ -510,8 +510,8 @@ _TABLE_BOTTOM = HEIGHT - PAD - 48
 def _table(
     draw,
     top: float,
-    rows: list[tuple[str | int, str, str, list[float]]],
-    record_header: str,
+    rows: list[tuple[str | int, str, str | tuple[str, str], list[float]]],
+    record_header: str | tuple[str, str],
     odds_headers: list[str],
     name_x: float,
     row_h: float = 56,
@@ -519,7 +519,8 @@ def _table(
     gap: float = 10,
 ) -> None:
     """Rows of (label, name, record, [odds...]) under small column headers, odds columns on the right. A label
-    that's a number is a settled seed, drawn boxed as the page draws it."""
+    that's a number is a settled seed, drawn boxed as the page draws it. Records and their header may be
+    pairs (region, overall): two record columns."""
     right = WIDTH - PAD
     widths = pill_widths or [118] * len(odds_headers)
     # Right edge of each odds column, last one flush with the margin.
@@ -530,7 +531,10 @@ def _table(
         edge -= w + gap
     record_right = edge + gap - 32
     small = _nippo(17)
-    _tracked(draw, (record_right, top), record_header, small, TEXT_2, 1.6, anchor="rs")
+    headers = record_header if isinstance(record_header, tuple) else (record_header,)
+    record_rights = [record_right - 150 * (len(headers) - 1 - i) for i in range(len(headers))]
+    for header, r in zip(headers, record_rights, strict=True):
+        _tracked(draw, (r, top), header, small, TEXT_2, 1.6, anchor="rs")
     header_font, tracking = small, 1.6
     if any(_tracked_width(draw, h, small, 1.6) > w + gap - 6 for h, w in zip(odds_headers, widths, strict=True)):
         header_font, tracking = _nippo(15), 0.8
@@ -550,15 +554,17 @@ def _table(
             draw.text((PAD + 18, middle), str(label), font=_inter(24, 600), fill=TEXT, anchor="mm")
         else:
             draw.text((PAD, middle), label, font=_inter(26, 500), fill=TEXT_2, anchor="lm")
-        record_w = draw.textlength(record, font=record_font)
+        records = record if isinstance(record, tuple) else (record,)
+        record_w = draw.textlength(records[0], font=record_font)
         draw.text(
             (name_x, middle),
-            fit(draw, name, name_font, record_right - record_w - 28 - name_x),
+            fit(draw, name, name_font, record_rights[0] - record_w - 28 - name_x),
             font=name_font,
             fill=TEXT,
             anchor="lm",
         )
-        draw.text((record_right, middle), record, font=record_font, fill=TEXT, anchor="rm")
+        for text, r, color in zip(records, record_rights, (TEXT, TEXT_2), strict=False):
+            draw.text((r, middle), text, font=record_font, fill=color, anchor="rm")
         for col_right, w, p in zip(rights, widths, odds, strict=True):
             _odds_pill(draw, col_right, middle, p, w, pill_h, pill_size)
         y += row_h
@@ -654,7 +660,7 @@ def render_region_card(clazz: int, region: int, payload: dict, stamp: str, mode:
         (
             settled_seed(t) or positions[i],
             t["school"],
-            _region_record(t),
+            (_region_record(t), _records(t)[0]) if settled else _region_record(t),
             [mode_odds(t, k, mode) for k in keys],
         )
         for i, t in enumerate(shown)
@@ -663,7 +669,7 @@ def render_region_card(clazz: int, region: int, payload: dict, stamp: str, mode:
         draw,
         top,
         rows,
-        "REGION",
+        ("REGION", "OVERALL") if settled else "REGION",
         [] if settled else ["1ST", "2ND", "3RD", "4TH", "PLAYOFFS"],
         PAD + 56,  # room for a tied position, "T-2"
         row_h,
@@ -937,10 +943,17 @@ def _pill_row(draw: ImageDraw.ImageDraw, top: float, label: str, cells: list[tup
 
 
 def render_team_card(
-    clazz: int, region: int, team: dict, stamp: str, mode: str, look: dict | None = None
+    clazz: int,
+    region: int,
+    team: dict,
+    stamp: str,
+    mode: str,
+    look: dict | None = None,
+    road: list[dict] | None = None,
 ) -> Image.Image:
     """A team's card: name (and helmet, from *look*, its ``/teams`` entry), records and status, seeding odds,
-    and its odds of reaching each playoff round.
+    and its odds of reaching each playoff round; once its run through the bracket is over, its playoff
+    games instead (*road*, ``region_image.playoff_road``), with the trophy for a state champion.
 
     *team* is one entry of the API's region standings response.
     """
@@ -981,8 +994,31 @@ def render_team_card(
     path = playoff_path(team, mode, clazz)
     if path and bracket_odds_open([team], clazz):
         _pill_row(draw, row_top, "Chance of reaching each round", [(label, p) for _, label, p in path])
+    elif road:
+        _road_rows(img, draw, row_top, road)
     _footer(img, stamp)
     return img
+
+
+def _road_rows(img: Image.Image, draw: ImageDraw.ImageDraw, top: float, road: list[dict]) -> None:
+    """A finished playoff run under its title (baseline *top*): each round and its result, as the region's
+    image lists them (``region_image.road_steps``), with the trophy at the right after a won final."""
+    from backend.helpers.bracket_image import trophy  # it imports this module
+    from backend.helpers.region_image import CHAMPION_STEP, road_steps
+
+    steps = road_steps(road)
+    draw.text((PAD, top), "Playoffs", font=_nippo(30), fill=TEXT, anchor="ls")
+    room = _TABLE_BOTTOM - (top + 16)
+    row_h = min(40, room / max(1, len(steps)))
+    size = 26 if row_h >= 36 else 22
+    text_x = PAD + max(draw.textlength(label, font=_inter(size, 500)) for label, _ in steps) + 28
+    for k, (label, text) in enumerate(steps):
+        base = top + 16 + row_h * (k + 1) - (row_h - size) / 2
+        draw.text((PAD, base), label, font=_inter(size, 500), fill=TEXT_2, anchor="ls")
+        draw.text((text_x, base), text, font=_inter(size, 600), fill=TEXT, anchor="ls")
+    if steps and steps[-1][1] == CHAMPION_STEP:
+        cup = trophy(round(min(room + 30, 230)))
+        img.paste(cup, (round(WIDTH - PAD - 40 - cup.width), round(top - 20)), cup)
 
 
 # ---------------------------------------------------------------- brackets

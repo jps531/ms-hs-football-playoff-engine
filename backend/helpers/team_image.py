@@ -47,7 +47,7 @@ from backend.helpers.share_cards import (
     seeds_settled,
     standing_positions,
 )
-from backend.helpers.static_pages import game_date, insight_cards, outcome_cards
+from backend.helpers.static_pages import championship_home, game_date, insight_cards, outcome_cards
 
 ODDS_KEYS = (("p1", "1st"), ("p2", "2nd"), ("p3", "3rd"), ("p4", "4th"), ("p_playoffs", "Playoffs"))
 
@@ -220,10 +220,57 @@ def score_size(d, letter: str, score: str, width: float) -> int:
     return 28
 
 
-def _ladder(page: _Page, top: float, rounds: list[dict], road: list[dict]) -> float:
+def _home_last(step: dict, season: int) -> bool:
+    """Whether the team is drawn on the right of its game, as the home team is in a game's pop-up; in the
+    championship, at a neutral site, the designated home team is (``static_pages.championship_home``)."""
+    if step.get("where") == "neutral":
+        return step.get("side") == championship_home(season)
+    return step.get("where") == "home"
+
+
+def _result(page: _Page, x: float, y0: float, w: float, h: float, school: str, step: dict, season: int) -> None:
+    """A played round as a game's pop-up shows it: "vs"/"at" and the opponent, the two helmets facing each
+    other (the home team's on the right), each team's score under its helmet in Nippo (the loser's
+    dimmed), and a green W or red L under them."""
+    d, t = page.draw, page.t
+    won = step["kind"] == "won"
+    opponent = step["opponent"]
+    joiner = "at" if step.get("where") == "away" else "vs"
+    cx, inner = x + 22, w - 44
+    font, jfont = _inter(28, 600), _inter(28, 500)
+    jw = d.textlength(f"{joiner} ", font=jfont)
+    d.text((cx, y0 + 96), joiner, font=jfont, fill=t.text_2, anchor="ls")
+    lines = _wrap(d, opponent, font, inner - jw)
+    for k, line in enumerate(lines[:2]):
+        d.text((cx + jw, y0 + 96 + 34 * k), line, font=font, fill=t.text, anchor="ls")
+    # From the bottom up: the W or L, the scores over it, and the helmets as large as the rest allows.
+    letter_base = y0 + h - 26
+    score_base = letter_base - 66
+    top = y0 + 116 + 34 * (min(len(lines), 2) - 1)
+    hh = round(min((inner / 2 - 6) * 136 / 160, score_base - 52 - top))
+    hw = round(hh * 160 / 136)
+    sides = [(opponent, school), (school, opponent)] if _home_last(step, season) else [(school, opponent), (opponent, school)]
+    scores = {school: step["score_for"], opponent: step["score_against"]}
+    winner = school if won else opponent
+    for k, ((team, other), facing) in enumerate(zip(sides, ("right", "left"), strict=True)):
+        mid_x = cx + inner / 4 + k * inner / 2
+        page.helmet(team, other, mid_x, top, hw, hh, facing)
+        if scores[team] is not None:
+            d.text(
+                (mid_x, score_base), str(scores[team]), font=_nippo(56),
+                fill=t.text if team == winner else t.text_2, anchor="ms",
+            )
+    d.text(
+        (x + w / 2, letter_base), "W" if won else "L", font=_nippo(56),
+        fill="#137252" if won else "#B91C1C", anchor="ms",
+    )
+
+
+def _ladder(page: _Page, top: float, rounds: list[dict], road: list[dict], school: str, season: int) -> float:
     """The team's road through the bracket, one box per round, left to right like a bracket: a played
-    round's result, the next game's opponent and who hosts, and each round ahead with the chance of
-    reaching it and of hosting it; the trophy in the last box for a state champion. Returns its bottom."""
+    round's game (:func:`_result`), the next game's opponent and who hosts, and each round ahead with the
+    chance of reaching it and of hosting it; the trophy in the last box for a state champion. Returns its
+    bottom."""
     d, t = page.draw, page.t
     page.label(PAD, top + 30, "Playoffs", 26)
     by_round = {r["round"]: r for r in road}
@@ -249,18 +296,7 @@ def _ladder(page: _Page, top: float, rounds: list[dict], road: list[dict]) -> fl
             page.img.paste(cup, (round(x + (w - cup.width) / 2), round(y0 + 70)), cup)
             continue
         if played and played["kind"] in ("won", "lost"):
-            won = played["kind"] == "won"
-            letter = "W" if won else "L"
-            colour = "#137252" if won else "#B91C1C"
-            if played["score_for"] is not None and played["score_against"] is not None:
-                score = f"{played['score_for']}\u2013{played['score_against']}"
-                size = score_size(d, letter, score, inner)
-                lw = d.textlength(letter, font=_inter(size + 4, 700)) + 14
-                d.text((cx + lw, y0 + 150), score, font=_inter(size, 700), fill=t.text, anchor="ls")
-            else:
-                size = 56
-            d.text((cx, y0 + 150), letter, font=_inter(size + 4, 700), fill=colour, anchor="ls")
-            _opponent_lines(page, cx, y0 + 226, inner, "vs" if won else "to", played["opponent"])
+            _result(page, x, y0, w, h, school, played, season)
             continue
         if played and played["kind"] == "next":
             joiner = "at" if played["where"] == "away" else "vs"
@@ -369,7 +405,7 @@ def render_team_season(
     in_running = not (team.get("eliminated") and not team.get("clinched"))
     rounds = playoff_rounds(team, mode, clazz) if in_running else []
     if rounds:
-        _ladder(page, ladder_top, rounds, road or [])
+        _ladder(page, ladder_top, rounds, road or [], school, season)
     else:
         page.label(PAD, ladder_top + 30, "Playoffs", 26)
         page.draw.text(

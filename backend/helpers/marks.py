@@ -238,6 +238,25 @@ def helmet_art(url: str, size: int, height: int | None = None) -> Image.Image | 
     return out
 
 
+def facing_helmet(team: dict | None, width: int, height: int, facing: str, pale_edge: str) -> Image.Image | None:
+    """*team*'s helmet facing *facing* ("right" or "left"), fit inside *width* by *height* (RGBA), as a game's
+    pop-up draws its two teams (components.js's ``matchupHelmets``): its artwork for that side, else a
+    helmet in its colors turned that way; None when it has neither (draw its initials)."""
+    url = (team or {}).get(f"helmet_{facing}_url")
+    if url and (art := helmet_art(url, width, height)) is not None:
+        return art
+    colors = team_colors(team)
+    if not colors:
+        return None
+    side = min(width, height)
+    icon = helmet(colors[0], colors[1], side, pale_edge)
+    if facing == "left":
+        icon = icon.transpose(Image.FLIP_LEFT_RIGHT)
+    out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    out.alpha_composite(icon, ((width - side) // 2, (height - side) // 2))
+    return out
+
+
 def team_icon(team: dict | None, size: int, pale_edge: str) -> Image.Image | None:
     """*team*'s mark, *size* px square (RGBA): its helmet artwork, else a helmet in its colors; None when
     it has neither (draw its initials)."""

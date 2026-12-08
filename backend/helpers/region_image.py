@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from PIL import Image, ImageDraw
 
 from backend.helpers.bracket_image import THEMES, Theme, team_icon, trophy
+from backend.helpers.marks import facing_helmet
 from backend.helpers.certainty import CERTAIN_EPS
 from backend.helpers.share_cards import (
     SITE_HOST,
@@ -49,6 +50,7 @@ from backend.helpers.static_pages import (
     margin_text,
     region_path,
     remaining_games,
+    team_in_game,
     tie_heading,
 )
 
@@ -82,6 +84,19 @@ class _Page:
         t = THEMES[theme]
         img = Image.new("RGB", size, t.bg)
         return cls(img, smooth_draw(img), t, teams)
+
+    def helmet(self, school: str, opponent: str, cx: float, top: float, w: int, h: int, facing: str) -> None:
+        """*school*'s helmet in its game against *opponent*, facing *facing*, *w* by *h* centered on *cx*
+        (``matchupHelmets``); its initials in a circle when it has no helmet."""
+        icon = facing_helmet(team_in_game(self.teams, school, opponent), w, h, facing, self.t.pale_edge)
+        if icon is not None:
+            self.img.paste(icon, (round(cx - w / 2), round(top)), icon)
+            return
+        size = min(w, h) * 0.8
+        mid = top + h / 2
+        self.draw.ellipse((cx - size / 2, mid - size / 2, cx + size / 2, mid + size / 2), fill=self.t.rule)
+        font = _inter(round(size * 0.4), 600)
+        self.draw.text((cx, mid), initials(school), font=font, fill=self.t.text_2, anchor="mm")
 
     def mark(self, school: str, x: float, mid: float, size: int) -> None:
         """A team's helmet (its artwork, else one in its colors), or its initials in a circle when it has neither."""
@@ -365,10 +380,11 @@ def region_seeds(payload: dict) -> dict[str, int]:
 
 def playoff_road(team: str, games: list[dict], results: dict) -> list[dict]:
     """A team's playoff games, played then the next while it's still in: [{round, kind, opponent,
-    score_for, score_against, where}], kind "won", "lost" or "next"; *where* (for the next game) is
-    "home", "away" or "neutral" when it's certain who hosts, else None. A won "Championship Game" is
-    the title. *games* are the class's ``/bracket/matchups`` games, *results* the played ones
-    (``static_pages.layout_results``)."""
+    score_for, score_against, where, side}], kind "won", "lost" or "next"; *where* is "home", "away" or
+    "neutral" when it's certain who hosts (or hosted), else None; *side* is the team's side of the game,
+    "a" or "b" (for the championship's designated home team, ``static_pages.championship_home``). A won
+    "Championship Game" is the title. *games* are the class's ``/bracket/matchups`` games, *results* the
+    played ones (``static_pages.layout_results``)."""
     road = []
     for g in sorted(games, key=lambda g: (_round_index(g), g["id"])):
         res = results.get(g["id"])
@@ -379,14 +395,17 @@ def playoff_road(team: str, games: list[dict], results: dict) -> list[dict]:
                 if won
                 else (res.get("loser_score"), res.get("winner_score"))
             )
+            opponent = res["loser"] if won else res["winner"]
+            played_side = next((k for k in ("a", "b") if locked_team(g[f"side_{k}"]) == team), None)
             road.append(
                 {
                     "round": g["round"],
                     "kind": "won" if won else "lost",
-                    "opponent": res["loser"] if won else res["winner"],
+                    "opponent": opponent,
                     "score_for": mine,
                     "score_against": theirs,
-                    "where": None,
+                    "where": _hosts(g, team, opponent) if opponent else None,
+                    "side": played_side,
                 }
             )
             if not won:
@@ -403,6 +422,7 @@ def playoff_road(team: str, games: list[dict], results: dict) -> list[dict]:
                     "score_for": None,
                     "score_against": None,
                     "where": _hosts(g, team, opponent),
+                    "side": side.removeprefix("side_"),
                 }
             )
             break
