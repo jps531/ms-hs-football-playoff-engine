@@ -21,8 +21,8 @@ an API field or a doc that says something untrue is a bug, whatever its size:
 
 - **One topic per PR.** A fix found along the way that's off topic gets its own PR.
 - **CI must be green** before merging (`.github/workflows/ci.yml`): lint, the
-  Python and JavaScript tests, both compose files, the image builds, and nginx's
-  config. Run the same locally first:
+  Python and JavaScript tests, both compose files, the image builds, nginx's
+  config, and the browser checks (below). Run the same locally first:
 
   ```
   uv run --frozen ruff check backend
@@ -54,6 +54,35 @@ on by default: branch coverage of `backend/helpers/`, except `database_helpers.p
 and `web_helpers.py`. The Prefect pipelines and the API (`backend/api/`), which
 need a live database or Prefect, are left out (`[tool.coverage]`). For a
 browsable report: `uv run pytest --cov-report=html`, then open `htmlcov/index.html`.
+
+**Browser checks.** CI's `browser` job opens every page in
+`nginx/tests/browser/site_fixtures.py` (`PAGES`) in Chromium, at a 320px phone, a 390px phone and
+a computer, in light and dark. The pages come from the site's nginx image with the real
+`nginx.conf`; the API's answers come from responses recorded from the live site
+(`nginx/tests/browser/fixtures/api.json.gz`), and the page's clock is set to when they were recorded.
+A page fails on an error in the page, a request nothing was recorded for, a serious or critical
+problem [axe-core](https://github.com/dequelabs/axe-core) finds, sideways scrolling, no team search
+in the header, or a header that starts somewhere else than on the other pages; and no two pages may
+share a title. `test_pages.py` has the details.
+
+To run them locally, you need Docker, Node and Playwright's Chromium (`uv run playwright install
+chromium`). Run `npm ci --prefix nginx/tests/browser`, start nginx as the job's "Serve the site"
+step does, then:
+
+```
+uv run pytest nginx/tests/browser -q -p no:cacheprovider -o addopts=""
+```
+
+When a new page or a change asks the API for something not recorded, add the page to `PAGES` if it's
+new, and record again. This visits the live site, GET requests only, with analytics blocked, so the
+visits aren't counted:
+
+```
+uv run python scripts/record_site_fixtures.py
+```
+
+The checks stop at once if the browser reaches the live site and not your nginx (a proxy can
+send it there).
 
 **Docstrings.** Every module, class and function in `backend/` has one, tests and
 nested helpers included. To check (`-v 3` lists anything missing):

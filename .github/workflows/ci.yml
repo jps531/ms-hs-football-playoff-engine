@@ -1,7 +1,8 @@
 # Checks every pull request (Dependabot's included) and every push to main:
-# the tests, lint, and that the Docker images still build and nginx still
-# accepts its config. A Dependabot upgrade that breaks any of them shows up
-# as a red check on its PR instead of on the server.
+# the tests, lint, that the Docker images still build and nginx still
+# accepts its config, and the browser checks on every page. A Dependabot
+# upgrade that breaks any of them shows up as a red check on its PR instead
+# of on the server.
 name: CI
 
 on:
@@ -76,3 +77,44 @@ jobs:
             -v "$PWD/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
             -v "$PWD/ci-cert:/etc/letsencrypt/live/mshsfootball.com:ro" \
             "$image" nginx -t
+
+  # Every reader-facing page, through the real nginx.conf and the site's nginx image, against API
+  # responses recorded from the live site (nginx/tests/browser/test_pages.py says what fails a page).
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+      - name: Install (exactly as locked)
+        run: uv sync --frozen --python 3.11
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: axe-core (exactly as locked)
+        run: npm ci --prefix nginx/tests/browser
+      - name: Chromium for Playwright
+        run: uv run --frozen playwright install --with-deps chromium
+      - name: Serve the site with the real nginx.conf
+        run: |
+          mkdir -p ci-cert && openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=ci \
+            -keyout ci-cert/privkey.pem -out ci-cert/fullchain.pem 2>/dev/null
+          uv run --frozen python nginx/tests/browser/site_fixtures.py share ci-share
+          image=$(sed -n 's/^ *image: \(nginx:[^ ]*\)$/\1/p' docker-compose.yml)
+          docker run -d --name site --network host --add-host api:127.0.0.1 --add-host prefect-server:127.0.0.1 \
+            -v "$PWD/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$PWD/nginx/html:/usr/share/nginx/html:ro" \
+            -v "$PWD/ci-share:/usr/share/nginx/share:ro" \
+            -v "$PWD/ci-cert:/etc/letsencrypt/live/mshsfootball.com:ro" \
+            "$image"
+          for i in $(seq 30); do curl -sk -o /dev/null https://127.0.0.1/about && exit 0; sleep 1; done
+          docker logs site; exit 1
+      - name: Browser checks
+        run: uv run --frozen pytest nginx/tests/browser -q -p no:cacheprovider -o addopts=""
+      - name: nginx's log, if they failed
+        if: failure()
+        run: docker logs site 2>&1 | tail -200
