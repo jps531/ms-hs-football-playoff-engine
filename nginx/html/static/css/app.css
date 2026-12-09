@@ -1362,11 +1362,7 @@ dialog.game-sheet .bteam .odds { margin-left: auto; }
   display: grid; gap: 6px; justify-items: center; text-align: center;
 }
 .tfinal__venue { font-size: 13px; line-height: 18px; color: var(--text-secondary); }
-/* On phones the rounds condense and the final can sit at the bottom of its column: leave room for its
-   note, which the strip would otherwise cut off. */
-@media (max-width: 48em) {
-  .tcol__body:has(.tfinal) { margin-bottom: 84px; }
-}
+/* The room under its column, when the final sits at the bottom, is set in app.js (layoutTree). */
 /* "Projected champion:" with its trophy, then the team and its chance: two lines under the bracket's
    narrow card, one where there's room. */
 .champ-line { font-size: 13px; line-height: 18px; color: var(--text-secondary); }

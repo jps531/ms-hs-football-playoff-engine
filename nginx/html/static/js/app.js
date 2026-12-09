@@ -1851,6 +1851,15 @@ function layoutTree() {
   const { centers, height } = treeLayout(cols, focus, PITCH, CARD_H);
   slots.forEach((col, r) => col.forEach((el, i) => { el.style.transform = `translateY(${centers[r][i] - CARD_H / 2}px)`; }));
   for (const b of bodies) b.style.height = `${height}px`;
+  // The final's note (where it's played, the projected champion) hangs under its card, out of the flow:
+  // leave room under the column only for as much of it as reaches past the bottom (on phones, once the
+  // rounds condense), so no gap sits under the bracket otherwise.
+  bodies.forEach((b, r) => {
+    const note = b.querySelector(".tfinal");
+    const i = note ? slots[r].indexOf(note.closest(".tslot")) : -1;
+    const over = i < 0 ? 0 : centers[r][i] + CARD_H / 2 + note.offsetTop - CARD_H + note.offsetHeight - height;
+    b.style.marginBottom = over > 0 ? `${Math.ceil(over)}px` : "";
+  });
 
   const path = bracketData.path;
   const plain = [];
