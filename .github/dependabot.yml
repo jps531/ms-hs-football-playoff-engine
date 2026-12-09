@@ -68,3 +68,9 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # axe-core, for the browser checks (nginx/tests/browser)
+  - package-ecosystem: "npm"
+    directory: "/nginx/tests/browser"
+    schedule:
+      interval: "monthly"

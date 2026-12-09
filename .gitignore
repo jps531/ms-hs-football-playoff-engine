@@ -68,3 +68,4 @@ scripts/*.csv
 backend/assets/fonts/[Nn]ippo*
 nginx/html/static/fonts/[Nn]ippo*
 .deployed-image-tag
+nginx/tests/browser/node_modules/
