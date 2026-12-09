@@ -73,16 +73,34 @@ step does, then:
 uv run pytest nginx/tests/browser -q -p no:cacheprovider -o addopts=""
 ```
 
-When a new page or a change asks the API for something not recorded, add the page to `PAGES` if it's
-new, and record again. This visits the live site, GET requests only, with analytics blocked, so the
-visits aren't counted:
-
-```
-uv run python scripts/record_site_fixtures.py
-```
-
 The checks stop at once if the browser reaches the live site and not your nginx (a proxy can
 send it there).
+
+**Adding to the browser checks.**
+
+- **A new page goes in once it's live:** in a PR of its own after the deploy, add it to `PAGES` and
+  record again. The recorder reads only the live site, so a page can't be recorded before then.
+  Until it's in, the PR that adds the page says it isn't checked yet.
+- **Record again** when a page fails with "not recorded: …" or the API's answers change shape, not
+  on a schedule: the page's clock is set to when the recording was made, so old data still reads as
+  it did. A new recording is a commit of its own, and the PR description gives its date.
+- **The recording comes only from the recorder.** It visits the live site with GET requests only,
+  and with analytics blocked so the visits aren't counted:
+
+  ```
+  uv run python scripts/record_site_fixtures.py
+  ```
+
+- **A failing check is fixed, not switched off.** Leaving out a page, a size or an axe rule needs
+  a reason, in a comment beside it and in the PR description.
+- **Tests that click through something** (a dialog, the feedback form, the search box) go in a
+  file of their own in `nginx/tests/browser`, at one size, and check what happens, rather than
+  repeating every size and scheme.
+- **Keep the job shorter than `tests`.** The `browser` job runs alongside the `tests` job, so while
+  it's the shorter of the two it doesn't make CI any longer. Each page in `PAGES` is 6 visits,
+  about 9 seconds in CI (in December 2026, 90 visits took 2 minutes 16 seconds; the whole job took
+  3 minutes 22 seconds, and `tests` took 8 minutes 25 seconds). If it gets close, split the run
+  rather than drop pages.
 
 **Docstrings.** Every module, class and function in `backend/` has one, tests and
 nested helpers included. To check (`-v 3` lists anything missing):
