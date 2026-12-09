@@ -1087,6 +1087,8 @@ details.scenario-group[open] > summary { margin-bottom: 6px; }
 
 .bracket-head { padding-bottom: 16px; }
 .bracket-head .focus-note { margin-top: 12px; }
+/* How to use the bracket, under it. */
+.bracket-how { margin: 12px 0 0; }
 
 /* North / South / Both: a segmented control like the class scrubber. */
 .half-control {
@@ -1206,6 +1208,12 @@ body.is-wide .page > :not(#bracket-host), body:has(.bracket-head) .page > :not(#
     cursor: pointer;
   }
   .round-tabs__item[aria-current="true"] { border-color: var(--text-primary); color: var(--text-primary); }
+  /* North | South and the round buttons on one row, a little narrower to fit (each still 40px or more);
+     on a screen too narrow for both, the rounds take the next line. */
+  .bracket-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .bracket-nav > .half-control, .bracket-nav > .round-tabs { flex: none; margin-bottom: 0; }
+  .bracket-nav .half-control__item { padding: 0 10px; }
+  .bracket-nav .round-tabs__item { min-width: 40px; padding: 0 8px; }
   .tree {
     margin-inline: -16px;
     padding-inline: 16px;
@@ -1354,11 +1362,7 @@ dialog.game-sheet .bteam .odds { margin-left: auto; }
   display: grid; gap: 6px; justify-items: center; text-align: center;
 }
 .tfinal__venue { font-size: 13px; line-height: 18px; color: var(--text-secondary); }
-/* On phones the rounds condense and the final can sit at the bottom of its column: leave room for its
-   note, which the strip would otherwise cut off. */
-@media (max-width: 48em) {
-  .tcol__body:has(.tfinal) { margin-bottom: 84px; }
-}
+/* The room under its column, when the final sits at the bottom, is set in app.js (layoutTree). */
 /* "Projected champion:" with its trophy, then the team and its chance: two lines under the bracket's
    narrow card, one where there's room. */
 .champ-line { font-size: 13px; line-height: 18px; color: var(--text-secondary); }
@@ -2110,9 +2114,15 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .regions-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 16px; }
 /* The header's search box, in the page (team-search, above): left-aligned, its list under it. */
 .team-search.team-search--page { position: relative; margin-left: 0; flex: 1 1 16rem; max-width: 22rem; justify-content: flex-start; }
-/* On a phone, a county's search ("Go to a county") fits beside the season picker; a class's longer one
-   gets a line of its own. */
-@media (max-width: 600px) { .county-page .team-search.team-search--page { flex-basis: 10rem; } }
+/* On a phone, the season box is only as wide as the season it shows, so the search fits beside it: a
+   county's "Go to a county" always, a class's "Find a team on the map" beside a one-year season ("2026")
+   but not a two-year one ("2027 and 2028"), when it takes a line of its own, as it does in a browser
+   that can't size a box to its content (field-sizing). */
+@media (max-width: 600px) {
+  .regions-controls .select-box { field-sizing: content; }
+  .team-search.team-search--page { flex-basis: 12rem; }
+  .county-page .team-search.team-search--page { flex-basis: 10rem; }
+}
 .team-search--page .team-results { left: 0; right: auto; top: calc(100% + 6px); }
 @media (max-width: 40em) {
   .team-search.team-search--page { position: relative; }
@@ -2124,7 +2134,9 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 /* Pinned under the header and the class picker's bar (.scrubber-bar: 66px and its border). */
 .regions-map { margin: 0; position: sticky; top: calc(var(--header-h) + 67px + 16px); }
 @media (max-width: 760px) { .regions-map { position: static; } }
+/* How to use the map(s), under them: under one map's buttons, or under a row of maps. */
 .regions-note { margin: 16px 0 0; }
+.regions-map .regions-note { margin: 10px 0 0; }
 .regions-map__image { display: block; width: 100%; height: auto; }
 /* The whole map in one view: on a computer, as tall as the screen leaves room for once the map is
    pinned under the header, with its buttons and a picked team's details under it (about 220px); on a

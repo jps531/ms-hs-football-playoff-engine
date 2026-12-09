@@ -5,6 +5,15 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.57.5
+
+- **Maps and brackets start higher on the page:** on a phone, the season box on the maps pages sits
+  beside the team search when it fits, and the bracket's North | South and round buttons share one
+  row. The line on how to use each map or bracket now sits under it rather than above. On a phone
+  390px wide, the content now starts 64–132px higher on these pages; on desktop, 40–64px.
+- **No more gap under the bracket on a phone:** the room kept under the bracket for the
+  championship game's note is only there when the note needs it.
+
 ## 1.57.4
 
 - **Links on a line of their own are easier to tap:** "More on how the odds work" (in a region

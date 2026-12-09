@@ -1515,9 +1515,11 @@ async function bracketView(ctx) {
   nextContext = contextHtml(`Class ${clazz}A Bracket`, controlsSummary, oddsLeft ? mode : null, { bar: true });
   // The bracket's odds are worked out from these same region rows.
   nextComputedAt = standings?.computed_from ? { from: standings.computed_from, to: standings.computed_to } : null;
+  // Following a team says so above the bracket; the how-to line sits under it, so the bracket starts higher.
   const focusNote = ctx.team
     ? `<p class="focus-note">Showing ${esc(ctx.team)}’s possible path. <a href="${esc(hrefWith({ team: null }))}" data-keep-scroll data-replace data-unpick>Show every team</a></p>`
-    : `<p class="focus-note muted">Select a game to see all possible matchups and locations, and pick a team to follow its path.</p>`;
+    : "";
+  const howTo = ctx.team ? "" : `<p class="focus-note muted bracket-how">Select a game to see all possible matchups and locations, and pick a team to follow its path.</p>`;
   return `<div class="page">
     <header class="entry-head bracket-head">
       ${breadcrumbs([["Home", "/"], [`Class ${clazz}A`, hrefWith({ page: "class", region: null, team: pickedTeam(clazz) })], [`Class ${clazz}A Bracket`, null]])}
@@ -1530,6 +1532,7 @@ async function bracketView(ctx) {
       ${focusNote}
     </header>
     <div id="bracket-host">${bracketHtml()}</div>
+    ${howTo}
     ${bracketData.share ? bracketShot() : ""}
   </div>`;
 }
@@ -1583,7 +1586,7 @@ function bracketHtml() {
       <h2 class="tcol__title">${esc(c.name)}</h2>
       <ol class="tcol__body">${c.games.map(({ game }) => `<li class="tslot">${treeCard(game, path)}${game.id === "final" ? finalNote(bracketData.venue, shownChampion(game)) : ""}</li>`).join("")}</ol>
     </section>`).join("");
-  return `${halfControl}${tabs}
+  return `<div class="bracket-nav">${halfControl}${tabs}</div>
     <div class="tree" style="--card-h:${CARD_H}px">
       <div class="tree__cols">${columns}<svg class="tree__lines" aria-hidden="true"></svg></div>
     </div>`;
@@ -1848,6 +1851,15 @@ function layoutTree() {
   const { centers, height } = treeLayout(cols, focus, PITCH, CARD_H);
   slots.forEach((col, r) => col.forEach((el, i) => { el.style.transform = `translateY(${centers[r][i] - CARD_H / 2}px)`; }));
   for (const b of bodies) b.style.height = `${height}px`;
+  // The final's note (where it's played, the projected champion) hangs under its card, out of the flow:
+  // leave room under the column only for as much of it as reaches past the bottom (on phones, once the
+  // rounds condense), so no gap sits under the bracket otherwise.
+  bodies.forEach((b, r) => {
+    const note = b.querySelector(".tfinal");
+    const i = note ? slots[r].indexOf(note.closest(".tslot")) : -1;
+    const over = i < 0 ? 0 : centers[r][i] + CARD_H / 2 + note.offsetTop - CARD_H + note.offsetHeight - height;
+    b.style.marginBottom = over > 0 ? `${Math.ceil(over)}px` : "";
+  });
 
   const path = bracketData.path;
   const plain = [];
