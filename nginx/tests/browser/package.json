@@ -3,6 +3,6 @@
   "private": true,
   "description": "axe-core for the browser checks (test_pages.py); CI installs it with npm ci.",
   "dependencies": {
-    "axe-core": "4.11.1"
+    "axe-core": "4.14.1"
   }
 }
