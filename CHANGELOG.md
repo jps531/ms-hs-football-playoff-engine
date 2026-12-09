@@ -5,6 +5,13 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.57.4
+
+- **Links on a line of their own are easier to tap:** "More on how the odds work" (in a region
+  page's odds help), a team's "See …'s path in the bracket" and the 404 page's "Go to the front
+  page" are now at least 24px tall to tap, up from 17–20px. They look the same, and sit a few
+  pixels lower.
+
 ## 1.57.3
 
 - **Front page previews stay out of the Tab order:** the small page copies in the front page's preview
