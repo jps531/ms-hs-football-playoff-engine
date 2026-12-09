@@ -81,6 +81,10 @@ send it there).
 - **A new page goes in once it's live:** in a PR of its own after the deploy, add it to `PAGES` and
   record again. The recorder reads only the live site, so a page can't be recorded before then.
   Until it's in, the PR that adds the page says it isn't checked yet.
+- **A page that will ask the API for something new waits for it:** when a change to a page needs
+  something the live API doesn't answer yet (a new field, a new endpoint), the API's change goes
+  in its own PR first. Once that's deployed, record again, and the page's change follows in a
+  second PR with the new recording.
 - **Record again** when a page fails with "not recorded: …" or the API's answers change shape, not
   on a schedule: the page's clock is set to when the recording was made, so old data still reads as
   it did. A new recording is a commit of its own, and the PR description gives its date.
