@@ -828,7 +828,7 @@ window.addEventListener("resize", () => {
 const MODE_HELP = `<div class="mode-help" id="mode-help" hidden>
   <p><strong>Projected</strong> weighs every way the season can finish by how likely it is, using each team’s Elo rating and home-field advantage to set its chance of winning each game.</p>
   <p><strong>Toss-up</strong> counts every way the season can finish equally, as if each remaining game were a coin flip.</p>
-  <p><a href="/about">More on how the odds work</a></p>
+  <p class="lone-link"><a href="/about">More on how the odds work</a></p>
 </div>`;
 
 app.addEventListener("change", (e) => {
@@ -1184,7 +1184,7 @@ function rowDetail(t, mode, clazz, complete, teams, games, settled = false) {
   // Once its run is over (out, or champion), the badge says how far it got: only the link to the bracket stays.
   const runOver = ["lost", "champion"].includes(playoffStatus(t, clazz)?.kind);
   const path = (t.eliminated && !t.clinched) || runOver ? [] : playoffPath(t, mode, clazz);
-  const bracketLink = `<p class="detail__link"><a href="${esc(hrefWith({ page: "bracket", region: null, team: t.school }))}">See ${esc(t.school)}’s path in the bracket</a></p>`;
+  const bracketLink = `<p class="detail__link lone-link"><a href="${esc(hrefWith({ page: "bracket", region: null, team: t.school }))}">See ${esc(t.school)}’s path in the bracket</a></p>`;
   const pathPanel = path.length
     ? `<section class="detail__panel detail__panel--path" aria-label="Playoff path">
         <h2 class="detail__title">Playoff path</h2>

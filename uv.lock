@@ -1790,7 +1790,7 @@ wheels = [
 
 [[package]]
 name = "ms-hs-football-playoff-engine"
-version = "1.57.3"
+version = "1.57.4"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },
