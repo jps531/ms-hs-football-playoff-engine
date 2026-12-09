@@ -298,6 +298,10 @@ button { font: inherit; color: inherit; }
 /* The footer's links (and About's "Back to top"), at least 24px tall to tap (WCAG 2.5.8): their 12-14px
    lines would make them 15-17px. */
 .site-footer a, .toc__top a { display: inline-flex; align-items: center; min-height: 24px; }
+/* A link that is a line of its own, not a word in a sentence ("More on how the odds work", a team's
+   "See …'s path in the bracket", the 404 page's "Go to the front page"): at least 24px tall to tap
+   (WCAG 2.5.8), as the footer's are. */
+.lone-link a { display: inline-flex; align-items: center; min-height: 24px; }
 
 /* ---------------------------------------------------------- class scrubber */
 
