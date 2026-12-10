@@ -13,11 +13,21 @@ applies; this file adds what it doesn't say. Every doc is listed in [docs/README
 ## The site
 
 - mshsfootball.com is in production: what merges to `main` deploys to readers.
-- **Show a mockup in chat before changing anything readers see**, and wait for a yes.
+- **Show a mockup in chat before changing anything readers see**, and wait for a yes. Show it at
+  phone and desktop sizes, in light and dark.
 - Reuse the site's components (buttons, dropdowns, segmented controls, the search box in
   `nginx/html/static/js/combobox.js`) rather than making new ones, and check the headings and
-  subheadings around a change for anything that now reads oddly.
-- Don't offer an option that can't apply: leave it out rather than greying it out.
+  subheadings around a change for anything that now reads oddly. Search boxes, dropdowns and the
+  class picker follow [docs/design/CONTROLS.md](docs/design/CONTROLS.md), words included.
+- Don't offer an option that can't apply: leave it out rather than greying it out. In the same way,
+  don't show a number that can no longer change (odds once a seed is settled, a scenario with one
+  outcome): say what happened instead.
+- A new kind of page gets its own title and description, and joins the browser checks once it's
+  live ([CONTRIBUTING.md](CONTRIBUTING.md#tools), "Adding to the browser checks").
+- A control's accessible name starts with the words it shows. Anything decorative is `aria-hidden`
+  and can't be reached with Tab.
+- Every tap target is at least 24px each way, apart from links inside a sentence
+  ([brief §7](docs/design/2026_INTERIM_UI_BRIEF.md#7-accessibility-floor)).
 - The site says **"Regions"** for every season, including the mid-1980s ones that newspapers and AHSFHS
   call districts.
 

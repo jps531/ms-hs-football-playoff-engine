@@ -276,9 +276,10 @@ export function mapsViews(view, hrefs) {
 /** The whole page: heading and controls, the map (with its zoom buttons and tooltip), the lists. On a
  * computer the map is beside the heading and the lists; on a phone, between them. */
 export function regionsPage(clazz, base, payload, currentSeason, { controls = "", share = "", teams = {}, views = "" } = {}) {
-  return `<div class="page regions-page"><header class="entry-head">${regionsHeader(clazz, payload, share)}${views}${controls}`
-    + `<p class="focus-note muted regions-note">Pick a team on the map or in the lists to see where it is and highlight its region.</p></header>`
-    + `<div class="regions-layout">${mapFigure(base, payload, clazz)}`
+  // The line on how to use the map sits under it (and its buttons), so the map starts higher up.
+  const note = `<p class="focus-note muted regions-note">Pick a team on the map or in the lists to see where it is and highlight its region.</p>`;
+  return `<div class="page regions-page"><header class="entry-head">${regionsHeader(clazz, payload, share)}${views}${controls}</header>`
+    + `<div class="regions-layout">${mapFigure(base, payload, clazz, { after: note })}`
     + `<div class="regions-side">`
     + `<div class="regions-list">${regionsLists(clazz, payload, currentSeason, teams)}</div></div></div></div>`;
 }
@@ -568,10 +569,11 @@ export function timelinePage(clazz, base, seasons, { controls = "", share = "", 
   return `<div class="page regions-page regions-page--timeline"><header class="entry-head">`
     + `${breadcrumbs(trail)}<div class="title-row"><h1 class="title">${esc(title)}</h1>${share}</div>`
     + `<p class="regions-sub">${esc(span)}</p>`
-    + `${views}${controls}<p class="focus-note muted regions-note">${note}</p></header>`
+    + `${views}${controls}</header>`
     + `<div class="timeline">${seasons.map((s, i) => `<section class="timeline__season" data-season="${s.option.season}" data-first="${s.option.seasons?.[0] ?? s.option.season}" data-index="${i}">`
       + `<h2 class="timeline__label">${esc(s.option.label)} <span class="timeline__class">${s.clazz}A</span></h2>`
       + `${mapFigure(base, s.payload, s.clazz, { full: false, name: `${s.option.label} map` })}</section>`).join("")}</div>`
+    + `<p class="focus-note muted regions-note">${note}</p>`
     + (follow ? `<h2 class="timeline-table__title">${esc(follow)}, season by season</h2>${timelineTable(follow, seasons, teams)}` : "")
     + "</div>";
 }
@@ -604,8 +606,9 @@ export function comparePage(clazz, base, a, b, index, { controls = "", share = "
   return `<div class="page regions-page regions-page--compare"><header class="entry-head">`
     + `${breadcrumbs(regionsTrail(clazz))}<div class="title-row"><h1 class="title">${esc(regionsTitle(clazz))}</h1>${share}</div>`
     + `<p class="regions-sub">${esc(`${first.option.label} ${first.clazz}A vs. ${second.option.label} ${second.clazz}A`)}</p>`
-    + `${views}${controls}<p class="focus-note muted regions-note">Pick a team on either map, or in the list under them, to see where it is on both.</p></header>`
+    + `${views}${controls}</header>`
     + `<div class="compare">${[first, second].map((x, i) => compareSide(x.key, base, x.option, x.payload, x.clazz, index, i ? "Second map" : "First map")).join("")}</div>`
+    + `<p class="focus-note muted regions-note">Pick a team on either map, or in the list under them, to see where it is on both.</p>`
     + `<section class="compare-changes" aria-label="What changed">${compareChangesHtml(changes, teams)}</section></div>`;
 }
 
@@ -1533,9 +1536,9 @@ export function countyPage(county, base, payload, { controls = "", share = "", t
       + `<a href="${esc(countiesPath())}">Pick another county</a>.</p>${countyNearby(base, county, payload)}</div>`;
   }
   const layer = countyLayer(payload, county);
-  return `<div class="page regions-page county-page">${head}`
-    + `<p class="focus-note muted regions-note">${countyKey(mine)} Pick one to see its region.</p></header>`
-    + `<div class="regions-layout">${mapFigure(base, payload, null, { layer, after: countyNearby(base, county, payload) })}`
+  const note = `<p class="focus-note muted regions-note">${countyKey(mine)} Pick one to see its region.</p>`;
+  return `<div class="page regions-page county-page">${head}</header>`
+    + `<div class="regions-layout">${mapFigure(base, payload, null, { layer, after: note + countyNearby(base, county, payload) })}`
     + `<div class="regions-side"><div class="regions-list county-list">${countyLists(county, payload, teams)}</div></div></div></div>`;
 }
 
@@ -1629,10 +1632,11 @@ export function countiesPage(base, payload, { controls = "", share = "" } = {}) 
     + `<div class="title-row"><h1 class="title">Counties</h1>${share}</div>`
     + `<p class="regions-sub">Each county's MHSAA schools, ${esc(seasonsLabel(payload.seasons))}</p>`
     + `<p class="county-note muted">${esc(MHSAA_NOTE)}</p>${controls}`
-    + `<p class="focus-note muted regions-note">Pick a county on the map or in the list to see its schools, their classes and their regions.</p></header>`
+    + `</header>`
     + `<div class="regions-layout"><figure class="regions-map counties-map"><div class="regions-map__frame counties-map__frame">${countiesMapSvg(base, counts)}`
     + `<div class="regions-map__hover" aria-hidden="true" hidden></div></div>`
-    + `<figcaption class="counties-map__key"><span>MHSAA schools in the county:</span><ul>${key}</ul></figcaption></figure>`
+    + `<figcaption class="counties-map__key"><span>MHSAA schools in the county:</span><ul>${key}</ul></figcaption>`
+    + `<p class="focus-note muted regions-note">Pick a county on the map or in the list to see its schools, their classes and their regions.</p></figure>`
     + `<div class="regions-side"><h2 class="counties-list__title">Every county</h2>${list}</div></div></div>`;
 }
 
@@ -1744,12 +1748,13 @@ export function countyComparePage(county, base, a, b, index, { controls = "", sh
     county,
   );
   const [first, second] = b.option.season < a.option.season ? [{ ...b, key: "b" }, { ...a, key: "a" }] : [{ ...a, key: "a" }, { ...b, key: "b" }];
+  // A how-to line goes under the maps; a county with no school says so at the top instead.
+  const any = [a, b].some((x) => x.payload.schools.some((r) => r.county === county));
   return `<div class="page regions-page regions-page--compare county-page"><header class="entry-head">`
     + countyViewHeader(county, base, `${first.option.label} vs. ${second.option.label}`, share)
-    + `${views}${controls}<p class="focus-note muted regions-note">${[a, b].some((x) => x.payload.schools.some((r) => r.county === county))
-      ? "Pick a school on either map, or in the list under them, to see where it is on both."
-      : `No MHSAA school was in ${esc(countyTitle(county))} in either season.`}</p></header>`
+    + `${views}${controls}${any ? "" : `<p class="focus-note muted regions-note">No MHSAA school was in ${esc(countyTitle(county))} in either season.</p>`}</header>`
     + `<div class="compare">${[first, second].map((x, i) => countyCompareSide(x.key, base, x.option, x.payload, county, index, i ? "Second map" : "First map")).join("")}</div>`
+    + (any ? `<p class="focus-note muted regions-note">Pick a school on either map, or in the list under them, to see where it is on both.</p>` : "")
     + `<section class="compare-changes" aria-label="What changed">${countyChangesHtml(changes, county, teams)}</section></div>`;
 }
 
@@ -1797,11 +1802,11 @@ export function countyTimelineTable(county, seasons, teams = {}) {
 /** A county's Timeline: its map each season, oldest first, and its schools season by season. */
 export function countyTimelinePage(county, base, seasons, { controls = "", share = "", views = "", teams = {} } = {}) {
   const span = timelineSpan(seasons);
+  // The maps' key and how-to go under the maps; a county with no school says so at the top instead.
+  const any = seasons.some((s) => s.payload.schools.some((r) => r.county === county));
   return `<div class="page regions-page regions-page--timeline county-page"><header class="entry-head">`
     + countyViewHeader(county, base, span, share)
-    + `${views}${controls}<p class="focus-note muted regions-note">${seasons.some((s) => s.payload.schools.some((r) => r.county === county))
-      ? `Each map is ${esc(countyTitle(county))} that season. ${countyKey(seasons.flatMap((s) => s.payload.schools.filter((r) => r.county === county)))} Pick one to see its region.`
-      : `No MHSAA school was in ${esc(countyTitle(county))} in any of these seasons.`}</p></header>`
+    + `${views}${controls}${any ? "" : `<p class="focus-note muted regions-note">No MHSAA school was in ${esc(countyTitle(county))} in any of these seasons.</p>`}</header>`
     + `<div class="timeline">${seasons.map((s, i) => {
       const n = s.payload.schools.filter((r) => r.county === county).length;
       const map = n ? mapFigure(base, s.payload, null, { full: false, layer: countyLayer(s.payload, county), name: `${s.option.label} map` })
@@ -1809,6 +1814,7 @@ export function countyTimelinePage(county, base, seasons, { controls = "", share
       return `<section class="timeline__season" data-season="${s.option.season}" data-first="${s.option.seasons?.[0] ?? s.option.season}" data-index="${i}">`
         + `<h2 class="timeline__label">${esc(s.option.label)} <span class="timeline__class">${esc(schoolsCount(n))}</span></h2>${map}</section>`;
     }).join("")}</div>`
+    + (any ? `<p class="focus-note muted regions-note">Each map is ${esc(countyTitle(county))} that season. ${countyKey(seasons.flatMap((s) => s.payload.schools.filter((r) => r.county === county)))} Pick one to see its region.</p>` : "")
     + `<h2 class="timeline-table__title">${esc(countyTitle(county))}, season by season</h2>${countyTimelineTable(county, seasons, teams)}`
     + "</div>";
 }
