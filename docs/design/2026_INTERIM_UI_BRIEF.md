@@ -422,7 +422,12 @@ Non-negotiable, and all of it is cheap if done while building:
   odds ramp always prints its number.
 - Visible keyboard focus on every interactive element, including inside the
   segmented control and on expandable rows.
-- Touch targets 44px minimum.
+- Touch targets at least 24px each way (WCAG 2.5.8), apart from links inside a
+  sentence. (This said 44px until December 2026, when 362 of the 944 targets on
+  the 15 pages the browser checks visit, at phone size, were 24–43px;
+  24px is the rule now.)
+- A control's accessible name starts with the words it shows. Anything
+  decorative is `aria-hidden` and can't be reached with Tab.
 - `prefers-reduced-motion` respected on every animation.
 - Real table semantics; `aria-expanded` on expandable rows.
 - The page is usable at 200% text zoom — tables reflow to fewer columns rather
