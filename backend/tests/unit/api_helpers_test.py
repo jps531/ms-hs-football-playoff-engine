@@ -3223,56 +3223,56 @@ class TestVenueDistanceMiles:
 
 
 class TestResolveRemainingGames:
-    """resolve_remaining_games prefers the stored region_scenarios snapshot, falling back to on-demand recompute."""
+    """resolve_remaining_games prefers the stored region_scenarios snapshot, falling back to the games played."""
 
-    @patch("backend.helpers.api_helpers.recompute_scenarios_from_games", new_callable=AsyncMock)
+    @patch("backend.helpers.api_helpers.load_remaining_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_scenarios_snapshot", new_callable=AsyncMock)
-    def test_uses_stored_snapshot_when_available(self, mock_load_scenarios, mock_recompute):
-        """A stored region_scenarios row supplies remaining without recomputing."""
+    def test_uses_stored_snapshot_when_available(self, mock_load_scenarios, mock_remaining):
+        """A stored region_scenarios row supplies remaining without working it out."""
         stored_remaining = [RemainingGame(a="Alpha", b="Beta")]
         mock_load_scenarios.return_value = (stored_remaining, [], [], date(2025, 10, 1))
 
         result = asyncio.run(resolve_remaining_games(object(), 2025, 5, 2, date(2025, 10, 3)))
 
         assert result == stored_remaining
-        mock_recompute.assert_not_awaited()
+        mock_remaining.assert_not_awaited()
 
-    @patch("backend.helpers.api_helpers.recompute_scenarios_from_games", new_callable=AsyncMock)
+    @patch("backend.helpers.api_helpers.load_remaining_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_scenarios_snapshot", new_callable=AsyncMock)
-    def test_recomputes_when_no_stored_snapshot(self, mock_load_scenarios, mock_recompute):
-        """No region_scenarios row falls back to recompute_scenarios_from_games."""
+    def test_works_out_remaining_when_no_stored_snapshot(self, mock_load_scenarios, mock_remaining):
+        """No region_scenarios row falls back to load_remaining_region_games."""
         mock_load_scenarios.return_value = None
         recomputed_remaining = [RemainingGame(a="Gamma", b="Delta")]
-        mock_recompute.return_value = (["Gamma", "Delta"], [], recomputed_remaining, {}, set())
+        mock_remaining.return_value = recomputed_remaining
         conn = object()
 
         result = asyncio.run(resolve_remaining_games(conn, 2025, 5, 2, date(2025, 10, 3)))
 
         assert result == recomputed_remaining
-        mock_recompute.assert_awaited_once_with(conn, 2025, 5, 2, date(2025, 10, 3))
+        mock_remaining.assert_awaited_once_with(conn, 2025, 5, 2, date(2025, 10, 3))
 
 
 class TestComputeSeedAtomsIfPrePlayoff:
     """_compute_seed_atoms_if_pre_playoff builds seed atoms from a stored snapshot
-    or on-demand recompute, short-circuiting when there's nothing displayable."""
+    or the games played, short-circuiting when there's nothing displayable."""
 
-    @patch("backend.helpers.api_helpers.recompute_scenarios_from_games", new_callable=AsyncMock)
+    @patch("backend.helpers.api_helpers.load_remaining_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_scenarios_snapshot", new_callable=AsyncMock)
-    def test_no_remaining_games_returns_none_atoms(self, mock_load_scenarios, mock_recompute):
+    def test_no_remaining_games_returns_none_atoms(self, mock_load_scenarios, mock_remaining):
         """An empty remaining-games list (fully decided region) short-circuits to (None, [])."""
         mock_load_scenarios.return_value = ([], [], [], date(2025, 10, 1))
 
         result = asyncio.run(_compute_seed_atoms_if_pre_playoff(object(), 2025, 5, 2, date(2025, 10, 3)))
 
         assert result == (None, [])
-        mock_recompute.assert_not_awaited()
+        mock_remaining.assert_not_awaited()
 
     @patch("backend.helpers.api_helpers.load_completed_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_active_region_teams", new_callable=AsyncMock)
-    @patch("backend.helpers.api_helpers.recompute_scenarios_from_games", new_callable=AsyncMock)
+    @patch("backend.helpers.api_helpers.load_remaining_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_scenarios_snapshot", new_callable=AsyncMock)
     def test_uses_stored_snapshot_and_provided_teams(
-        self, mock_load_scenarios, mock_recompute, mock_load_teams, mock_load_completed
+        self, mock_load_scenarios, mock_remaining, mock_load_teams, mock_load_completed
     ):
         """With a stored snapshot and explicit teams, no team lookup is needed;
         seed atoms are built from the completed games and remaining games."""
@@ -3287,21 +3287,21 @@ class TestComputeSeedAtomsIfPrePlayoff:
 
         assert result_remaining == remaining
         assert atoms is not None
-        mock_recompute.assert_not_awaited()
+        mock_remaining.assert_not_awaited()
         mock_load_teams.assert_not_awaited()
         mock_load_completed.assert_awaited_once_with(conn, 2025, date(2025, 10, 3), ["Alpha", "Beta"])
 
     @patch("backend.helpers.api_helpers.load_completed_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_active_region_teams", new_callable=AsyncMock)
-    @patch("backend.helpers.api_helpers.recompute_scenarios_from_games", new_callable=AsyncMock)
+    @patch("backend.helpers.api_helpers.load_remaining_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_scenarios_snapshot", new_callable=AsyncMock)
-    def test_no_stored_snapshot_recomputes_and_loads_teams(
-        self, mock_load_scenarios, mock_recompute, mock_load_teams, mock_load_completed
+    def test_no_stored_snapshot_works_out_remaining_and_loads_teams(
+        self, mock_load_scenarios, mock_remaining, mock_load_teams, mock_load_completed
     ):
-        """No stored snapshot falls back to recompute; omitted teams triggers a team lookup."""
+        """No stored snapshot falls back to the games played; omitted teams triggers a team lookup."""
         remaining = [RemainingGame(a="Gamma", b="Delta")]
         mock_load_scenarios.return_value = None
-        mock_recompute.return_value = (["Gamma", "Delta"], [], remaining, {}, set())
+        mock_remaining.return_value = remaining
         mock_load_teams.return_value = ["Gamma", "Delta"]
         mock_load_completed.return_value = []
         conn = object()
@@ -3310,7 +3310,7 @@ class TestComputeSeedAtomsIfPrePlayoff:
 
         assert result_remaining == remaining
         assert atoms is not None
-        mock_recompute.assert_awaited_once_with(conn, 2025, 5, 2, date(2025, 10, 3))
+        mock_remaining.assert_awaited_once_with(conn, 2025, 5, 2, date(2025, 10, 3))
         mock_load_teams.assert_awaited_once_with(conn, 2025, 5, 2)
 
 

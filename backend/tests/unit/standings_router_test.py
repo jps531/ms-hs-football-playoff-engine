@@ -1,10 +1,10 @@
 """Unit tests for backend.helpers.api_helpers.resolve_standings_snapshot.
 
-``resolve_standings_snapshot`` picks between three data paths depending on
-what's been pre-computed by the pipeline (see its docstring). The loader
-functions it calls (`_load_standings_snapshot`, `load_scenarios_snapshot`,
+``resolve_standings_snapshot`` picks between two data paths depending on
+what's been pre-computed by the pipeline, and answers 404 when there's neither (see its
+docstring). The loader functions it calls (`_load_standings_snapshot`, `load_scenarios_snapshot`,
 `load_completed_region_games`, `load_scenario_atoms`,
-`recompute_scenarios_from_games`) all require a live DB connection and are
+`load_remaining_region_games`) all require a live DB connection and are
 tested elsewhere / via integration tests; here they're mocked so the branch
 selection and data-shaping logic itself gets direct coverage.
 """
@@ -13,8 +13,11 @@ import asyncio
 from datetime import date
 from unittest.mock import AsyncMock, patch
 
+import pytest
+from fastapi import HTTPException
+
 from backend.helpers.api_helpers import resolve_standings_snapshot
-from backend.helpers.data_classes import CompletedGame, RemainingGame, StandingsOdds
+from backend.helpers.data_classes import CompletedGame, RemainingGame
 
 _CONN = object()  # never touched directly; all DB-facing helpers are mocked
 
@@ -112,25 +115,19 @@ class TestResolveStandingsSnapshotStoredWithScenarios:
 class TestResolveStandingsSnapshotStoredWithoutScenarios:
     """Path 2: a stored region_standings snapshot, but no region_scenarios row yet."""
 
-    @patch("backend.helpers.api_helpers.recompute_scenarios_from_games", new_callable=AsyncMock)
+    @patch("backend.helpers.api_helpers.load_remaining_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_completed_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_scenarios_snapshot", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers._load_standings_snapshot", new_callable=AsyncMock)
-    def test_recomputes_only_remaining_games(
-        self, mock_load_standings, mock_load_scenarios, mock_completed, mock_recompute
+    def test_works_out_only_remaining_games(
+        self, mock_load_standings, mock_load_scenarios, mock_completed, mock_remaining
     ):
-        """No stored scenarios row falls back to recomputing just the remaining-games list."""
+        """No stored scenarios row: just the remaining-games list, from the games played."""
         rows = [_standings_row("Alpha", as_of_date=date(2025, 9, 28))]
         mock_load_standings.return_value = rows
         mock_load_scenarios.return_value = None  # no region_scenarios row yet
         mock_completed.return_value = []
-        mock_recompute.return_value = (
-            ["Alpha"],
-            [],
-            [RemainingGame(a="Alpha", b="Gamma")],
-            {},
-            set(),
-        )
+        mock_remaining.return_value = [RemainingGame(a="Alpha", b="Gamma")]
 
         result = asyncio.run(
             resolve_standings_snapshot(_CONN, 2025, 5, 2, date(2025, 10, 3), include_team_scenarios=False)
@@ -144,47 +141,23 @@ class TestResolveStandingsSnapshotStoredWithoutScenarios:
         assert result.teams == ["Alpha"]
 
 
-class TestResolveStandingsSnapshotFullRecompute:
-    """Path 3: no stored region_standings snapshot at all — recompute everything on demand."""
+class TestResolveStandingsSnapshotNoneStored:
+    """No stored region_standings snapshot on or before the date: a 404, nothing worked out."""
 
-    @patch("backend.helpers.api_helpers.recompute_scenarios_from_games", new_callable=AsyncMock)
+    @patch("backend.helpers.api_helpers.load_remaining_region_games", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers.load_scenarios_snapshot", new_callable=AsyncMock)
     @patch("backend.helpers.api_helpers._load_standings_snapshot", new_callable=AsyncMock)
-    def test_recomputes_standings_and_scenarios(self, mock_load_standings, mock_load_scenarios, mock_recompute):
-        """No stored snapshot at all recomputes both standings and scenarios entirely on demand."""
+    def test_answers_404_without_computing(self, mock_load_standings, mock_load_scenarios, mock_remaining):
+        """The odds aren't worked out on request: with a season of games left, that never finishes."""
         mock_load_standings.return_value = None
-        mock_load_scenarios.return_value = None  # unreachable in this branch, but always called
-        odds_map = {
-            "Alpha": StandingsOdds(
-                school="Alpha",
-                p1=0.5,
-                p2=0.3,
-                p3=0.1,
-                p4=0.1,
-                p_playoffs=0.9,
-                final_playoffs=0.9,
-                clinched=False,
-                eliminated=False,
-            )
-        }
-        mock_recompute.return_value = (
-            ["Alpha"],
-            _completed(),
-            [RemainingGame(a="Alpha", b="Beta")],
-            odds_map,
-            {"Alpha"},  # coinflip_teams
-        )
+        mock_load_scenarios.return_value = None
 
-        as_of = date(2025, 10, 3)
-        result = asyncio.run(resolve_standings_snapshot(_CONN, 2025, 5, 2, as_of, include_team_scenarios=False))
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(resolve_standings_snapshot(_CONN, 2025, 5, 2, date(2025, 8, 29), include_team_scenarios=False))
 
-        assert result.snapshot_date == as_of
-        assert result.complete_scenarios is None
-        assert result.key_insights is None
-        assert result.odds_for_order == odds_map
-        assert result.teams == ["Alpha"]
-        assert len(result.team_entries) == 1
-        assert result.team_entries[0].school == "Alpha"
+        assert exc.value.status_code == 404
+        assert "2025-08-29" in exc.value.detail
+        mock_remaining.assert_not_awaited()
 
 
 def test_attach_elo_sets_ratings_and_leaves_unrated_teams_empty():
