@@ -116,7 +116,6 @@ from backend.helpers.scenario_serializers import (
     serialize_condition,
 )
 from backend.helpers.scenario_viewer import _simplify_atom_list, build_scenario_atoms, team_atoms_from_scenarios
-from backend.helpers.scenarios import determine_odds, determine_scenarios
 from backend.helpers.tiebreak_explainer import explain_tiebreaks
 from backend.helpers.tiebreakers import resolve_standings_for_mask
 from backend.helpers.win_probability import (
@@ -1442,7 +1441,7 @@ async def _compute_seed_atoms_if_pre_playoff(
     if scenarios_data is not None:
         remaining, complete, _, _ = scenarios_data
     else:
-        _, _, remaining, _, _ = await recompute_scenarios_from_games(conn, season, clazz, region, as_of)
+        remaining = await load_remaining_region_games(conn, season, clazz, region, as_of)
 
     if not has_displayable_scenarios(remaining):
         return None, remaining
@@ -2168,7 +2167,7 @@ async def load_active_region_teams(conn, season: int, clazz: int, region: int) -
     """Return active school names for a region/season/class, ordered by school name.
 
     Centralized here (rather than duplicated per-router) so the standings and
-    hosting routers, plus ``recompute_scenarios_from_games`` below, share one
+    hosting routers, plus ``load_remaining_region_games`` below, share one
     query instead of each re-declaring it.
     """
     rows = await conn.execute(
@@ -2246,7 +2245,7 @@ async def resolve_remaining_games(  # pragma: no cover
     conn, season: int, clazz: int, region: int, as_of: date
 ) -> list[RemainingGame]:
     """Return a region's remaining games: from the stored region_scenarios snapshot if one
-    exists on or before *as_of*, otherwise recomputed on demand from raw game data.
+    exists on or before *as_of*, otherwise worked out from the games played (no scenarios).
 
     Used by simulate endpoints that only need the remaining-games list (not the
     full scenario/odds bundle ``load_scenarios_snapshot`` provides) to decide
@@ -2256,8 +2255,7 @@ async def resolve_remaining_games(  # pragma: no cover
     if scenarios_data is not None:
         remaining, _, _, _ = scenarios_data
         return remaining
-    _, _, remaining, _, _ = await recompute_scenarios_from_games(conn, season, clazz, region, as_of)
-    return remaining
+    return await load_remaining_region_games(conn, season, clazz, region, as_of)
 
 
 async def load_other_region_seeding(  # pragma: no cover
@@ -2554,34 +2552,23 @@ def build_team_paths(
     return paths
 
 
-async def recompute_scenarios_from_games(  # pragma: no cover
+async def load_remaining_region_games(  # pragma: no cover
     conn, season: int, clazz: int, region: int, as_of: date
-) -> tuple[list[str], list[CompletedGame], list[RemainingGame], dict[str, StandingsOdds], set[str]]:
-    """Build completed/remaining game lists from raw game data and recompute odds.
+) -> list[RemainingGame]:
+    """Return a region's remaining games as of *as_of*, worked out from its teams and the region games
+    they've played: two queries, no scenarios. For a region with no stored scenarios snapshot on or
+    before *as_of*.
 
-    Centralized here (rather than in the standings router) so both the
-    standings and hosting routers can share it without one reaching into the
-    other's private functions.
+    The API doesn't work out a region's odds or scenarios on request: with every game of a season
+    left, that is 2^28 outcomes for an eight-team region. When it did, the work ran inside the request
+    and held up every other one, and in December 2026 a few requests for early dates stopped the site
+    from answering anyone. The pipeline stores the odds for every game date instead.
     """
     teams = await load_active_region_teams(conn, season, clazz, region)
     if not teams:
         raise HTTPException(status_code=404, detail=f"No teams found for Region {region}-{clazz}A, season {season}")
-
     completed = await load_completed_region_games(conn, season, as_of, teams)
-    remaining = compute_remaining_games(teams, completed)
-
-    results = determine_scenarios(teams, completed, remaining)
-    odds = determine_odds(
-        teams,
-        results.first_counts,
-        results.second_counts,
-        results.third_counts,
-        results.fourth_counts,
-        results.denom,
-        places_seen=results.places_seen,
-        sampled=results.sampled,
-    )
-    return teams, completed, remaining, odds, results.coinflip_teams
+    return compute_remaining_games(teams, completed)
 
 
 def _odds_from_rows(standings_rows: list[tuple]) -> tuple[dict, dict]:
@@ -2694,9 +2681,8 @@ class StandingsSnapshot:
     single shape for the ``GET /standings/{clazz}/{region}`` handler to render.
 
     Which path produced this snapshot depends on what's been pre-computed by the
-    pipeline: a full stored snapshot with scenarios, a stored snapshot without
-    scenarios (recompute scenarios on demand), or no stored snapshot at all
-    (recompute everything on demand).
+    pipeline: a full stored snapshot with scenarios, or a stored snapshot without
+    scenarios (its remaining games worked out from the games played).
     """
 
     team_entries: list[TeamStandingsEntry]
@@ -2717,10 +2703,11 @@ async def resolve_standings_snapshot(  # pragma: no cover
 
     Tries, in order: (1) a stored region_standings snapshot with a matching
     region_scenarios row — the common case once the pipeline has run; (2) a
-    stored region_standings snapshot with no scenarios row yet (recompute just
-    the scenario/remaining-games half on demand); (3) no stored snapshot at all
-    (recompute standings and scenarios entirely on demand, e.g. for a season the
-    pipeline hasn't processed).
+    stored region_standings snapshot with no scenarios row (its remaining games
+    worked out from the games played, without scenarios). With no stored
+    snapshot on or before *as_of* (a date before the pipeline's first run of a
+    season, or a season it hasn't processed), a 404: the odds aren't worked out
+    on request (see ``load_remaining_region_games``).
     """
     standings_rows = await _load_standings_snapshot(conn, season, clazz, region, as_of)
     scenarios_data = await load_scenarios_snapshot(conn, season, clazz, region, as_of)
@@ -2736,7 +2723,7 @@ async def resolve_standings_snapshot(  # pragma: no cover
         if include_team_scenarios:
             scenario_atoms = await load_scenario_atoms(conn, season, clazz, region, as_of)
     elif standings_rows is not None:
-        _, _, remaining, _, _ = await recompute_scenarios_from_games(conn, season, clazz, region, as_of)
+        remaining = await load_remaining_region_games(conn, season, clazz, region, as_of)
         snapshot_date = standings_rows[0][15]
         complete_scenarios = None
         key_insights = None
@@ -2745,15 +2732,10 @@ async def resolve_standings_snapshot(  # pragma: no cover
         completed = await load_completed_region_games(conn, season, as_of, teams)
         odds_for_order, _ = _odds_from_rows(standings_rows)
     else:
-        teams, completed, remaining, odds_map, coinflip_teams = await recompute_scenarios_from_games(
-            conn, season, clazz, region, as_of
+        raise HTTPException(
+            status_code=404,
+            detail=f"No standings stored for Region {region}-{clazz}A on or before {as_of.isoformat()}, season {season}",
         )
-        records = records_from_completed(teams, completed)
-        team_entries = standings_from_odds(odds_map, coinflip_teams, records)
-        snapshot_date = as_of
-        complete_scenarios = None
-        key_insights = None
-        odds_for_order = odds_map
 
     return StandingsSnapshot(
         team_entries=team_entries,

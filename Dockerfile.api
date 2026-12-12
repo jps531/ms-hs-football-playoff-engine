@@ -27,4 +27,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin api
 USER api
 
-CMD ["fastapi", "run", "backend/api/main.py", "--host", "0.0.0.0", "--port", "8000"]
+# Two worker processes, so one slow request can't hold up everyone else's (each has its own event loop,
+# database pool of up to 10 connections, and rate-limit counts, so a limit like 3/minute allows up to
+# twice that across both).
+CMD ["fastapi", "run", "backend/api/main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]

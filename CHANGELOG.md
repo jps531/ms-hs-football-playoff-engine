@@ -5,6 +5,14 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.57.6
+
+- **One slow request can't take the site down:** asking for a region's standings on a date with no
+  saved numbers no longer makes the server work out every way the season could finish. Early in a
+  season that takes far longer than anyone waits, and while it ran the site stopped answering
+  everyone. The server now only shows the numbers the daily update saves, and runs two copies of
+  itself, so one slow request leaves the other free to answer.
+
 ## 1.57.5
 
 - **Maps and brackets start higher on the page:** on a phone, the season box on the maps pages sits

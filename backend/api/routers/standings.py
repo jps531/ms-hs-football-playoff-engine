@@ -40,9 +40,9 @@ from backend.helpers.api_helpers import (
     load_active_region_teams,
     load_completed_region_games,
     load_remaining_game_dates,
+    load_remaining_region_games,
     load_scenarios_snapshot,
     load_team_elo,
-    recompute_scenarios_from_games,
     records_from_completed,
     remaining_to_models,
     resolve_standings_snapshot,
@@ -320,7 +320,7 @@ async def simulate_standings(
         if scenarios_data is not None:
             remaining, complete_scenarios, _, snapshot_date = scenarios_data
         else:
-            _, _, remaining, _, _ = await recompute_scenarios_from_games(conn, season, clazz, region, as_of)
+            remaining = await load_remaining_region_games(conn, season, clazz, region, as_of)
             complete_scenarios = None
             snapshot_date = as_of
 
