@@ -171,7 +171,8 @@ Falkner (Region 2-1A) and Walnut (Region 1-2A) consolidate into North Tippah (Re
 on Walnut's campus. `SCHOOL_SUCCESSORS` has Walnut → North Tippah from 2027: North Tippah starts from
 Walnut's final 2026 Elo rating and takes Walnut's location and home field when the 2027 regions load.
 `SCHOOL_STOPPED_PLAYING` has Falkner's last season, 2026. Old `?team=walnut` links open North Tippah on
-2027 pages. Its mascot and colors aren't set yet; until they are, it shows the default helmet and colors.
+2027 pages. Its mascot and colors, the Titans in dark green, powder blue and navy blue, come from
+migration `0009_north_tippah_identity.sql` and `seed_mhsaa_identity.sql`.
 
 ## Thrasher (suspended)
 

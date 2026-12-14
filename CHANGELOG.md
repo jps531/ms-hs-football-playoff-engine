@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.57.7
+
+- **North Tippah's mascot and colors:** North Tippah, which starts playing in 2027, is the Titans,
+  in dark green, powder blue and navy blue. Its helmet shows in dark green with a powder blue stripe
+  once the 2027 season is on the site.
+
 ## 1.57.6
 
 - **One slow request can't take the site down:** asking for a region's standings on a date with no
