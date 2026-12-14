@@ -42,3 +42,14 @@ UPDATE schools s SET
     secondary_color_hex = COALESCE(NULLIF(src.secondary_color_hex, ''), s.secondary_color_hex)
 FROM schools_effective src
 WHERE s.school = 'Leake' AND src.school = 'Leake Central';
+
+-- North Tippah: 2027 consolidation of Falkner and Walnut. Its own mascot and colors, as the school
+-- announced them (the hex colors are read from its announcement graphic). The same as migration
+-- 0009_north_tippah_identity.sql.
+UPDATE schools SET
+    mascot              = COALESCE(NULLIF('Titans', ''),                 mascot),
+    primary_color       = COALESCE(NULLIF('Dark green', ''),             primary_color),
+    secondary_color     = COALESCE(NULLIF('Powder blue, Navy blue', ''), secondary_color),
+    primary_color_hex   = COALESCE(NULLIF('#0A4E17', ''),                primary_color_hex),
+    secondary_color_hex = COALESCE(NULLIF('#84C8E5, #091D3F', ''),       secondary_color_hex)
+WHERE school = 'North Tippah';
