@@ -261,8 +261,7 @@ HELMET_FIELD_COLS = (
     "year_first_worn",
     "year_last_worn",
     "years_worn",
-    "image_left",
-    "image_right",
+    "shells",
     "photo",
     "color",
     "finish",
@@ -275,7 +274,25 @@ HELMET_FIELD_COLS = (
     "created_at",
 )
 
-HELMET_DESIGNS_SELECT = f"SELECT {', '.join(HELMET_FIELD_COLS)} FROM helmet_designs"
+
+def helmet_shells_sql(alias: str) -> str:
+    """The SQL for design *alias*'s drawings, a JSON list ``[{shell, image_left, image_right}]``
+    oldest shell first (``[]`` when it has none): the ``shells`` column of HELMET_FIELD_COLS."""
+    return (
+        "(SELECT COALESCE(jsonb_agg(jsonb_build_object('shell', ds.shell, 'image_left', ds.image_left,"
+        " 'image_right', ds.image_right) ORDER BY hs.sort_order), '[]'::jsonb)"
+        " FROM helmet_design_shells ds JOIN helmet_shells hs ON hs.shell = ds.shell"
+        f" WHERE ds.design_id = {alias}.id)"
+    )
+
+
+def helmet_select_columns(alias: str) -> str:
+    """HELMET_FIELD_COLS as a SELECT list for helmet_designs aliased *alias* (``shells`` built by
+    helmet_shells_sql)."""
+    return ", ".join(helmet_shells_sql(alias) if c == "shells" else f"{alias}.{c}" for c in HELMET_FIELD_COLS)
+
+
+HELMET_DESIGNS_SELECT = f"SELECT {helmet_select_columns('helmet_designs')} FROM helmet_designs"
 """Base SELECT for helmet_designs, column order matching HELMET_FIELD_COLS. Callers append their own WHERE/ORDER BY."""
 
 
@@ -305,7 +322,7 @@ def build_helmet_from_row(row: tuple) -> HelmetDesignModel:
 
 HELMET_STATS_SELECT = (
     "SELECT "
-    + ", ".join(f"hd.{c}" for c in HELMET_FIELD_COLS)
+    + helmet_select_columns("hd")
     + ", COALESCE(gs.appearances, 0), COALESCE(gs.wins, 0), COALESCE(gs.losses, 0), COALESCE(gs.ties, 0), "
     "COALESCE(gp.games_played, 0) "
     "FROM helmet_designs hd "
@@ -415,9 +432,11 @@ def build_game_models(rows: list[tuple], team_filter: str | None) -> list[GameMo
         v_lon,
         *rest,
     ) in rows:
-        ha_fields = tuple(rest[:17])
-        hb_fields = tuple(rest[17:34])
-        g_round, g_kickoff, g_overtime, g_final, g_quarter, g_clock, g_source = rest[34:41]
+        n = len(HELMET_FIELD_COLS)
+        ha_fields = tuple(rest[:n])
+        hb_fields = tuple(rest[n : 2 * n])
+        tail = rest[2 * n :]
+        g_round, g_kickoff, g_overtime, g_final, g_quarter, g_clock, g_source = tail[0:7]
         (
             persisted_pregame_prob,
             persisted_computed_at,
@@ -427,7 +446,7 @@ def build_game_models(rows: list[tuple], team_filter: str | None) -> list[GameMo
             elo_school,
             elo_opponent,
             game_id,
-        ) = rest[41:49]
+        ) = tail[7:15]
 
         pregame_prob, live_prob, prob_as_of = compute_embedded_game_probs(
             EmbeddedProbInputs(
@@ -2064,15 +2083,16 @@ async def _load_playoff_bracket_state(  # pragma: no cover
         game_venues[frozenset((school, opponent))] = VenueModel(name=name, city=city, latitude=lat, longitude=lon)
 
     # The helmet each team wore (or will wear) in a playoff game, where a moderator set one; played
-    # or not, so a set game's matchup shows it too. A design without artwork can't be drawn: the
-    # team's usual helmet stands in.
+    # or not, so a set game's matchup shows it too, on the shell that season shows. A design without
+    # artwork can't be drawn: the team's usual helmet stands in.
     helmet_rows = await conn.execute(
         """
-        SELECT g.school, g.opponent, hd.image_left, hd.image_right
+        SELECT g.school, g.opponent, sh.image_left, sh.image_right
         FROM games g
-        JOIN helmet_designs hd ON hd.id = g.helmet_design_id
+        JOIN helmet_design_shells sh
+          ON sh.design_id = g.helmet_design_id AND sh.shell = helmet_shell_for_season(g.helmet_design_id, g.season)
         WHERE g.season = %s AND g.round IS NOT NULL AND g.school = ANY(%s)
-          AND COALESCE(hd.image_left, hd.image_right) IS NOT NULL
+          AND COALESCE(sh.image_left, sh.image_right) IS NOT NULL
         ORDER BY g.school, g.date
         """,
         (season, list(school_to_seed.keys())),

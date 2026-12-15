@@ -15,15 +15,16 @@ All endpoints are under `/api/v1`. Interactive docs are at [localhost:8000/docs]
 | GET | `/seasons` | The seasons with a schedule (enrolled teams and at least one game), newest first, up to the season the site treats as current (`backend/season.py`). The site shows the first as the current season, so a later season's regions or schedule, loaded ahead of time, don't change it. `all=true`: later seasons too (the moderation page). |
 | GET | `/seasons/{season}/structure` | All classes and regions with team counts for a season |
 | GET | `/seasons/{season}/dates` | Notable game dates for a timeline scrubber (round, week, game count); optional `class` filter. Params: `season`, `class` |
-| GET | `/teams` | List teams; `season` required, optional `class` and `region` filters. An independent (a team that played that season without a region) has `region: null`, and `class_: null` too when it had no class. Each team includes `helmet_url` — the full image URL of its resolved helmet for that season (same resolution order as `/teams/{team}/helmets/resolved`, right-side view preferred, else left), or `null` — and that design's two views on their own, `helmet_left_url` and `helmet_right_url` (facing left and right; `null` when the design lacks one, or has none), for two helmets facing each other |
+| GET | `/teams` | List teams; `season` required, optional `class` and `region` filters. An independent (a team that played that season without a region) has `region: null`, and `class_: null` too when it had no class. Each team includes `helmet_url` — the full image URL of its resolved helmet for that season (same resolution order as `/teams/{team}/helmets/resolved`, drawn on the shell that season shows — see "Helmet shells" below — right-side view preferred, else left), or `null` — and that design's two views on their own, `helmet_left_url` and `helmet_right_url` (facing left and right; `null` when the design lacks one, or has none), for two helmets facing each other |
 | GET | `/teams/{team}` | Metadata for a single team in a season — includes `latitude`, `longitude`, `zip`, and `secondary_color_hex` when available |
-| GET | `/teams/{team}/helmets` | All helmet designs for a team; optional `year` filter |
+| GET | `/teams/{team}/helmets` | All helmet designs for a team; optional `year` filter. Each design has `shells`: its drawings, `[{shell, image_left, image_right}]`, oldest shell first |
 | GET | `/teams/{team}/logos` | Logo asset history for a team (`team_logos` rows), sorted by program, treatment, type and first season; optional `logo_type` (`primary`/`secondary`/`tertiary`), `year`, `program` and `treatment` filters (values under Team logo assets below) |
 | GET | `/teams/{team}/logos/resolved` | The logo asset to display for a team in a season: the primary row covering the season, else the covering row with the latest `year_start`, else `null`. Params: `season` (required), `logo_type` (default `primary`), `program` (default `athletics`) and `treatment` (default `standard`); the defaults give the logo the site shows |
 | GET | `/teams/{team}/helmets/resolved` | The single default helmet design to display for a team in a season — see "Primary helmet & display resolution order" below. Params: `season` (required) |
 | GET | `/teams/{team}/roadmap` | The team's full-season roadmap (regular season + playoffs) — see below. Params: `season` (required) |
 | GET | `/helmets` | Browse helmets across all teams; filters: `team`, `color`, `finish`, `tag`, `sort` (`created_at` for newest-added first; default order is `school`, `year_first_worn`) |
-| GET | `/helmets/{id}` | Single helmet design with full metadata, images, `stats`, and `games_worn` — see below |
+| GET | `/helmets/{id}` | Single helmet design with full metadata, its `shells` and photo, `stats`, and `games_worn` — see below |
+| GET | `/helmet-shells` | The helmet shells, oldest first (`leather`, `plastic`, `double_bar`, `classic`, `speed`, `speedflex`), each with `name` and the seasons the site shows it in for a high school (`first_season`/`last_season`, open-ended when `null`; both `null` for a shell the year rule never picks) |
 | GET | `/championships` | Championship venue history (back to 1992) for the almanac page. Optional `season`, `class` filters |
 | GET | `/client-config` | The public settings the site's pages need: Turnstile's site key, the moderation page's Auth0 app, the Swagger UI path when this server serves it, the PostHog project key, the PostHog dashboard links shown to the owner on `/moderate`, and `features`: the feature flags on for this viewer (those on for everyone, plus, with the owner's session cookie, those on for the owner only). Nothing secret; a value is `null` when that feature isn't set up. Sent with `Cache-Control: no-store`, since the owner's browser gets more flags |
 
@@ -311,13 +312,14 @@ A new season's playoff bracket format (`playoff_formats` and `playoff_format_slo
 | POST | `/locations` | Add a new venue. Body: `name` (required), `city`, `home_team`, `latitude`, `longitude`. Returns full record including `id`. 409 on duplicate `(name, city, home_team)` |
 | PATCH | `/locations/{id}` | Partial update of any venue field. Only provided fields are written |
 
-**Helmet designs CRUD** — the pipeline never writes this table. Create a record first to get an `id`, then upload images via `POST /images/helmets/{id}/{type}`.
+**Helmet designs CRUD** — the pipeline never writes this table. Create a record first to get an `id`, then upload each shell's drawings via `POST /images/helmets/{id}/{shell}/{view}` (and a photo via `POST /images/helmets/{id}/photo`).
 
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/helmets` | Create a new helmet design record. Body: `school` (required), `year_first_worn` (required), plus optional `year_last_worn`, `years_worn`, `color`, `finish`, `facemask_color`, `logo`, `stripe`, `tags`, `notes`, `is_primary` (default `false`), `from_submission_id` (links the design back to the helmet submission it was created from — sets `submissions.helmet_design_id`; 404 if the submission doesn't exist, 422 if it isn't a `helmet`-type submission, 409 if already linked). Returns full record including generated `id` |
-| PATCH | `/helmets/{id}` | Partial update of any metadata field (not image columns), including `is_primary`. Only provided fields are written |
-| DELETE | `/helmets/{id}` | Delete a helmet design. Any games referencing it have `helmet_design_id` set to NULL automatically |
+| PATCH | `/helmets/{id}` | Partial update of any metadata field (not the drawings or photo), including `is_primary`. Only provided fields are written |
+| DELETE | `/helmets/{id}` | Delete a helmet design and its drawings. Any games referencing it have `helmet_design_id` set to NULL automatically |
+| DELETE | `/helmets/{id}/shells/{shell}` | Remove a design's drawings on one shell; its other shells stay. 404 when the design has no such shell |
 
 **Primary helmet & display resolution order** — `is_primary` marks a school's default design **for the seasons it covers**: a school can have one primary per season (e.g. a 2022–2024 primary and a 2025– primary). Making a design primary via `POST`/`PATCH` (or changing a primary design's seasons) clears `is_primary` on the school's other designs that cover any of the same seasons; primaries for other seasons are kept. This is the single source of truth for how the frontend and OG share-card rendering should pick a helmet to display, in order:
 
@@ -325,6 +327,8 @@ A new season's playoff bracket format (`playoff_formats` and `playoff_format_slo
 2. The school's primary design that covers the relevant season — `GET /teams/{team}/helmets/resolved?season=`.
 3. If no primary covers that season, the most recently introduced design that does (same endpoint — steps 2 and 3 are resolved together server-side).
 4. If nothing covers that season, `null` — render the silhouette fallback client-side; never guess.
+
+**Helmet shells** — a design can be drawn on several shells (helmet models). Which one a season shows follows a fixed rule per level, the same one the uniform archive uses: for a high school, Classic through 2008, Speed 2009–2018, Speedflex from 2019. A design without a drawing in that shell shows the nearest shell it has (in the order Leather, Plastic, Double Bar, Classic, Speed, Speedflex), the earlier one on a tie. The Postgres helper `helmet_shell_for_season()` applies it for `/teams`' helmet URLs and the bracket's game helmets; a design record lists all of its `shells`.
 
 "Covers the season" is decided by the Postgres helper `helmet_covers_season()`: when a design's `years_worn` (non-contiguous spans, e.g. a throwback worn 2001–2005 and again in 2007) is set, a season counts only if it falls inside one of those spans; otherwise it falls back to the `year_first_worn`–`year_last_worn` outer bound (open-ended when `year_last_worn` is `null`). The same function backs `stats.games_played` on `GET /helmets`/`GET /helmets/{id}` below.
 
@@ -345,7 +349,8 @@ Upload images to Cloudinary and write the resulting path back to the database. R
 |--------|------|------|-------------|
 | POST | `/logos/{school}/{logo_type}` | Bearer (moderator+) | Upload a school logo (`primary`, `secondary`, or `tertiary`): the image of its current athletics/standard `team_logos` row of that type, created if there's none. Updates `schools.logo_{type}`. |
 | POST | `/team-logos/{team_logo_id}` | Bearer (moderator+) | Upload the image for an existing `team_logos` row (see Team logo assets under Admin). |
-| POST | `/helmets/{helmet_design_id}/{image_type}` | Bearer (moderator+) | Upload a helmet image (`left`, `right`, or `photo`). Looks up school and year from the existing `helmet_designs` row, uploads to `helmets/{type}/{School}_{year}_{id}`, and updates the corresponding column. |
+| POST | `/helmets/{helmet_design_id}/{shell}/{view}` | Bearer (moderator+) | Upload a helmet design's drawing on `shell` (`leather`, `plastic`, `double_bar`, `classic`, `speed`, `speedflex`), facing `view` (`left` or `right`), adding the shell to the design if it hasn't one. Uploads to `helmets/{view}/{School}_{year}_{id}_{shell}`. |
+| POST | `/helmets/{helmet_design_id}/photo` | Bearer (moderator+) | Upload a helmet design's real-life photo, to `helmets/photo/{School}_{year}_{id}`. |
 
 ## Auth — `/auth`
 

@@ -14,6 +14,7 @@ from backend.api.models.responses import (
     HelmetDesignModel,
     HelmetDetailModel,
     HelmetListItemModel,
+    HelmetShellModel,
     LocationDetailModel,
     RegionSummary,
     RoadmapResponse,
@@ -75,14 +76,18 @@ def _row_to_team_model(r) -> TeamModel:
 
 # The team's default helmet image for its season, resolved in the same order as
 # GET /teams/{team}/helmets/resolved (primary design covering the season, else
-# the most recently introduced one). Prefers the right-side view, which faces
-# toward a team name set to its right; falls back to the left-side view. The design's two views on
-# their own too (either may be missing), for a matchup's helmets facing each other.
+# the most recently introduced one), drawn on the shell that season shows
+# (helmet_shell_for_season: the year rule, else the nearest shell the design has). Prefers the
+# right-side view, which faces toward a team name set to its right; falls back to the left-side
+# view. The two views on their own too (either may be missing), for a matchup's helmets facing
+# each other.
 _RESOLVED_HELMET_JOIN: LiteralString = """
     LEFT JOIN LATERAL (
-        SELECT COALESCE(hd.image_right, hd.image_left) AS helmet_image,
-               hd.image_left AS helmet_left, hd.image_right AS helmet_right
+        SELECT COALESCE(sh.image_right, sh.image_left) AS helmet_image,
+               sh.image_left AS helmet_left, sh.image_right AS helmet_right
         FROM helmet_designs hd
+        LEFT JOIN helmet_design_shells sh
+          ON sh.design_id = hd.id AND sh.shell = helmet_shell_for_season(hd.id, ss.season)
         WHERE hd.school = s.school
           AND helmet_covers_season(hd.years_worn, hd.year_first_worn, hd.year_last_worn, ss.season)
         ORDER BY hd.is_primary DESC, hd.year_first_worn DESC
@@ -492,6 +497,27 @@ async def get_team_roadmap(team: str, season: Annotated[int, Query(ge=1980, le=2
         total_miles=total_miles,
         championship_distance_miles=venue_distance_miles(team_venue, championship_venue),
     )
+
+
+@router.get("/helmet-shells")
+async def list_helmet_shells() -> list[HelmetShellModel]:
+    """The helmet shells (models), oldest first, each with the seasons the site shows it in for a
+    high school: Classic through 2008, Speed 2009-2018, Speedflex from 2019. A season shows that
+    shell, or the nearest shell the design has, the earlier one on a tie. Shells the year rule never
+    picks have null seasons."""
+    async with get_conn() as conn:
+        rows = await conn.execute(
+            """
+            SELECT hs.shell, hs.name, r.first_season, r.last_season
+            FROM helmet_shells hs
+            LEFT JOIN helmet_shell_rules r ON r.shell = hs.shell AND r.level = 'high_school'
+            ORDER BY hs.sort_order
+            """
+        )
+        return [
+            HelmetShellModel(shell=shell, name=name, first_season=first, last_season=last)
+            async for shell, name, first, last in rows
+        ]
 
 
 @router.get("/helmets")

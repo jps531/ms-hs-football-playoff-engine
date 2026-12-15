@@ -65,6 +65,7 @@ from backend.helpers.api_helpers import (
     default_classes_for_season,
 )
 from backend.helpers.color_variants import _build_blob, recompute_color_variants
+from backend.helpers.image_helpers import HelmetShell
 from backend.helpers.logo_helpers import TEAM_LOGOS_SELECT, build_logo_from_row, sync_logo_cache
 from backend.helpers.query_helpers import (
     build_set_clause,
@@ -937,6 +938,23 @@ async def delete_helmet_design(design_id: int) -> None:
         await require_helmet_design_exists(conn, design_id)
         await conn.execute("DELETE FROM helmet_designs WHERE id = %s", (design_id,))
     _log.info("admin: deleted helmet_design id=%s", design_id)
+
+
+@router.delete("/helmets/{design_id}/shells/{shell}", status_code=204, responses=_404)
+async def delete_helmet_design_shell(design_id: int, shell: HelmetShell) -> None:
+    """Remove *design_id*'s drawings on *shell*. The design and its other shells stay; a season that
+    showed this shell shows the nearest one the design still has. 404 when it has no such shell."""
+    async with get_conn() as conn:
+        await require_helmet_design_exists(conn, design_id)
+        row = await (
+            await conn.execute(
+                "DELETE FROM helmet_design_shells WHERE design_id = %s AND shell = %s RETURNING shell",
+                (design_id, shell),
+            )
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Helmet design {design_id} has no {shell} shell")
+    _log.info("admin: removed shell %s from helmet_design id=%s", shell, design_id)
 
 
 # ---------------------------------------------------------------------------

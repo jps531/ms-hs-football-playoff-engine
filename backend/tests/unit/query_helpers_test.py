@@ -12,7 +12,8 @@ from backend.helpers.query_helpers import (
     append_optional_filters,
     build_set_clause,
     require_nonempty_update,
-    set_helmet_image_column,
+    set_helmet_photo,
+    set_helmet_shell_image,
     set_team_logo_image_column,
     upsert_school_season,
     validate_override_field,
@@ -252,30 +253,37 @@ class TestAppendOptionalFilters:
         assert params == [0, ""]
 
 
-class TestSetHelmetImageColumn:
-    """set_helmet_image_column writes to the correct helmet_designs image column per image_type."""
+class TestSetHelmetPhoto:
+    """set_helmet_photo writes helmet_designs.photo."""
 
-    def test_left_maps_to_image_left(self):
-        """image_type='left' writes to the image_left column."""
+    def test_writes_the_photo_column(self):
+        """The path goes to the design's photo column."""
         conn = FakeConn()
-        asyncio.run(set_helmet_image_column(conn, 42, "left", "path/left.jpg"))
+        asyncio.run(set_helmet_photo(conn, 42, "path/photo.jpg"))
+        sql_text, params = conn.calls[0]
+        assert "UPDATE helmet_designs SET photo = %s WHERE id = %s" in sql_text
+        assert params == ("path/photo.jpg", 42)
+
+
+class TestSetHelmetShellImage:
+    """set_helmet_shell_image writes one view of one shell's drawing, adding the shell if it's new."""
+
+    def test_left_view_upserts_image_left(self):
+        """view='left' inserts or updates helmet_design_shells.image_left for (design, shell)."""
+        conn = FakeConn()
+        asyncio.run(set_helmet_shell_image(conn, 42, "speed", "left", "path/left.jpg"))
         sql_composed, params = conn.calls[0]
-        assert "image_left" in sql_composed.as_string(None)
-        assert params == ("path/left.jpg", 42)
+        text = sql_composed.as_string(None)
+        assert 'INSERT INTO helmet_design_shells (design_id, shell, "image_left")' in text
+        assert 'ON CONFLICT (design_id, shell) DO UPDATE SET "image_left" = EXCLUDED."image_left"' in text
+        assert params == (42, "speed", "path/left.jpg")
 
-    def test_right_maps_to_image_right(self):
-        """image_type='right' writes to the image_right column."""
+    def test_right_view_upserts_image_right(self):
+        """view='right' writes image_right only."""
         conn = FakeConn()
-        asyncio.run(set_helmet_image_column(conn, 42, "right", "path/right.jpg"))
-        assert "image_right" in conn.calls[0][0].as_string(None)
-
-    def test_photo_maps_to_itself(self):
-        """'photo' maps to the 'photo' column, not 'image_photo' — not a simple prefix pattern."""
-        conn = FakeConn()
-        asyncio.run(set_helmet_image_column(conn, 42, "photo", "path/photo.jpg"))
-        sql_text = conn.calls[0][0].as_string(None)
-        assert "photo" in sql_text
-        assert "image_photo" not in sql_text
+        asyncio.run(set_helmet_shell_image(conn, 42, "speedflex", "right", "path/right.jpg"))
+        text = conn.calls[0][0].as_string(None)
+        assert '"image_right"' in text and '"image_left"' not in text
 
 
 class TestSetTeamLogoImageColumn:

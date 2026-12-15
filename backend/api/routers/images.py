@@ -13,6 +13,8 @@ from backend.helpers.image_helpers import (
     SITE_LOGO_PROGRAM,
     SITE_LOGO_TREATMENT,
     HelmetImageType,
+    HelmetShell,
+    HelmetView,
     LogoType,
     logo_url,
     save_and_upload,
@@ -20,7 +22,12 @@ from backend.helpers.image_helpers import (
     upload_team_logo,
 )
 from backend.helpers.logo_helpers import sync_logo_cache
-from backend.helpers.query_helpers import require_school_exists, set_helmet_image_column, set_team_logo_image_column
+from backend.helpers.query_helpers import (
+    require_school_exists,
+    set_helmet_photo,
+    set_helmet_shell_image,
+    set_team_logo_image_column,
+)
 
 router = APIRouter(prefix="/api/v1/images", tags=["images"], dependencies=[Depends(require_moderator)])
 
@@ -116,13 +123,8 @@ async def upload_team_logo_image(
     return ImageUploadResponse(path=path, url=logo_url(path))
 
 
-@router.post("/helmets/{helmet_design_id}/{image_type}", responses=_404)
-async def upload_helmet_image(
-    helmet_design_id: int,
-    image_type: HelmetImageType,
-    file: Annotated[UploadFile, File()],
-) -> ImageUploadResponse:
-    """Upload an image for *helmet_design_id* and update the DB."""
+async def _helmet_school_and_year(helmet_design_id: int) -> tuple[str, int]:
+    """*helmet_design_id*'s school and first season, or HTTP 404."""
     async with get_conn() as conn:
         row = await (
             await conn.execute(
@@ -130,15 +132,42 @@ async def upload_helmet_image(
                 (helmet_design_id,),
             )
         ).fetchone()
-        if row is None:
-            raise HTTPException(status_code=404, detail=f"Helmet design {helmet_design_id} not found")
-        school, year = row[0], row[1]
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Helmet design {helmet_design_id} not found")
+    return row[0], row[1]
 
+
+@router.post("/helmets/{helmet_design_id}/{image_type}", responses=_404)
+async def upload_helmet_image(
+    helmet_design_id: int,
+    image_type: HelmetImageType,
+    file: Annotated[UploadFile, File()],
+) -> ImageUploadResponse:
+    """Upload the real-life photo for *helmet_design_id*. Its drawings are per shell:
+    POST /helmets/{helmet_design_id}/{shell}/{view}."""
+    school, year = await _helmet_school_and_year(helmet_design_id)
     path = await save_and_upload(
         file, partial(upload_helmet, school_name=school, year=year, image_type=image_type, helmet_id=helmet_design_id)
     )
-
     async with get_conn() as conn:
-        await set_helmet_image_column(conn, helmet_design_id, image_type, path)
+        await set_helmet_photo(conn, helmet_design_id, path)
+    return ImageUploadResponse(path=path, url=logo_url(path))
 
+
+@router.post("/helmets/{helmet_design_id}/{shell}/{view}", responses=_404)
+async def upload_helmet_shell_image(
+    helmet_design_id: int,
+    shell: HelmetShell,
+    view: HelmetView,
+    file: Annotated[UploadFile, File()],
+) -> ImageUploadResponse:
+    """Upload *helmet_design_id*'s drawing on *shell*, facing *view*, adding the shell to the
+    design if it hasn't one yet."""
+    school, year = await _helmet_school_and_year(helmet_design_id)
+    path = await save_and_upload(
+        file,
+        partial(upload_helmet, school_name=school, year=year, image_type=view, helmet_id=helmet_design_id, shell=shell),
+    )
+    async with get_conn() as conn:
+        await set_helmet_shell_image(conn, helmet_design_id, shell, view, path)
     return ImageUploadResponse(path=path, url=logo_url(path))

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  LOGO_PROGRAMS, LOOK_FIELDS, SCHOOL_FIELDS, effectiveLook, finderMeta, imageUrl, invalid, logoRow, lookRow, newLogoForm, overrideChanges,
+  HELMET_SHELLS, LOGO_PROGRAMS, LOOK_FIELDS, SCHOOL_FIELDS, effectiveLook, finderMeta, helmetRow, imageUrl, invalid, logoRow, lookRow, newHelmetForm, newLogoForm, overrideChanges,
   programName, schoolHtml, spanLabel, withOverride,
 } from "../html/static/js/moderate-schools.js";
 
@@ -128,4 +128,35 @@ test("finderMeta: the region in the newest season, else the last season played",
   assert.equal(finderMeta({ school: "Murrah", season: 2026, class_: 7, region: null }, 2026), "7A Independent");
   assert.equal(finderMeta({ school: "Bassfield", season: 2016, class_: 2, region: 7 }, 2026), "Last played 2016");
   assert.equal(finderMeta({ school: "New School" }, 2026), "");
+});
+
+const RALEIGH_2017 = {
+  id: 33, year_first_worn: 2017, year_last_worn: null, is_primary: true, color: "Maroon", finish: "Gloss", photo: null,
+  shells: [{ shell: "speed", image_left: "l1", image_right: "r1" }, { shell: "speedflex", image_left: "l2", image_right: "r2" }],
+};
+
+test("a helmet design's row tags each shell it has; its thumbnail is the newest shell's drawing", () => {
+  const row = helmetRow(RALEIGH_2017, "https://img.example/x", null);
+  assert.match(row, /<span class="ms-tag">speed<\/span><span class="ms-tag">speedflex<\/span>/);
+  assert.match(row, /src="https:\/\/img.example\/x\/r2"/);
+});
+
+test("a helmet's form lists its shells with their uploads and offers only the shells it doesn't have", () => {
+  const form = helmetRow(RALEIGH_2017, "", "helmet-33");
+  assert.match(form, /Classic through 2008, Speed from 2009 to 2018 and Speedflex from 2019/);
+  for (const shell of ["speed", "speedflex"]) {
+    assert.match(form, new RegExp(`name="shell_${shell}_right"`));
+    assert.match(form, new RegExp(`name="shell_${shell}_left"`));
+    assert.match(form, new RegExp(`data-delete-shell="33/${shell}"`));
+  }
+  const offered = [...form.matchAll(/<select name="new_shell">(.*?)<\/select>/g)][0][1];
+  assert.deepEqual([...offered.matchAll(/value="([a-z_]+)"/g)].map((m) => m[1]), ["leather", "plastic", "double_bar", "classic"]);
+  assert.match(form, /name="image_photo"/);
+});
+
+test("a new helmet starts on Speedflex; a design with every shell offers none to add", () => {
+  assert.match(newHelmetForm(), /<option value="speedflex" selected>Speedflex<\/option>/);
+  const all = { ...RALEIGH_2017, shells: HELMET_SHELLS.map(([shell]) => ({ shell, image_left: null, image_right: "r" })) };
+  assert.doesNotMatch(helmetRow(all, "", "helmet-33"), /name="new_shell"/);
+  assert.deepEqual(HELMET_SHELLS.map(([c]) => c), ["leather", "plastic", "double_bar", "classic", "speed", "speedflex"]);
 });

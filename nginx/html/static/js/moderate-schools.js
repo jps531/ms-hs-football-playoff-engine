@@ -272,13 +272,44 @@ export function newLogoForm() {
     + `<div class="ms-save"><button class="fb-submit" type="submit">Add the logo</button><button type="button" class="mod-button" data-cancel>Cancel</button></div></form></div>`;
 }
 
+/** Helmet shells, oldest first, as the uniform archive names them: [code, name]. */
+export const HELMET_SHELLS = [["leather", "Leather"], ["plastic", "Plastic"], ["double_bar", "Double Bar"], ["classic", "Classic"],
+  ["speed", "Speed"], ["speedflex", "Speedflex"]];
+const shellName = (code) => (HELMET_SHELLS.find(([c]) => c === code) ?? [code, code])[1];
+const SHELL_RULE = "The site shows a season’s helmet in Classic through 2008, Speed from 2009 to 2018 and Speedflex from 2019, or in the nearest shell the design has.";
+
+/** One shell's two views, and the inputs to replace them. */
+function shellRow(helmet, shell, base) {
+  const thumb = (path, side) => path ? `<img class="ms-thumb" src="${esc(imageUrl(base, path))}" alt="" width="40" height="40" loading="lazy">`
+    : `<span class="ms-thumb ms-thumb--none">No ${side}</span>`;
+  return `<div class="ms-look ms-wide">${thumb(shell.image_right, "right")}<span><span class="ms-when">${esc(shellName(shell.shell))}</span></span>`
+    + `<button type="button" class="mod-button ms-danger" data-delete-shell="${helmet.id}/${esc(shell.shell)}">Remove</button></div>`
+    + `<label class="fb-field"><span>${esc(shellName(shell.shell))}, facing right</span><input type="file" name="shell_${esc(shell.shell)}_right" accept="image/*"></label>`
+    + `<label class="fb-field"><span>${esc(shellName(shell.shell))}, facing left</span><input type="file" name="shell_${esc(shell.shell)}_left" accept="image/*"></label>`;
+}
+
+/** The inputs for a shell the design doesn't have yet (only those are offered). */
+function addShellFields(have, label) {
+  const left = HELMET_SHELLS.filter(([c]) => !have.includes(c));
+  if (!left.length) return "";
+  const pick = left.some(([c]) => c === "speedflex") ? "speedflex" : left[left.length - 1][0];
+  return `<label class="fb-field ms-wide"><span>${label}</span><select name="new_shell">`
+    + left.map(([c, n]) => `<option value="${c}"${c === pick ? " selected" : ""}>${esc(n)}</option>`).join("") + `</select></label>`
+    + `<label class="fb-field"><span>Facing right</span><input type="file" name="new_shell_right" accept="image/*"></label>`
+    + `<label class="fb-field"><span>Facing left</span><input type="file" name="new_shell_left" accept="image/*"></label>`;
+}
+
 /** A helmet design's row, or its open form. */
 export function helmetRow(helmet, base, editing) {
-  const path = helmet.image_right || helmet.image_left || helmet.photo;
+  const shells = helmet.shells ?? [];
+  const newest = shells[shells.length - 1];
+  const path = newest?.image_right || newest?.image_left || helmet.photo;
   const img = path ? `<img class="ms-thumb" src="${esc(imageUrl(base, path))}" alt="" width="40" height="40" loading="lazy">` : `<span class="ms-thumb ms-thumb--none">No image</span>`;
   const what = [helmet.color, helmet.finish, helmet.logo, helmet.stripe].filter(Boolean).join(" · ");
   const label = `<span><span class="ms-when">${esc(spanLabel(helmet.year_first_worn, helmet.year_last_worn))}</span>`
-    + `${helmet.is_primary ? `<span class="ms-tag">primary</span>` : ""}${what ? `<br><span class="ms-src">${esc(what)}</span>` : ""}</span>`;
+    + `${helmet.is_primary ? `<span class="ms-tag">primary</span>` : ""}`
+    + shells.map((sh) => `<span class="ms-tag">${esc(shellName(sh.shell).toLowerCase())}</span>`).join("")
+    + `${what ? `<br><span class="ms-src">${esc(what)}</span>` : ""}</span>`;
   if (editing !== `helmet-${helmet.id}`) return `<div class="ms-look">${img}${label}<button type="button" class="mod-button" data-edit="helmet-${helmet.id}">Edit</button></div>`;
   return `<div class="ms-look ms-look--open">${img}<form class="fb-form ms-form" data-form="helmet" data-id="${helmet.id}">`
     + input("year_first_worn", "First season worn", "year", helmet.year_first_worn ?? "") + input("year_last_worn", "Last season worn", "season", helmet.year_last_worn ?? "")
@@ -286,7 +317,10 @@ export function helmetRow(helmet, base, editing) {
     + input("facemask_color", "Facemask", "text", helmet.facemask_color ?? "") + input("logo", "Logo", "text", helmet.logo ?? "")
     + input("stripe", "Stripe", "text", helmet.stripe ?? "") + input("notes", "Notes", "text", helmet.notes ?? "")
     + `<label class="ms-check ms-wide"><input type="checkbox" name="is_primary"${helmet.is_primary ? " checked" : ""}> Primary</label>`
-    + ["right", "left", "photo"].map((t) => `<label class="fb-field"><span>${t === "photo" ? "Photo" : `Facing ${t}`}</span><input type="file" name="image_${t}" accept="image/*"></label>`).join("")
+    + `<p class="ms-when ms-wide">Shells</p><p class="ms-src ms-wide">${SHELL_RULE}</p>`
+    + shells.map((sh) => shellRow(helmet, sh, base)).join("")
+    + addShellFields(shells.map((sh) => sh.shell), "Add a shell")
+    + `<label class="fb-field ms-wide"><span>Photo</span><input type="file" name="image_photo" accept="image/*"></label>`
     + `<div class="ms-save"><button class="fb-submit" type="submit">Save</button><button type="button" class="mod-button" data-cancel>Cancel</button><button type="button" class="mod-button ms-danger" data-delete-helmet="${helmet.id}">Delete</button></div></form></div>`;
 }
 
@@ -296,7 +330,9 @@ export function newHelmetForm() {
     + input("year_first_worn", "First season worn", "year", "") + input("year_last_worn", "Last season worn", "season", "")
     + input("color", "Color", "text", "") + input("finish", "Finish", "text", "")
     + `<label class="ms-check ms-wide"><input type="checkbox" name="is_primary"> Primary</label>`
-    + ["right", "left", "photo"].map((t) => `<label class="fb-field"><span>${t === "photo" ? "Photo" : `Facing ${t}`}</span><input type="file" name="image_${t}" accept="image/*"></label>`).join("")
+    + `<p class="ms-src ms-wide">${SHELL_RULE}</p>`
+    + addShellFields([], "Shell")
+    + `<label class="fb-field ms-wide"><span>Photo</span><input type="file" name="image_photo" accept="image/*"></label>`
     + `<div class="ms-save"><button class="fb-submit" type="submit">Add the helmet</button><button type="button" class="mod-button" data-cancel>Cancel</button></div></form></div>`;
 }
 
@@ -469,10 +505,16 @@ export function schoolsTab(root, { api, upload, start = null, onSchool = () => {
       const helmet = kind === "helmet"
         ? await json(await api(`/admin/helmets/${id}`, { method: "PATCH", body }))
         : await json(await api("/admin/helmets", { method: "POST", body: { ...body, school: name } }));
-      for (const t of ["right", "left", "photo"]) {
-        const file = form.elements[`image_${t}`]?.files?.[0];
-        if (file) await json(await upload(`/images/helmets/${helmet.id}/${t}`, file));
+      const file = (field) => form.elements[field]?.files?.[0];
+      for (const [shell] of HELMET_SHELLS) {
+        for (const view of ["right", "left"]) {
+          if (file(`shell_${shell}_${view}`)) await json(await upload(`/images/helmets/${helmet.id}/${shell}/${view}`, file(`shell_${shell}_${view}`)));
+        }
       }
+      for (const view of ["right", "left"]) {
+        if (file(`new_shell_${view}`)) await json(await upload(`/images/helmets/${helmet.id}/${v.new_shell}/${view}`, file(`new_shell_${view}`)));
+      }
+      if (file("image_photo")) await json(await upload(`/images/helmets/${helmet.id}/photo`, file("image_photo")));
     }
   }
 
@@ -525,10 +567,10 @@ export function schoolsTab(root, { api, upload, start = null, onSchool = () => {
       draw();
       return;
     }
-    const del = e.target.closest("[data-delete-look], [data-delete-logo], [data-delete-helmet], [data-reset-look]");
+    const del = e.target.closest("[data-delete-look], [data-delete-logo], [data-delete-helmet], [data-delete-shell], [data-reset-look]");
     if (!del) return;
     const [what, id] = Object.entries(del.dataset)[0];
-    const words = { deleteLook: "Delete this look?", deleteLogo: "Delete this logo?", deleteHelmet: "Delete this helmet design?", resetLook: "Remove every override of this look?" };
+    const words = { deleteLook: "Delete this look?", deleteLogo: "Delete this logo?", deleteHelmet: "Delete this helmet design?", deleteShell: "Remove this shell’s drawings from the design?", resetLook: "Remove every override of this look?" };
     if (!window.confirm(words[what])) return;
     status("Saving…");
     try {
@@ -536,7 +578,8 @@ export function schoolsTab(root, { api, upload, start = null, onSchool = () => {
         const look = data.looks.find((l) => String(l.id) === id);
         for (const field of Object.keys(look.overrides)) await json(await api(`/admin/looks/${id}/overrides/${field}`, { method: "DELETE" }));
       } else {
-        const path = { deleteLook: `/admin/looks/${id}`, deleteLogo: `/admin/logos/${id}`, deleteHelmet: `/admin/helmets/${id}` }[what];
+        const path = { deleteLook: `/admin/looks/${id}`, deleteLogo: `/admin/logos/${id}`, deleteHelmet: `/admin/helmets/${id}`,
+          deleteShell: `/admin/helmets/${id.replace("/", "/shells/")}` }[what];
         await json(await api(path, { method: "DELETE" }));
       }
       await load(data.school.school);

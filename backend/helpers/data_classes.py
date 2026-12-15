@@ -1069,6 +1069,7 @@ class HelmetDesign:
     seasons.  ``year_first_worn`` / ``year_last_worn`` are the outer bounds;
     ``years_worn`` encodes non-contiguous spans as a list of ``{start, end}``
     dicts (e.g. ``[{"start": 2001, "end": 2005}, {"start": 2007, "end": 2007}]``).
+    Its drawings, one pair per shell, are rows of ``helmet_design_shells``, not fields here.
     """
 
     school: str
@@ -1076,8 +1077,6 @@ class HelmetDesign:
     id: int | None = None
     year_last_worn: int | None = None
     years_worn: list[dict] | None = None
-    image_left: str | None = None
-    image_right: str | None = None
     photo: str | None = None
     color: str | None = None
     finish: str | None = None
@@ -1094,8 +1093,6 @@ class HelmetDesign:
             self.year_first_worn,
             self.year_last_worn,
             self.years_worn,
-            self.image_left,
-            self.image_right,
             self.photo,
             self.color,
             self.finish,
@@ -1108,11 +1105,11 @@ class HelmetDesign:
 
     @classmethod
     def from_db_tuple(cls, row: Any) -> "HelmetDesign":
-        """Create a HelmetDesign from a DB row (dict or 15-column tuple).
+        """Create a HelmetDesign from a DB row (dict or 13-column tuple).
 
         Args:
             row: Either a dict with named fields (e.g., psycopg RealDictRow)
-                or a positional tuple with 15 columns (id first).
+                or a positional tuple with 13 columns (id first).
 
         Returns:
             A HelmetDesign instance populated from the row.
@@ -1127,8 +1124,6 @@ class HelmetDesign:
                 year_first_worn=row.get("year_first_worn") or 0,
                 year_last_worn=row.get("year_last_worn"),
                 years_worn=row.get("years_worn"),
-                image_left=row.get("image_left"),
-                image_right=row.get("image_right"),
                 photo=row.get("photo"),
                 color=row.get("color"),
                 finish=row.get("finish"),
@@ -1139,16 +1134,14 @@ class HelmetDesign:
                 notes=row.get("notes"),
             )
         row = tuple(row)
-        if len(row) != 15:
-            raise ValueError(f"Expected 15 columns in helmet_designs row, got {len(row)}")
+        if len(row) != 13:
+            raise ValueError(f"Expected 13 columns in helmet_designs row, got {len(row)}")
         (
             id_,
             school,
             year_first_worn,
             year_last_worn,
             years_worn,
-            image_left,
-            image_right,
             photo,
             color,
             finish,
@@ -1164,8 +1157,6 @@ class HelmetDesign:
             year_first_worn=year_first_worn or 0,
             year_last_worn=year_last_worn,
             years_worn=years_worn,
-            image_left=image_left,
-            image_right=image_right,
             photo=photo,
             color=color,
             finish=finish,

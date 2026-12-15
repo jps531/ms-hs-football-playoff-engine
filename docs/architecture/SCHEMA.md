@@ -7,7 +7,10 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 | Table | Description |
 |-------|-------------|
 | `schools` | Static school identity: location (city, zip, lat/lon), mascot, colors, and Cloudinary logo paths (`logo_primary`, `logo_secondary`, `logo_tertiary`). Never duplicated across seasons. |
-| `helmet_designs` | Per-school helmet design history. One row per distinct design; `year_first_worn`/`year_last_worn` span multiple seasons. Stores Cloudinary image paths for left-view mockup, right-view mockup, and photo. |
+| `helmet_designs` | Per-school helmet design history. One row per distinct design; `year_first_worn`/`year_last_worn` span multiple seasons. Stores the Cloudinary path of a real-life photo; its drawings are per shell, in `helmet_design_shells`. |
+| `helmet_shells` | Helmet shells (models), oldest first: `leather`, `plastic`, `double_bar`, `classic`, `speed`, `speedflex`, the uniform archive's keys. |
+| `helmet_shell_rules` | Which shell a season shows, per level. For `high_school`: Classic through 2008, Speed 2009–2018, Speedflex from 2019. `helmet_shell_for_season()` applies it: a design without a drawing in that shell shows the nearest shell it has, the earlier one on a tie. The uniform archive uses the same rule. |
+| `helmet_design_shells` | A design's drawings on one shell, facing left and right (Cloudinary paths). One row per design and shell. |
 | `school_seasons` | Per-season class and region assignments (can change on MHSAA's two-year cycle). FK anchor for all season-scoped data. |
 | `locations` | Physical venues. Referenced by `games` for geocoding and home-field logic. |
 | `games` | School-perspective game rows — two rows per contest, so scores and results are always relative to the `school` column. Covers regular season and playoffs. |
@@ -107,8 +110,6 @@ erDiagram
         int year_first_worn
         int year_last_worn
         jsonb years_worn
-        text image_left
-        text image_right
         text photo
         text color
         text finish
@@ -118,6 +119,24 @@ erDiagram
         text tags
         text notes
         boolean is_primary
+        timestamptz created_at
+    }
+    helmet_shells {
+        text shell PK
+        text name
+        int sort_order
+    }
+    helmet_shell_rules {
+        text level PK
+        text shell PK, FK
+        int first_season
+        int last_season
+    }
+    helmet_design_shells {
+        int design_id PK, FK
+        text shell PK, FK
+        text image_left
+        text image_right
         timestamptz created_at
     }
     school_seasons {
@@ -348,6 +367,9 @@ erDiagram
     school_seasons ||--o{ region_standings : "has odds in"
     locations ||--o{ games : "hosted at"
     helmet_designs ||--o{ games : "worn in"
+    helmet_designs ||--o{ helmet_design_shells : "drawn on"
+    helmet_shells ||--o{ helmet_design_shells : "shell of"
+    helmet_shells ||--o{ helmet_shell_rules : "shown by"
     helmet_designs ||--o{ submissions : "linked from"
     playoff_formats ||--o{ playoff_format_slots : "has slots"
     locations ||--o{ championship_venues : "hosts"
