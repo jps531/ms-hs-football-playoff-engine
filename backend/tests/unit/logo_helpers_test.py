@@ -160,7 +160,7 @@ def test_logo_field_cols_matches_team_logo_model_field_count():
 
 
 def test_program_and_treatment_lists_agree_everywhere():
-    """The programs and treatments match across the API's types, init.sql, the migration and /moderate's dropdowns."""
+    """The programs and treatments match across the API's types, init.sql, the latest migrations and /moderate's dropdowns."""
     import re
     import typing
     from pathlib import Path
@@ -177,10 +177,16 @@ def test_program_and_treatment_lists_agree_everywhere():
         assert body is not None, name
         return re.findall(r"'([^']+)'", body.group(2))
 
-    for path in ("sql/init.sql", "sql/migrations/0010_logo_program_treatment.sql"):
+    for path, checks in (
+        ("sql/init.sql", ("team_logos_program_check", "team_logos_treatment_check")),
+        ("sql/migrations/0010_logo_program_treatment.sql", ("team_logos_treatment_check",)),
+        ("sql/migrations/0013_program_codes_underscores.sql", ("team_logos_program_check",)),
+    ):
         sql = (root / path).read_text(encoding="utf-8")
-        assert check_values(sql, "team_logos_program_check") == programs, path
-        assert check_values(sql, "team_logos_treatment_check") == treatments, path
+        if "team_logos_program_check" in checks:
+            assert check_values(sql, "team_logos_program_check") == programs, path
+        if "team_logos_treatment_check" in checks:
+            assert check_values(sql, "team_logos_treatment_check") == treatments, path
 
     js = (root / "nginx/html/static/js/moderate-schools.js").read_text(encoding="utf-8")
     js_programs = re.search(r"LOGO_PROGRAMS = \[(.*?)\];", js, re.S)

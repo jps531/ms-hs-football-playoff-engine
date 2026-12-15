@@ -73,12 +73,12 @@ test("a logo's image is served from the image base; a full URL passes through", 
 });
 
 test("a logo's row shows its program and treatment; its form lets a moderator change them", () => {
-  const logo = { id: 4, logo_type: "secondary", program: "mens-basketball", treatment: "inverse", image_url: null,
+  const logo = { id: 4, logo_type: "secondary", program: "mens_basketball", treatment: "inverse", image_url: null,
     year_start: null, year_end: null, is_primary: false, has_keyline: false, notes: null };
   const row = logoRow(logo, "", null);
   assert.match(row, /<span class="ms-tag">men’s basketball<\/span><span class="ms-tag">inverse<\/span>/);
   const form = logoRow(logo, "", "logo-4");
-  assert.match(form, /<select name="program">.*<option value="mens-basketball" selected>Men’s basketball<\/option>/);
+  assert.match(form, /<select name="program">.*<option value="mens_basketball" selected>Men’s basketball<\/option>/);
   assert.match(form, /<select name="treatment">.*<option value="inverse" selected>Inverse, for dark backgrounds<\/option>/);
 });
 
@@ -87,13 +87,13 @@ test("a new logo starts as the school-wide mark for light backgrounds, and every
   assert.match(form, /<option value="athletics" selected>Athletics \(the whole school\)<\/option>/);
   assert.match(form, /<option value="standard" selected>Standard, for light backgrounds<\/option>/);
   assert.deepEqual(LOGO_PROGRAMS.map(([c]) => c),
-    ["athletics", "football", "baseball", "softball", "mens-basketball", "womens-basketball", "soccer", "volleyball"]);
+    ["athletics", "football", "baseball", "softball", "mens_basketball", "womens_basketball", "soccer", "volleyball"]);
   for (const [code] of LOGO_PROGRAMS) assert.match(form, new RegExp(`<option value="${code}"`));
   assert.ok(form.indexOf('name="program"') < form.indexOf('name="treatment"') && form.indexOf('name="treatment"') < form.indexOf('name="logo_type"'));
 });
 
 test("a program's name comes from its code; an unknown code shows as itself", () => {
-  assert.equal(programName("womens-basketball"), "Women’s basketball");
+  assert.equal(programName("womens_basketball"), "Women’s basketball");
   assert.equal(programName("athletics"), "Athletics");
   assert.equal(programName("lacrosse"), "lacrosse");
 });

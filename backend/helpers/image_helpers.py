@@ -19,7 +19,7 @@ LogoType = Literal["primary", "secondary", "tertiary"]
 # Whose mark a logo is (the school-wide one, or one program's) and which version: the programs and treatments
 # the uniform archive (jps531/uniform-database) files logos under, as lowercase codes (team_logos' CHECKs).
 LogoProgram = Literal[
-    "athletics", "football", "baseball", "softball", "mens-basketball", "womens-basketball", "soccer", "volleyball"
+    "athletics", "football", "baseball", "softball", "mens_basketball", "womens_basketball", "soccer", "volleyball"
 ]
 LogoTreatment = Literal["standard", "inverse"]
 # The logos the site shows (and the schools.logo_* cache holds): the school-wide mark, for light backgrounds.
