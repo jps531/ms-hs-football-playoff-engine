@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  LOOK_FIELDS, SCHOOL_FIELDS, effectiveLook, finderMeta, imageUrl, invalid, logoRow, lookRow, overrideChanges, schoolHtml, spanLabel, withOverride,
+  LOGO_PROGRAMS, LOOK_FIELDS, SCHOOL_FIELDS, effectiveLook, finderMeta, imageUrl, invalid, logoRow, lookRow, newLogoForm, overrideChanges,
+  programName, schoolHtml, spanLabel, withOverride,
 } from "../html/static/js/moderate-schools.js";
 
 const HAWKS = {
@@ -66,9 +67,35 @@ test("a past look shows its seasons, mascot, colors and where it's from; its for
 test("a logo's image is served from the image base; a full URL passes through", () => {
   assert.equal(imageUrl("https://img.example/x", "logos/shaw.png"), "https://img.example/x/logos/shaw.png");
   assert.equal(imageUrl("https://img.example/x", "https://other/y.png"), "https://other/y.png");
-  const row = logoRow({ id: 3, logo_type: "primary", image_url: "logos/shaw.png", year_start: 2020, year_end: null, is_primary: true, has_keyline: false, notes: null }, "https://img.example/x", null);
+  const row = logoRow({ id: 3, logo_type: "primary", program: "athletics", treatment: "standard", image_url: "logos/shaw.png", year_start: 2020, year_end: null, is_primary: true, has_keyline: false, notes: null }, "https://img.example/x", null);
   assert.match(row, /Primary<\/span> · 2020 on/);
   assert.match(row, /src="https:\/\/img.example\/x\/logos\/shaw.png"/);
+});
+
+test("a logo's row shows its program and treatment; its form lets a moderator change them", () => {
+  const logo = { id: 4, logo_type: "secondary", program: "mens-basketball", treatment: "inverse", image_url: null,
+    year_start: null, year_end: null, is_primary: false, has_keyline: false, notes: null };
+  const row = logoRow(logo, "", null);
+  assert.match(row, /<span class="ms-tag">men’s basketball<\/span><span class="ms-tag">inverse<\/span>/);
+  const form = logoRow(logo, "", "logo-4");
+  assert.match(form, /<select name="program">.*<option value="mens-basketball" selected>Men’s basketball<\/option>/);
+  assert.match(form, /<select name="treatment">.*<option value="inverse" selected>Inverse, for dark backgrounds<\/option>/);
+});
+
+test("a new logo starts as the school-wide mark for light backgrounds, and every program is offered", () => {
+  const form = newLogoForm();
+  assert.match(form, /<option value="athletics" selected>Athletics \(the whole school\)<\/option>/);
+  assert.match(form, /<option value="standard" selected>Standard, for light backgrounds<\/option>/);
+  assert.deepEqual(LOGO_PROGRAMS.map(([c]) => c),
+    ["athletics", "football", "baseball", "softball", "mens-basketball", "womens-basketball", "soccer", "volleyball"]);
+  for (const [code] of LOGO_PROGRAMS) assert.match(form, new RegExp(`<option value="${code}"`));
+  assert.ok(form.indexOf('name="program"') < form.indexOf('name="treatment"') && form.indexOf('name="treatment"') < form.indexOf('name="logo_type"'));
+});
+
+test("a program's name comes from its code; an unknown code shows as itself", () => {
+  assert.equal(programName("womens-basketball"), "Women’s basketball");
+  assert.equal(programName("athletics"), "Athletics");
+  assert.equal(programName("lacrosse"), "lacrosse");
 });
 
 test("the whole school: its look now (an override marked), past looks, logos, helmets and each season", () => {

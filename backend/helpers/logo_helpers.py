@@ -17,17 +17,20 @@ LOGO_FIELD_COLS       — team_logos column order for row-mapping
 TEAM_LOGOS_SELECT      — base SELECT string, callers append WHERE/ORDER BY
 build_logo_from_row()  — map a team_logos row to TeamLogoModel
 sync_logo_cache()      — DB wrapper: re-resolve the current season's winner
-                          for (school, logo_type) and write it into
-                          schools.logo_{type}
+                          among (school, logo_type)'s athletics/standard
+                          logos and write it into schools.logo_{type}
 """
 
 from backend.api.models.responses import TeamLogoModel
+from backend.helpers.image_helpers import SITE_LOGO_PROGRAM, SITE_LOGO_TREATMENT
 from backend.helpers.query_helpers import set_school_logo_column
 
 LOGO_FIELD_COLS = (
     "id",
     "school",
     "logo_type",
+    "program",
+    "treatment",
     "image_url",
     "year_start",
     "year_end",
@@ -50,7 +53,9 @@ def build_logo_from_row(row: tuple) -> TeamLogoModel:
 
 async def sync_logo_cache(conn, school: str, logo_type: str, season: int) -> None:
     """Re-resolve the (school, logo_type) logo for *season* and write it into
-    the schools.logo_{logo_type} cache column.
+    the schools.logo_{logo_type} cache column. Only the school-wide mark for light
+    backgrounds (program athletics, treatment standard) is the site's logo, so only
+    those rows are considered: a football or inverse logo never reaches the cache.
 
     Call this after every team_logos-mutating write (create, patch, delete,
     image upload) so the cache column never drifts — it is recomputed
@@ -59,9 +64,11 @@ async def sync_logo_cache(conn, school: str, logo_type: str, season: int) -> Non
     "empty when not yet uploaded" convention.
     """
     query = (
-        TEAM_LOGOS_SELECT + " WHERE school = %s AND logo_type = %s AND logo_covers_season(year_start, year_end, %s)"
+        TEAM_LOGOS_SELECT + " WHERE school = %s AND logo_type = %s AND program = %s AND treatment = %s"
+        " AND logo_covers_season(year_start, year_end, %s)"
         " ORDER BY is_primary DESC, year_start DESC NULLS LAST LIMIT 1"
     )
-    row = await (await conn.execute(query, (school, logo_type, season))).fetchone()
+    params = (school, logo_type, SITE_LOGO_PROGRAM, SITE_LOGO_TREATMENT, season)
+    row = await (await conn.execute(query, params)).fetchone()
     image_url = row[LOGO_FIELD_COLS.index("image_url")] if row is not None else None
     await set_school_logo_column(conn, school, logo_type, image_url or "")

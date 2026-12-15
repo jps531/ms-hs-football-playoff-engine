@@ -17,7 +17,7 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 | `region_computation_state` | Per region and snapshot date: how many region games remained, whether every winning margin was worked through (5 or fewer left), and when it was computed. |
 | `region_seed_pairs` | Per region and snapshot date: the chance that two teams land on two given seeds together, which the bracket matchups need. |
 | `region_standings_archive` | Append-only copy of every write to `region_standings`, for measuring published odds against results (see [docs/architecture/CALIBRATION_DATA.md](CALIBRATION_DATA.md)). |
-| `team_logos` | Per-school logo asset history (primary, secondary, tertiary lines), mirroring `helmet_designs`. |
+| `team_logos` | Per-school logo asset history (primary, secondary, tertiary lines), mirroring `helmet_designs`. Each logo has a `program` (`athletics`, the school-wide mark, or one program: `football`, `baseball`, `softball`, `mens-basketball`, `womens-basketball`, `soccer`, `volleyball`) and a `treatment` (`standard`, for light backgrounds, or `inverse`, for dark ones), the uniform archive's lists as lowercase codes. The site and the `schools.logo_*` cache use athletics/standard logos only, and one logo per (school, program, treatment, type) can be marked primary. |
 | `playoff_formats` | Bracket template per class/season: size, number of regions, rounds. |
 | `playoff_format_slots` | First-round matchup slots. Adjacent pairs implicitly define the bracket tree for round-2 and beyond. |
 | `championship_venues` | One row per season/class recording which location hosts (or hosted) that class's championship game, and when it starts (`kickoff`, when known). Independent of `games` — can be set before that season's Championship Game rows exist; an explicit `games.location_id` wins over this table when both are present. |
@@ -89,6 +89,8 @@ erDiagram
         int id PK
         text school FK
         text logo_type
+        text program
+        text treatment
         text image_url
         int year_start
         int year_end

@@ -5,6 +5,19 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.58.0
+
+- **Logos by program and background, on /moderate:** a school's logos can now be filed under
+  Athletics (its school-wide mark) or one program (Football, Baseball, Softball, Men’s basketball,
+  Women’s basketball, Soccer or Volleyball), and as Standard, for light backgrounds, or Inverse, for
+  dark ones. The site and its images still show only the school-wide logos for light backgrounds.
+  The list of logos to re-cut now lists standard logos only, since an inverse logo often has no
+  keyline on purpose. The API's logo endpoints give each logo's program and treatment, and can
+  filter by them.
+- **/moderate's logo forms fit on a phone:** an open logo form no longer runs past the edge of its
+  box on a narrow screen: by 12px on a phone 390px wide, and by up to 82px on one 320px wide, where
+  the whole page scrolled sideways.
+
 ## 1.57.7
 
 - **North Tippah's mascot and colors:** North Tippah, which starts playing in 2027, is the Titans,

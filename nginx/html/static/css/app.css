@@ -1786,7 +1786,10 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .ms-when { font-weight: 700; }
 .ms-thumb { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; }
 .ms-thumb--none { display: inline-grid; place-items: center; font-size: 10px; line-height: 1.1; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border); }
-.ms-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-items: start; padding-block: 6px; }
+/* minmax(0, 1fr), not 1fr: a column may shrink below its widest field (a file picker), so an open form
+   fits its card on a phone. */
+.ms-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start; padding-block: 6px; }
+.ms-form > * { min-width: 0; }
 .ms-sec > .ms-form { grid-column: 1 / -1; }
 .ms-check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .ms-wide, .ms-save { grid-column: 1 / -1; }
@@ -1794,7 +1797,7 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .ms-save .ms-danger { margin-left: auto; color: var(--state-eliminated); }
 .ms-find .team-search { flex: 1 1 16rem; max-width: none; }
 .ms-form .fb-field small { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
-.ms-form input[type="file"] { padding: 6px 0; font: inherit; font-size: 14px; }
+.ms-form input[type="file"] { max-width: 100%; padding: 6px 0; font: inherit; font-size: 14px; }
 .ms-form .fb-field { min-width: 0; }
 .ms-sec .mod-button { min-height: 36px; padding: 0 12px; }
 .ms-act { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
@@ -1809,7 +1812,7 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .ms-list { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
 .ms-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .ms-strip span { display: grid; justify-items: center; gap: 2px; padding: 6px 8px; font-size: 12px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; }
-@media (max-width: 560px) { .ms-form { grid-template-columns: 1fr; } .ms-row, .ms-row--action, .ms-row--game { grid-template-columns: 1fr; gap: 2px; } }
+@media (max-width: 560px) { .ms-form { grid-template-columns: minmax(0, 1fr); } .ms-row, .ms-row--action, .ms-row--game { grid-template-columns: 1fr; gap: 2px; } }
 /* The overrides table on a phone: each override a block, what it's on and its field over its value (the
    full width, to read), its buttons beside. The headers go unseen (the markup keeps the table's roles). */
 @media (max-width: 560px) {

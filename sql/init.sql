@@ -81,16 +81,19 @@ $$ LANGUAGE sql IMMUTABLE;
 -- One row per published logo asset version per school. A school has three
 -- independent, concurrently-versioned logo lines (primary/secondary/tertiary
 -- — e.g. athletic mark vs. school seal vs. wordmark), each with its own
--- year-scoped history — history is keyed by (school, logo_type), not just
--- school. is_primary disambiguates concurrent marks *within* one logo_type
--- (a second, independent dimension from logo_type, not a restatement of
--- it) — one per (school, logo_type), where helmet_designs.is_primary is one
--- per season.
+-- year-scoped history, for its school-wide mark (program 'athletics') and for
+-- each program with its own (football, baseball, ...), in a standard version
+-- (for light backgrounds) and an inverse one (for dark backgrounds) — history
+-- is keyed by (school, program, treatment, logo_type), not just school. The
+-- site uses the athletics/standard logos only. is_primary disambiguates
+-- concurrent marks *within* one logo line (a second, independent dimension
+-- from logo_type, not a restatement of it) — one per (school, program,
+-- treatment, logo_type), where helmet_designs.is_primary is one per season.
 --
 -- Simpler than helmet_designs deliberately: no years_worn-equivalent for
 -- non-contiguous spans in this pass — a single year_start/year_end range
 -- per row is enough for logos today. year_end IS NULL uniqueness (at most
--- one "current" row per (school, logo_type)) is service-layer only, not
+-- one "current" row per logo line) is service-layer only, not
 -- DB-enforced — same caveat helmet_designs' own history makes for messy
 -- backfilled data. is_primary uniqueness, unlike that, IS DB-enforced below.
 
@@ -98,6 +101,11 @@ CREATE TABLE IF NOT EXISTS team_logos (
   id                    SERIAL PRIMARY KEY,
   school                TEXT    NOT NULL REFERENCES schools(school),
   logo_type             TEXT    NOT NULL CHECK (logo_type IN ('primary', 'secondary', 'tertiary')),
+  program               TEXT    NOT NULL DEFAULT 'athletics' -- whose mark: the school's (athletics) or one program's
+                          CONSTRAINT team_logos_program_check CHECK (program IN ('athletics', 'football', 'baseball',
+                            'softball', 'mens-basketball', 'womens-basketball', 'soccer', 'volleyball')),
+  treatment             TEXT    NOT NULL DEFAULT 'standard'  -- standard: for light backgrounds; inverse: for dark
+                          CONSTRAINT team_logos_treatment_check CHECK (treatment IN ('standard', 'inverse')),
   image_url             TEXT,                      -- Cloudinary path of the published asset
   year_start            INTEGER,                   -- NULL = unknown / as far back as known
   year_end              INTEGER,                   -- NULL = current, still in use
@@ -110,11 +118,11 @@ CREATE TABLE IF NOT EXISTS team_logos (
   updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_team_logos_school_type
-  ON team_logos (school, logo_type, year_start, year_end);
+CREATE INDEX IF NOT EXISTS idx_team_logos_school_mark
+  ON team_logos (school, program, treatment, logo_type, year_start, year_end);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_team_logos_primary_per_school_type
-  ON team_logos (school, logo_type) WHERE is_primary;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_team_logos_primary_per_school_mark
+  ON team_logos (school, program, treatment, logo_type) WHERE is_primary;
 
 -- Whether year_start/year_end covers p_season. NULL start = unbounded past,
 -- NULL end = unbounded future/current.
@@ -905,17 +913,27 @@ COMMENT ON TABLE team_logos IS
   'One row per published logo asset version per school. Mirrors helmet_designs: a '
   'submitted image is a reference only (see submissions.payload''s logo shape); the '
   'published asset here is always recreated by a moderator to a standard format. '
-  'History is keyed by (school, logo_type) — a school''s primary/secondary/tertiary logo '
-  'lines each get independent year-scoped history. Never computed on read: resolution '
+  'History is keyed by (school, program, treatment, logo_type) — each of a school''s '
+  'primary/secondary/tertiary logo lines, for each program and treatment, gets independent '
+  'year-scoped history. Never computed on read: resolution '
   '(GET /teams/{team}/logos/resolved) queries this table directly, and '
   'schools.logo_primary/secondary/tertiary are kept in sync as cached pointers by '
-  'backend.helpers.logo_helpers.sync_logo_cache(), called after every write here.';
+  'backend.helpers.logo_helpers.sync_logo_cache(), called after every write here, from '
+  'the athletics/standard rows only.';
 
 COMMENT ON COLUMN team_logos.school IS
   'FK to schools(school).';
 COMMENT ON COLUMN team_logos.logo_type IS
   'Which of the school''s three logo slots this row versions: primary, secondary, or '
   'tertiary. Independent of is_primary — see table comment.';
+COMMENT ON COLUMN team_logos.program IS
+  'Whose mark this is: athletics (the school-wide mark) or one program (football, baseball, softball, '
+  'mens-basketball, womens-basketball, soccer, volleyball), the uniform archive''s list as lowercase codes. '
+  'The site and the schools.logo_* cache use athletics logos only.';
+COMMENT ON COLUMN team_logos.treatment IS
+  'standard (for light backgrounds) or inverse (for dark backgrounds). An inverse logo often has no keyline '
+  'on purpose, so only standard logos are on the re-cut list. The site and the schools.logo_* cache use '
+  'standard logos only.';
 COMMENT ON COLUMN team_logos.image_url IS
   'Cloudinary path of the published asset. NULL until a moderator uploads one via '
   'POST /api/v1/images/team-logos/{id}.';
@@ -923,18 +941,16 @@ COMMENT ON COLUMN team_logos.year_start IS
   'First season (inclusive) this asset was in use. NULL = unknown / as far back as known.';
 COMMENT ON COLUMN team_logos.year_end IS
   'Last season (inclusive) this asset was in use. NULL = current, still in use. At most '
-  'one row per (school, logo_type) should have year_end IS NULL — enforced in the '
+  'one row per (school, program, treatment, logo_type) should have year_end IS NULL — enforced in the '
   'service layer (sync_logo_cache / the admin CRUD endpoints), not a DB constraint, '
   'since historical data will be messy during backfill.';
 COMMENT ON COLUMN team_logos.is_primary IS
-  'Disambiguates concurrent marks within one logo_type when a team has more than one '
-  'active row for it (e.g. mid-transition between two "primary" marks). At most one '
-  'is_primary row per (school, logo_type) is DB-enforced via '
-  'idx_team_logos_primary_per_school_type.';
+  'Disambiguates concurrent marks within one (program, treatment, logo_type) when a team has more than one '
+  'active row for it (e.g. mid-transition between two "primary" marks). At most one is_primary row per '
+  '(school, program, treatment, logo_type) is DB-enforced via idx_team_logos_primary_per_school_mark.';
 COMMENT ON COLUMN team_logos.has_keyline IS
-  'Whether the published asset has the standard white keyline baked in. FALSE on '
-  'backfilled pre-standard assets — flags them for the re-cut backlog '
-  '(GET /admin/logos/needs-recut).';
+  'Whether the published asset has the standard white keyline baked in. A standard logo without one '
+  'is on the re-cut backlog (GET /admin/logos/needs-recut); an inverse logo often has none on purpose.';
 COMMENT ON COLUMN team_logos.notes IS
   'Free-text catch-all (e.g. "wordmark variant", "pre-consolidation").';
 COMMENT ON COLUMN team_logos.source_submission_id IS

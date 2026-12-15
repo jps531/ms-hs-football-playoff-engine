@@ -73,7 +73,6 @@ from backend.helpers.query_helpers import (
     require_location_exists,
     require_nonempty_update,
     require_school_exists,
-    require_team_logo_exists,
     resolve_location_by_name_or_team,
     validate_override_field,
     validate_submission_for_helmet_link,
@@ -975,20 +974,24 @@ async def create_team_logo(body: CreateTeamLogoRequest) -> TeamLogoModel:
 
         if body.is_primary:
             await conn.execute(
-                "UPDATE team_logos SET is_primary = FALSE WHERE school = %s AND logo_type = %s AND is_primary",
-                (body.school, body.logo_type),
+                "UPDATE team_logos SET is_primary = FALSE"
+                " WHERE school = %s AND logo_type = %s AND program = %s AND treatment = %s AND is_primary",
+                (body.school, body.logo_type, body.program, body.treatment),
             )
         id_row = await (
             await conn.execute(
                 """
                 INSERT INTO team_logos
-                    (school, logo_type, year_start, year_end, is_primary, has_keyline, notes, source_submission_id)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    (school, logo_type, program, treatment, year_start, year_end, is_primary, has_keyline, notes,
+                     source_submission_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
                     body.school,
                     body.logo_type,
+                    body.program,
+                    body.treatment,
                     body.year_start,
                     body.year_end,
                     body.is_primary,
@@ -1015,23 +1018,40 @@ async def create_team_logo(body: CreateTeamLogoRequest) -> TeamLogoModel:
 
 @router.patch("/logos/{logo_id}", responses=_404)
 async def patch_team_logo(logo_id: int, body: PatchTeamLogoRequest) -> TeamLogoModel:
-    """Update years, primary flag, keyline flag, or notes on a team_logos row.
-    Image column is managed via /images/team-logos/."""
+    """Update program, treatment, years, primary flag, keyline flag, or notes on a
+    team_logos row. Image column is managed via /images/team-logos/.
+
+    A row that is primary once updated takes the primary flag from any other row in the
+    line it ends up in (school, program, treatment, logo_type) — the line it moved into,
+    when program or treatment changes.
+    """
     update_data = body.model_dump(exclude_unset=True)
+    # program and treatment can't be emptied (NOT NULL): leaving one out keeps it.
+    for field in ("program", "treatment"):
+        if field in update_data and update_data[field] is None:
+            del update_data[field]
     require_nonempty_update(update_data)
 
     async with get_conn() as conn:
-        await require_team_logo_exists(conn, logo_id)
+        current_row = await (await conn.execute(_TEAM_LOGO_SELECT, (logo_id,))).fetchone()
+        if current_row is None:
+            raise HTTPException(status_code=404, detail=f"Team logo {logo_id} not found")
+        current = build_logo_from_row(current_row)
 
-        if update_data.get("is_primary"):
+        if update_data.get("is_primary", current.is_primary):
             await conn.execute(
                 """
                 UPDATE team_logos SET is_primary = FALSE
                 WHERE is_primary AND id != %s
-                  AND school = (SELECT school FROM team_logos WHERE id = %s)
-                  AND logo_type = (SELECT logo_type FROM team_logos WHERE id = %s)
+                  AND school = %s AND logo_type = %s AND program = %s AND treatment = %s
                 """,
-                (logo_id, logo_id, logo_id),
+                (
+                    logo_id,
+                    current.school,
+                    current.logo_type,
+                    update_data.get("program", current.program),
+                    update_data.get("treatment", current.treatment),
+                ),
             )
 
         set_clause = build_set_clause(update_data)
@@ -1059,9 +1079,11 @@ async def delete_team_logo(logo_id: int) -> None:
 
 @router.get("/logos/needs-recut")
 async def list_logos_needing_recut() -> list[TeamLogoModel]:
-    """Published logo assets with has_keyline = FALSE — the re-cut backlog."""
+    """Published standard logo assets with has_keyline = FALSE — the re-cut backlog. Inverse
+    logos (for dark backgrounds) are left out: they often have no keyline on purpose."""
     async with get_conn() as conn:
         rows = await conn.execute(
-            TEAM_LOGOS_SELECT + " WHERE has_keyline = FALSE AND image_url IS NOT NULL ORDER BY school, logo_type"
+            TEAM_LOGOS_SELECT + " WHERE has_keyline = FALSE AND image_url IS NOT NULL AND treatment = 'standard'"
+            " ORDER BY school, program, logo_type"
         )
         return [build_logo_from_row(r) async for r in rows]

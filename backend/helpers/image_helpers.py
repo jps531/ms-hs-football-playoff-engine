@@ -16,6 +16,15 @@ from PIL import Image, UnidentifiedImageError
 _log = logging.getLogger(__name__)
 
 LogoType = Literal["primary", "secondary", "tertiary"]
+# Whose mark a logo is (the school-wide one, or one program's) and which version: the programs and treatments
+# the uniform archive (jps531/uniform-database) files logos under, as lowercase codes (team_logos' CHECKs).
+LogoProgram = Literal[
+    "athletics", "football", "baseball", "softball", "mens-basketball", "womens-basketball", "soccer", "volleyball"
+]
+LogoTreatment = Literal["standard", "inverse"]
+# The logos the site shows (and the schools.logo_* cache holds): the school-wide mark, for light backgrounds.
+SITE_LOGO_PROGRAM: LogoProgram = "athletics"
+SITE_LOGO_TREATMENT: LogoTreatment = "standard"
 HelmetImageType = Literal["left", "right", "photo"]
 
 ALLOWED_UPLOAD_MIME_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
