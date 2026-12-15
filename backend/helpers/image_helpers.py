@@ -25,7 +25,11 @@ LogoTreatment = Literal["standard", "inverse"]
 # The logos the site shows (and the schools.logo_* cache holds): the school-wide mark, for light backgrounds.
 SITE_LOGO_PROGRAM: LogoProgram = "athletics"
 SITE_LOGO_TREATMENT: LogoTreatment = "standard"
-HelmetImageType = Literal["left", "right", "photo"]
+HelmetImageType = Literal["photo"]
+# Helmet shells (models), oldest first: the uniform archive's (jps531/uniform-database) keys, as in
+# the helmet_shells table. A design's drawings are per shell, facing left and right.
+HelmetShell = Literal["leather", "plastic", "double_bar", "classic", "speed", "speedflex"]
+HelmetView = Literal["left", "right"]
 
 ALLOWED_UPLOAD_MIME_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -142,11 +146,18 @@ def _configure() -> None:
     )
 
 
-def upload_helmet(local_path: str, school_name: str, year: int, image_type: HelmetImageType, helmet_id: int) -> str:
-    """Upload a helmet image and return the path to store in the DB."""
+def upload_helmet(
+    local_path: str, school_name: str, year: int, image_type: str, helmet_id: int, shell: str | None = None
+) -> str:
+    """Upload a helmet image and return the path to store in the DB.
+
+    *image_type* is a view (``left``/``right``) of one *shell*'s drawing, or ``photo`` (no shell).
+    Path: ``helmets/{image_type}/{school}_{year}_{helmet_id}``, then ``_{shell}`` for a drawing,
+    so each shell's drawing has its own file.
+    """
     _configure()
     name = school_name.replace(" ", "_")
-    public_id = f"helmets/{image_type}/{name}_{year}_{helmet_id}"
+    public_id = f"helmets/{image_type}/{name}_{year}_{helmet_id}" + (f"_{shell}" if shell else "")
     cloudinary.uploader.upload(
         local_path,
         public_id=public_id,

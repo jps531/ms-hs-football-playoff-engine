@@ -5,6 +5,15 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.59.0
+
+- **A helmet can be drawn on more than one shell, on /moderate:** a helmet design can now have its
+  drawings on several helmet models (Leather, Plastic, Double Bar, Classic, Speed, Speedflex). The
+  site shows each season's helmet on the shell of its time: Classic through 2008, Speed from 2009 to
+  2018 and Speedflex from 2019, or the nearest shell the design has. Every helmet on the site today
+  has its drawing on one shell, so nothing looks different yet. The API's helmet designs list their
+  drawings by shell (`shells`), and `/helmet-shells` lists the shells and their seasons.
+
 ## 1.58.1
 
 - **St. Andrew's and O'Bannon, with straight apostrophes:** the two schools' names were stored with

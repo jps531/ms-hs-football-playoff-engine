@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS schools (
 -- One row per distinct helmet design worn by a school. Not season-keyed —
 -- year_first_worn / year_last_worn span multiple seasons. years_worn is a
 -- JSONB array of {start, end} range objects to represent non-contiguous spans.
+-- Its drawings, one pair per shell (helmet model), are in helmet_design_shells.
 
 CREATE TABLE IF NOT EXISTS helmet_designs (
   id              SERIAL PRIMARY KEY,
@@ -37,8 +38,6 @@ CREATE TABLE IF NOT EXISTS helmet_designs (
   year_first_worn INTEGER NOT NULL,
   year_last_worn  INTEGER,                   -- NULL = currently in use
   years_worn      JSONB,                     -- [{start: 2001, end: 2005}, {start: 2007, end: 2007}]
-  image_left      TEXT,                      -- URL to 2D mockup facing left
-  image_right     TEXT,                      -- URL to 2D mockup facing right
   photo           TEXT,                      -- URL to real-life photo
   color           TEXT,
   finish          TEXT,                      -- e.g. 'matte', 'gloss', 'chrome', 'satin'
@@ -73,6 +72,65 @@ CREATE OR REPLACE FUNCTION helmet_covers_season(
     ELSE p_year_first_worn <= p_season AND (p_year_last_worn IS NULL OR p_year_last_worn >= p_season)
   END;
 $$ LANGUAGE sql IMMUTABLE;
+
+-- ---------------------------------------------------------------------------
+-- Helmet shells: a design drawn on more than one helmet model
+-- ---------------------------------------------------------------------------
+-- Shells oldest first, the uniform archive's (jps531/uniform-database) list and
+-- keys; which one a season shows, per level (the uniform archive uses the same
+-- rule); and each design's drawings on each shell. See
+-- sql/migrations/0012_helmet_shells.sql.
+
+CREATE TABLE IF NOT EXISTS helmet_shells (
+  shell       TEXT    PRIMARY KEY,
+  name        TEXT    NOT NULL,
+  sort_order  INTEGER NOT NULL UNIQUE
+);
+INSERT INTO helmet_shells (shell, name, sort_order) VALUES
+  ('leather', 'Leather', 1), ('plastic', 'Plastic', 2), ('double_bar', 'Double Bar', 3),
+  ('classic', 'Classic', 4), ('speed', 'Speed', 5), ('speedflex', 'Speedflex', 6)
+ON CONFLICT (shell) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS helmet_shell_rules (
+  level         TEXT    NOT NULL,
+  shell         TEXT    NOT NULL REFERENCES helmet_shells(shell),
+  first_season  INTEGER,
+  last_season   INTEGER,
+  PRIMARY KEY (level, shell),
+  CONSTRAINT helmet_shell_rules_span CHECK (first_season IS NULL OR last_season IS NULL OR first_season <= last_season)
+);
+INSERT INTO helmet_shell_rules (level, shell, first_season, last_season) VALUES
+  ('high_school', 'classic', NULL, 2008), ('high_school', 'speed', 2009, 2018), ('high_school', 'speedflex', 2019, NULL)
+ON CONFLICT (level, shell) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS helmet_design_shells (
+  design_id    INTEGER NOT NULL REFERENCES helmet_designs(id) ON DELETE CASCADE,
+  shell        TEXT    NOT NULL REFERENCES helmet_shells(shell),
+  image_left   TEXT,
+  image_right  TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (design_id, shell)
+);
+
+-- The shell a design shows in p_season: the level's rule picks a shell; a design without a drawing
+-- in it shows the nearest shell it has, the earlier one on a tie. NULL when the design has none.
+CREATE OR REPLACE FUNCTION helmet_shell_for_season(
+  p_design_id INT, p_season INT, p_level TEXT DEFAULT 'high_school'
+) RETURNS TEXT AS $$
+  SELECT ds.shell
+  FROM helmet_design_shells ds
+  JOIN helmet_shells hs ON hs.shell = ds.shell
+  WHERE ds.design_id = p_design_id
+  ORDER BY abs(hs.sort_order - (
+             SELECT rs.sort_order FROM helmet_shell_rules r JOIN helmet_shells rs ON rs.shell = r.shell
+             WHERE r.level = p_level
+               AND (r.first_season IS NULL OR r.first_season <= p_season)
+               AND (r.last_season IS NULL OR r.last_season >= p_season)
+             ORDER BY rs.sort_order LIMIT 1)) NULLS LAST,
+           hs.sort_order
+  LIMIT 1;
+$$ LANGUAGE sql STABLE;
+
 
 
 -- ---------------------------------------------------------------------------
@@ -882,10 +940,6 @@ COMMENT ON COLUMN helmet_designs.years_worn IS
   'JSONB array of {start, end} range objects encoding non-contiguous wear spans '
   '(e.g. [{"start": 2001, "end": 2005}, {"start": 2007, "end": 2007}]). '
   'NULL if the school wore the design continuously from year_first_worn to year_last_worn.';
-COMMENT ON COLUMN helmet_designs.image_left IS
-  'URL to a 2D mockup image of the helmet facing left.';
-COMMENT ON COLUMN helmet_designs.image_right IS
-  'URL to a 2D mockup image of the helmet facing right.';
 COMMENT ON COLUMN helmet_designs.photo IS
   'URL to a real-life photograph of the helmet.';
 COMMENT ON COLUMN helmet_designs.color IS
@@ -905,6 +959,16 @@ COMMENT ON COLUMN helmet_designs.tags IS
 COMMENT ON COLUMN helmet_designs.notes IS
   'Free-text catch-all for details that do not fit a structured column '
   '(e.g. "worn only for rivalry games", "limited-edition homecoming helmet").';
+COMMENT ON TABLE helmet_shells IS
+  'Helmet shells (models), oldest first by sort_order: the uniform archive''s list and keys.';
+COMMENT ON TABLE helmet_shell_rules IS
+  'Which shell a season shows, per level (high_school today): a shell is shown from first_season through '
+  'last_season (NULL: open). helmet_shell_for_season() applies it. The uniform archive uses the same rule.';
+COMMENT ON TABLE helmet_design_shells IS
+  'A helmet design''s drawings on one shell: facing left and facing right (Cloudinary paths). One row per '
+  'design and shell; which one a season shows is helmet_shell_for_season().';
+COMMENT ON COLUMN helmet_design_shells.image_left IS 'Cloudinary path of the drawing facing left.';
+COMMENT ON COLUMN helmet_design_shells.image_right IS 'Cloudinary path of the drawing facing right.';
 
 
 -- team_logos

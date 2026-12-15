@@ -613,8 +613,6 @@ _HELMET_FULL = HelmetDesign(
     year_first_worn=2001,
     year_last_worn=2018,
     years_worn=[{"start": 2001, "end": 2005}, {"start": 2007, "end": 2007}, {"start": 2009, "end": 2018}],
-    image_left="https://example.com/helmet_left.png",
-    image_right="https://example.com/helmet_right.png",
     photo="https://example.com/helmet_photo.jpg",
     color="matte black",
     finish="matte",
@@ -629,16 +627,14 @@ _HELMET_MINIMAL = HelmetDesign(school="Greenwood", year_first_worn=2023)
 
 
 def test_helmet_design_as_db_tuple_full() -> None:
-    """as_db_tuple returns a 14-element tuple (no id) in column order."""
+    """as_db_tuple returns a 12-element tuple (no id) in column order."""
     t = _HELMET_FULL.as_db_tuple()
-    assert len(t) == 14
+    assert len(t) == 12
     assert t == (
         "Greenwood",
         2001,
         2018,
         [{"start": 2001, "end": 2005}, {"start": 2007, "end": 2007}, {"start": 2009, "end": 2018}],
-        "https://example.com/helmet_left.png",
-        "https://example.com/helmet_right.png",
         "https://example.com/helmet_photo.jpg",
         "matte black",
         "matte",
@@ -651,24 +647,22 @@ def test_helmet_design_as_db_tuple_full() -> None:
 
 
 def test_helmet_design_as_db_tuple_minimal() -> None:
-    """as_db_tuple with only required fields has 14 elements; all optional slots are None."""
+    """as_db_tuple with only required fields has 12 elements; all optional slots are None."""
     t = _HELMET_MINIMAL.as_db_tuple()
-    assert len(t) == 14
+    assert len(t) == 12
     assert t[0] == "Greenwood"
     assert t[1] == 2023
     assert all(v is None for v in t[2:])  # all optional fields are None
 
 
 def test_helmet_design_from_db_tuple_tuple_path() -> None:
-    """from_db_tuple with a 15-element tuple populates all fields correctly."""
+    """from_db_tuple with a 13-element tuple populates all fields correctly."""
     row = (
         42,
         "Greenwood",
         2001,
         2018,
         [{"start": 2001, "end": 2005}],
-        "https://example.com/left.png",
-        "https://example.com/right.png",
         "https://example.com/photo.jpg",
         "matte black",
         "matte",
@@ -698,8 +692,6 @@ def test_helmet_design_from_db_tuple_dict_path() -> None:
         "year_first_worn": 2015,
         "year_last_worn": None,
         "years_worn": [{"start": 2015, "end": 2018}, {"start": 2020, "end": 2020}],
-        "image_left": None,
-        "image_right": None,
         "photo": "https://example.com/p.jpg",
         "color": "gold",
         "finish": "gloss",
@@ -721,7 +713,7 @@ def test_helmet_design_from_db_tuple_dict_path() -> None:
 
 def test_helmet_design_from_db_tuple_null_fields() -> None:
     """None values in optional columns become None; tags=None becomes []."""
-    row = (1, "Greenwood", 2010, None, None, None, None, None, None, None, None, None, None, None, None)
+    row = (1, "Greenwood", 2010, None, None, None, None, None, None, None, None, None, None)
     h = HelmetDesign.from_db_tuple(row)
     assert h.id == 1
     assert h.school == "Greenwood"
@@ -733,5 +725,5 @@ def test_helmet_design_from_db_tuple_null_fields() -> None:
 
 def test_helmet_design_from_db_tuple_bad_length() -> None:
     """from_db_tuple raises ValueError when given the wrong number of columns."""
-    with pytest.raises(ValueError, match="Expected 15 columns"):
+    with pytest.raises(ValueError, match="Expected 13 columns"):
         HelmetDesign.from_db_tuple((1, "Greenwood", 2010))

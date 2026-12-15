@@ -45,5 +45,12 @@ def test_resolved_helmet_join_matches_resolution_order():
     join = meta._RESOLVED_HELMET_JOIN
     assert "ORDER BY hd.is_primary DESC, hd.year_first_worn DESC" in join
     assert "helmet_covers_season(" in join
-    assert "COALESCE(hd.image_right, hd.image_left)" in join
-    assert "hd.image_left AS helmet_left, hd.image_right AS helmet_right" in join
+    assert "COALESCE(sh.image_right, sh.image_left)" in join
+    assert "sh.image_left AS helmet_left, sh.image_right AS helmet_right" in join
+
+
+def test_resolved_helmet_is_drawn_on_the_seasons_shell():
+    """The design's drawings come from the shell that season shows (the year rule, else the nearest shell)."""
+    join = meta._RESOLVED_HELMET_JOIN
+    assert "LEFT JOIN helmet_design_shells sh" in join
+    assert "sh.shell = helmet_shell_for_season(hd.id, ss.season)" in join

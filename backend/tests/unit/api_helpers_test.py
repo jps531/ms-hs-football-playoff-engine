@@ -20,6 +20,7 @@ from backend.api.models.responses import (
 )
 from backend.helpers.api_helpers import (
     CLINCHED_THRESHOLD,
+    HELMET_FIELD_COLS,
     _compute_seed_atoms_if_pre_playoff,
     _resolve_ref_to_school,
     _unpack_hosting_odds_row,
@@ -53,6 +54,8 @@ from backend.helpers.api_helpers import (
     group_rows_and_completed_by_region,
     has_displayable_scenarios,
     haversine_miles,
+    helmet_select_columns,
+    helmet_shells_sql,
     hosting_entries_from_class,
     load_other_region_seeding,
     load_travel_insights,
@@ -1142,7 +1145,7 @@ _ROW_BETA = (
 )
 
 
-_HELMET_EMPTY = (None,) * 17  # id=None means "no helmet designated"
+_HELMET_EMPTY = (None,) * len(HELMET_FIELD_COLS)  # id=None means "no helmet designated"
 _HELMET_CREATED_AT = datetime(2025, 1, 1)
 
 
@@ -1221,8 +1224,7 @@ class TestBuildHelmetFromFields:
             2020,
             None,
             None,
-            None,
-            None,
+            [],
             None,
             "Red",
             None,
@@ -1250,8 +1252,7 @@ class TestBuildHelmetFromFields:
             2018,
             2020,
             [{"start": 2018, "end": 2020}],
-            None,
-            None,
+            [],
             None,
             None,
             None,
@@ -1269,6 +1270,47 @@ class TestBuildHelmetFromFields:
         assert (result.years_worn[0].start, result.years_worn[0].end) == (2018, 2020)
 
 
+class TestHelmetShells:
+    """A design's drawings come per shell, as a JSON list built in SQL."""
+
+    def test_shells_map_to_models_oldest_first(self):
+        """The shells column (a list of dicts) becomes HelmetShellImagesModels in the order given."""
+        fields = dict.fromkeys(HELMET_FIELD_COLS)
+        fields.update(
+            id=5,
+            school="Raleigh",
+            year_first_worn=2017,
+            tags=[],
+            is_primary=True,
+            created_at=_HELMET_CREATED_AT,
+            shells=[
+                {"shell": "speed", "image_left": "l1", "image_right": "r1"},
+                {"shell": "speedflex", "image_left": None, "image_right": "r2"},
+            ],
+        )
+        result = build_helmet_from_fields(*(fields[c] for c in HELMET_FIELD_COLS))
+        assert result is not None
+        assert [(s.shell, s.image_left, s.image_right) for s in result.shells] == [
+            ("speed", "l1", "r1"),
+            ("speedflex", None, "r2"),
+        ]
+
+    def test_shells_sql_is_ordered_and_scoped_to_the_alias(self):
+        """The shells SQL reads helmet_design_shells for the aliased design, oldest shell first, [] when none."""
+        text = helmet_shells_sql("hd_a")
+        assert "FROM helmet_design_shells ds JOIN helmet_shells hs" in text
+        assert "WHERE ds.design_id = hd_a.id" in text
+        assert "ORDER BY hs.sort_order" in text
+        assert "'[]'::jsonb" in text
+
+    def test_select_columns_follow_helmet_field_cols(self):
+        """Every column but shells is the alias's own; shells is the built list, in HELMET_FIELD_COLS order."""
+        cols = helmet_select_columns("hd")
+        assert "image_left," not in cols.replace("'image_left', ds.image_left", "")
+        assert cols.startswith("hd.id, hd.school, hd.year_first_worn, hd.year_last_worn, hd.years_worn, (SELECT")
+        assert cols.endswith("hd.notes, hd.is_primary, hd.created_at")
+
+
 class TestBuildHelmetFromRow:
     """build_helmet_from_row wraps build_helmet_from_fields, asserting a real (non-None-id) row."""
 
@@ -1280,8 +1322,7 @@ class TestBuildHelmetFromRow:
             2021,
             None,
             None,
-            None,
-            None,
+            [],
             None,
             None,
             None,
@@ -1314,8 +1355,7 @@ class TestBuildHelmetStatsFields:
             2020,
             None,
             None,
-            None,
-            None,
+            [],
             None,
             "Red",
             None,
@@ -1343,8 +1383,7 @@ class TestBuildHelmetStatsFields:
             2022,
             None,
             None,
-            None,
-            None,
+            [],
             None,
             None,
             None,
@@ -1468,8 +1507,7 @@ class TestBuildGameModels:
             2020,
             None,
             None,
-            None,
-            None,
+            [],
             None,
             "Red",
             None,
@@ -1496,8 +1534,7 @@ class TestBuildGameModels:
             2019,
             None,
             None,
-            None,
-            None,
+            [],
             None,
             "Blue",
             None,
@@ -1515,8 +1552,7 @@ class TestBuildGameModels:
             2018,
             None,
             None,
-            None,
-            None,
+            [],
             None,
             "Green",
             None,

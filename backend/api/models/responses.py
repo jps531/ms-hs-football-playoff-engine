@@ -202,16 +202,35 @@ class YearsWornRange(BaseModel):
     end: int
 
 
+class HelmetShellImagesModel(BaseModel):
+    """A helmet design's drawings on one shell (helmet model): its Cloudinary paths facing left
+    and right (either may be missing)."""
+
+    shell: str
+    image_left: str | None = None
+    image_right: str | None = None
+
+
+class HelmetShellModel(BaseModel):
+    """A helmet shell and the seasons the site shows it in for high schools (both open-ended when
+    null; ``null`` for both when the year rule never picks it: it's shown only when it's the
+    nearest shell a design has)."""
+
+    shell: str
+    name: str
+    first_season: int | None = None
+    last_season: int | None = None
+
+
 class HelmetDesignModel(BaseModel):
-    """A single helmet design variant for a school."""
+    """A single helmet design variant for a school. Its drawings are per shell, oldest shell first."""
 
     id: int | None = None
     school: str
     year_first_worn: int
     year_last_worn: int | None = None
     years_worn: list[YearsWornRange] | None = None
-    image_left: str | None = None
-    image_right: str | None = None
+    shells: list[HelmetShellImagesModel] = []
     photo: str | None = None
     color: str | None = None
     finish: str | None = None

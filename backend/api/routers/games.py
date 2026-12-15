@@ -17,7 +17,7 @@ from backend.api.models.responses import (
     UpsetModel,
     UpsetsResponse,
 )
-from backend.helpers.api_helpers import build_game_models, week_window
+from backend.helpers.api_helpers import build_game_models, helmet_select_columns, week_window
 from backend.helpers.query_helpers import and_join_conditions, append_optional_filters
 from backend.helpers.win_probability import (
     EloConfig,
@@ -83,12 +83,7 @@ async def list_games(
                g.location, g.region_game, g.game_status, g.season,
                COALESCE(l.name, cvl.name), COALESCE(l.city, cvl.city),
                COALESCE(l.latitude, cvl.latitude), COALESCE(l.longitude, cvl.longitude),
-               hd_a.id, hd_a.school, hd_a.year_first_worn, hd_a.year_last_worn, hd_a.years_worn,
-               hd_a.image_left, hd_a.image_right, hd_a.photo, hd_a.color, hd_a.finish,
-               hd_a.facemask_color, hd_a.logo, hd_a.stripe, hd_a.tags, hd_a.notes, hd_a.is_primary, hd_a.created_at,
-               hd_b.id, hd_b.school, hd_b.year_first_worn, hd_b.year_last_worn, hd_b.years_worn,
-               hd_b.image_left, hd_b.image_right, hd_b.photo, hd_b.color, hd_b.finish,
-               hd_b.facemask_color, hd_b.logo, hd_b.stripe, hd_b.tags, hd_b.notes, hd_b.is_primary, hd_b.created_at,
+               {helmets},
                g.round, g.kickoff_time, g.overtime, g.final,
                g.game_quarter, g.game_clock, g.source,
                g.pregame_prob, g.pregame_prob_computed_at,
@@ -117,9 +112,12 @@ async def list_games(
             AND school = g.opponent AND season = g.season AND as_of_date < g.date
           ORDER BY as_of_date DESC LIMIT 1
         ) elo_opponent ON TRUE
-        WHERE {}
+        WHERE {where}
         ORDER BY g.game_date, g.school
-    """).format(where_clause)
+    """).format(
+        helmets=sql.SQL(helmet_select_columns("hd_a") + ", " + helmet_select_columns("hd_b")),
+        where=where_clause,
+    )
     async with get_conn() as conn:
         rows = [r async for r in await conn.execute(query, params)]
     games = build_game_models(rows, team_filter=team)

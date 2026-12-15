@@ -192,17 +192,25 @@ async def set_school_logo_column(conn, school: str, logo_type: str, path: str) -
     )
 
 
-# helmet_designs image column per HelmetImageType ('left'/'right'/'photo') — not a simple
-# f-string prefix like set_school_logo_column's, since 'photo' maps to itself.
-HELMET_IMAGE_COLUMNS: dict[str, str] = {"left": "image_left", "right": "image_right", "photo": "photo"}
+async def set_helmet_photo(conn, helmet_design_id: int, path: str) -> None:
+    """Write *path* into ``helmet_designs.photo`` for *helmet_design_id*."""
+    await conn.execute("UPDATE helmet_designs SET photo = %s WHERE id = %s", (path, helmet_design_id))
 
 
-async def set_helmet_image_column(conn, helmet_design_id: int, image_type: str, path: str) -> None:  # pragma: no cover
-    """Write *path* into the appropriate ``helmet_designs`` image column for *helmet_design_id*."""
-    col = sql.Identifier(HELMET_IMAGE_COLUMNS[image_type])
+# helmet_design_shells' column per HelmetView.
+HELMET_VIEW_COLUMNS: dict[str, str] = {"left": "image_left", "right": "image_right"}
+
+
+async def set_helmet_shell_image(conn, helmet_design_id: int, shell: str, view: str, path: str) -> None:
+    """Write *path* as *helmet_design_id*'s *shell* drawing facing *view*, adding the shell to the
+    design if it hasn't one yet."""
+    col = sql.Identifier(HELMET_VIEW_COLUMNS[view])
     await conn.execute(
-        sql.SQL("UPDATE helmet_designs SET {} = %s WHERE id = %s").format(col),
-        (path, helmet_design_id),
+        sql.SQL(
+            "INSERT INTO helmet_design_shells (design_id, shell, {col}) VALUES (%s, %s, %s)"
+            " ON CONFLICT (design_id, shell) DO UPDATE SET {col} = EXCLUDED.{col}"
+        ).format(col=col),
+        (helmet_design_id, shell, path),
     )
 
 
