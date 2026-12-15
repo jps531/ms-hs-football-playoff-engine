@@ -41,7 +41,9 @@ North Tippah,3,2,
 Leake Central,4,5,2025
 ```
 
-`school` is the site's name for the school. `seasons` is blank for both seasons of the cycle, or
+`school` is the site's name for the school, with a straight apostrophe (`St. Andrew's`, `O'Bannon`,
+`D'Iberville`), never a curly one: the names are keys shared with the uniform archive
+(jps531/uniform-database). `seasons` is blank for both seasons of the cycle, or
 names the one season a line holds for (a mid-cycle move, a season without a team, or a rename).
 
 A school that played without a region (an independent) has a blank `region`, and a blank `class` too

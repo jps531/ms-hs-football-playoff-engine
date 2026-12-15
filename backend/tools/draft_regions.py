@@ -35,8 +35,7 @@ ARTICLES: dict[int, str] = {
 
 # MHSAA's spellings (after clean_school_name) that differ from the site's name for the same school.
 MHSAA_NAMES: dict[str, str] = {
-    "O'Bannon": "O’Bannon",
-    "St. Andrews": "St. Andrew’s",
+    "St. Andrews": "St. Andrew's",
     "Thomas E. Edwards, Sr": "Thomas E. Edwards",
     "Thomas E. Edwards": "Thomas E. Edwards",
     "Jdc": "Jefferson Davis County",

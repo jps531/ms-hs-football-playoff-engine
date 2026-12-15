@@ -42,8 +42,8 @@ _NCES_NAME_REMAPS = {
 # One source of truth: "official" -> "AHSFHS canonical"
 OFFICIAL_TO_AHSFHS: dict[str, str] = {
     "D'Iberville": "DIberville",
-    "St. Andrew’s": "Saint Andrews Episcopal",
-    "O’Bannon": "OBannon",
+    "St. Andrew's": "Saint Andrews Episcopal",
+    "O'Bannon": "OBannon",
     "St. Stanislaus": "Saint Stanislaus",
     "St. Patrick": "Saint Patrick",
     "St. Martin": "Saint Martin",

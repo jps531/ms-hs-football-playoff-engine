@@ -327,6 +327,7 @@ def test_slugs_match_the_site():
     assert slugify("St. Martin") == "st-martin"
     assert slugify("D'Iberville") == "diberville"
     assert slugify("St. Andrew’s") == "st-andrews"
+    assert slugify("St. Andrew's") == "st-andrews"
     assert slugify("H. W. Byers") == "h-w-byers"
     assert slugify("Jefferson Davis County") == "jefferson-davis-county"
 

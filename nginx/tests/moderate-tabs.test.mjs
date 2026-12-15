@@ -61,9 +61,9 @@ test("each override says what it's on, opens on its tab, and clears through its 
     { what: "Past look: Shaw", open: "?tab=schools&school=Shaw", clear: "/admin/looks/7/overrides/primary_color_hex" });
   assert.deepEqual(describeOverride({ source: "location:4", key: "latitude", value: "33.1" }, { 4: "Example Field" }),
     { what: "Venue: Example Field", open: "?tab=venues", clear: "/admin/locations/4/overrides/latitude" });
-  const game = describeOverride({ source: "game:St. Andrew’s:2025-10-09", key: "region_game", value: "true" });
-  assert.equal(game.what, "Game: St. Andrew’s, Oct 9, 2025");
-  assert.equal(game.open, "?tab=games&school=St.%20Andrew%E2%80%99s&season=2025");
+  const game = describeOverride({ source: "game:St. Andrew's:2025-10-09", key: "region_game", value: "true" });
+  assert.equal(game.what, "Game: St. Andrew's, Oct 9, 2025");
+  assert.equal(game.open, "?tab=games&school=St.%20Andrew's&season=2025");
   // An opponent correction's record isn't cleared here.
   assert.equal(describeOverride({ source: "game:Shaw:2025-10-09", key: "ahsfhs_opponent", value: "X" }).clear, null);
   assert.match(overridesTable([{ source: "game:Shaw:2025-10-09", key: "ahsfhs_opponent", value: "X" }], {}), /An opponent correction/);
