@@ -65,7 +65,7 @@ def test_the_2027_cycle_has_north_tippah_and_not_its_old_schools():
     assert s27["North Tippah"] == (3, 2)
     assert "Walnut" not in s27 and "Falkner" not in s27
     # MHSAA's spellings land on the site's names.
-    assert {"O’Bannon", "St. Andrew’s", "Thomas E. Edwards", "Jefferson Davis County"} <= set(s27)
+    assert {"O'Bannon", "St. Andrew's", "Thomas E. Edwards", "Jefferson Davis County"} <= set(s27)
 
 
 def _write(tmp_path, lines):
@@ -207,12 +207,12 @@ def test_the_draft_reads_both_layouts_under_the_sites_names():
     assert draft([OLD], 2026) == {"DeSoto Central": (7, 1), "Leake": (5, 2), "Jefferson County": (4, 7)}
     assert draft([NEW], 2027) == {
         "North Tippah": (3, 2),
-        "O’Bannon": (3, 3),
-        "St. Andrew’s": (3, 6),
+        "O'Bannon": (3, 3),
+        "St. Andrew's": (3, 6),
         "Jefferson Davis County": (3, 7),
         "Thomas E. Edwards": (2, 3),
     }
-    assert site_name("ST. ANDREWS", 2027) == "St. Andrew’s"
+    assert site_name("ST. ANDREWS", 2027) == "St. Andrew's"
 
 
 def test_the_draft_is_a_file_the_loader_reads(tmp_path):
@@ -224,3 +224,22 @@ def test_the_draft_is_a_file_the_loader_reads(tmp_path):
         "school,class,region,seasons",
         "Thomas E. Edwards,2,3,",
     ]
+
+
+def test_school_names_use_plain_quotes_and_dashes():
+    """No region file names a school with a curly quote or a typographic dash: the names are keys
+    shared with the uniform archive (jps531/uniform-database), which writes them plainly."""
+    import csv
+    from pathlib import Path
+
+    folder = Path(__file__).resolve().parents[2] / "data" / "regions"
+    files = sorted(folder.glob("*.csv"))
+    assert files
+    typographic = re.compile("[‘’“”–— ]")
+    bad = [
+        (f.name, row["school"])
+        for f in files
+        for row in csv.DictReader(f.open(encoding="utf-8"))
+        if typographic.search(row["school"])
+    ]
+    assert bad == []

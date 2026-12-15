@@ -2125,7 +2125,7 @@
 		"overtime" : 0
 	},
 	{
-		"school" : "O’Bannon",
+		"school" : "O'Bannon",
 		"date" : "2025-11-07",
 		"location" : "away",
 		"location_id" : null,
@@ -2471,7 +2471,7 @@
 		"date" : "2025-11-07",
 		"location" : "home",
 		"location_id" : null,
-		"opponent" : "O’Bannon",
+		"opponent" : "O'Bannon",
 		"points_for" : 41,
 		"points_against" : 22,
 		"result" : "W",

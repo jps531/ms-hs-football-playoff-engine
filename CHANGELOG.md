@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.58.1
+
+- **St. Andrew's and O'Bannon, with straight apostrophes:** the two schools' names were stored with
+  a curly apostrophe (’). They now have a straight one ('), like D'Iberville. Links to their pages
+  don't change.
+
 ## 1.58.0
 
 - **Logos by program and background, on /moderate:** a school's logos can now be filed under

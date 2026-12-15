@@ -6,6 +6,7 @@ test("team slugs: lowercase, punctuation dropped, words hyphenated", () => {
   assert.equal(slugify("St. Martin"), "st-martin");
   assert.equal(slugify("D'Iberville"), "diberville");
   assert.equal(slugify("St. Andrew’s"), "st-andrews");
+  assert.equal(slugify("St. Andrew's"), "st-andrews");
   assert.equal(slugify("H. W. Byers"), "h-w-byers");
   assert.equal(slugify("Madison Central"), "madison-central");
 });

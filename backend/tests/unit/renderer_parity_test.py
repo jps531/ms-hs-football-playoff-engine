@@ -275,7 +275,7 @@ REGIONS = {
     "schools": [
         {"school": "Greenwood", "slug": "greenwood", "class": 5, "region": 2, "before": {"class": 4, "region": 4}, "successor_of": None},
         {"school": "Leake", "slug": "leake", "class": 5, "region": 2, "before": {"class": 5, "region": 2}, "successor_of": None},
-        {"school": "St. Andrew’s", "slug": "st-andrews", "class": 5, "region": 1, "before": None, "successor_of": None},
+        {"school": "St. Andrew's", "slug": "st-andrews", "class": 5, "region": 1, "before": None, "successor_of": None},
         {"school": "North Tippah", "slug": "north-tippah", "class": 3, "region": 2, "before": None, "successor_of": "Walnut"},
         # Independents (no region): one that left a region, one in a region that was an independent.
         {"school": "Hickory Flat", "slug": "hickory-flat", "class": 5, "region": None, "before": {"class": 5, "region": 2}, "successor_of": None},
@@ -297,7 +297,7 @@ COUNTY = {
     "schools": [
         {"school": "Terry", "slug": "terry", "class": 6, "region": 3, "county": "Hinds", "city": "Terry"},
         {"school": "Jim Hill", "slug": "jim-hill", "class": 6, "region": 3, "county": "Hinds", "city": "Jackson"},
-        {"school": "St. Andrew’s", "slug": "st-andrews", "class": 2, "region": 3, "county": "Hinds", "city": ""},
+        {"school": "St. Andrew's", "slug": "st-andrews", "class": 2, "region": 3, "county": "Hinds", "city": ""},
         {"school": "Raymond", "slug": "raymond", "class": 4, "region": 6, "county": "Hinds", "city": "Raymond"},
         {"school": "Pearl", "slug": "pearl", "class": 6, "region": 3, "county": "Rankin", "city": "Pearl"},
         {"school": "Byram", "slug": "byram", "class": 6, "region": None, "county": "Hinds", "city": "Byram"},
