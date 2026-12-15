@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from backend.helpers.image_helpers import LogoType
+from backend.helpers.image_helpers import LogoProgram, LogoTreatment, LogoType
 
 # ---------------------------------------------------------------------------
 # Override field type aliases — used in request bodies and DELETE path validation
@@ -360,6 +360,8 @@ class CreateTeamLogoRequest(BaseModel):
 
     school: str
     logo_type: LogoType
+    program: LogoProgram = "athletics"
+    treatment: LogoTreatment = "standard"
     year_start: int | None = None
     year_end: int | None = None
     is_primary: bool = False
@@ -372,6 +374,8 @@ class PatchTeamLogoRequest(BaseModel):
     """Partial update for a team_logos row — only provided fields are written.
     Image column is managed via /images/team-logos/."""
 
+    program: LogoProgram | None = None
+    treatment: LogoTreatment | None = None
     year_start: int | None = None
     year_end: int | None = None
     is_primary: bool | None = None

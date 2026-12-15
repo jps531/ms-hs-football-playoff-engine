@@ -224,14 +224,34 @@ export function imageUrl(base, path) {
   return /^https?:/.test(path) ? path : `${base}/${path}`;
 }
 
+/** The programs a logo can belong to, as the uniform archive (jps531/uniform-database) files them:
+ * [code (team_logos.program), name]. Athletics is the school-wide mark. */
+export const LOGO_PROGRAMS = [["athletics", "Athletics"], ["football", "Football"], ["baseball", "Baseball"], ["softball", "Softball"],
+  ["mens-basketball", "Men’s basketball"], ["womens-basketball", "Women’s basketball"], ["soccer", "Soccer"], ["volleyball", "Volleyball"]];
+/** A logo's treatments: [code (team_logos.treatment), what it's for]. */
+export const LOGO_TREATMENTS = [["standard", "Standard, for light backgrounds"], ["inverse", "Inverse, for dark backgrounds"]];
+
+/** A program's name, from its code. */
+export function programName(code) {
+  return (LOGO_PROGRAMS.find(([c]) => c === code) ?? [code, code])[1];
+}
+
+const programSelect = (value) => `<label class="fb-field"><span>Program</span><select name="program">`
+  + LOGO_PROGRAMS.map(([c, n]) => `<option value="${c}"${c === value ? " selected" : ""}>${esc(c === "athletics" ? "Athletics (the whole school)" : n)}</option>`).join("")
+  + `</select></label>`;
+const treatmentSelect = (value) => `<label class="fb-field"><span>Treatment</span><select name="treatment">`
+  + LOGO_TREATMENTS.map(([c, n]) => `<option value="${c}"${c === value ? " selected" : ""}>${esc(n)}</option>`).join("") + `</select></label>`;
+
 /** A logo's row, or its open form. */
 export function logoRow(logo, base, editing) {
   const img = logo.image_url ? `<img class="ms-thumb" src="${esc(imageUrl(base, logo.image_url))}" alt="" width="40" height="40" loading="lazy">` : `<span class="ms-thumb ms-thumb--none">No image</span>`;
   const label = `<span><span class="ms-when">${esc(logo.logo_type[0].toUpperCase() + logo.logo_type.slice(1))}</span> · ${esc(spanLabel(logo.year_start, logo.year_end))}`
+    + `<span class="ms-tag">${esc(programName(logo.program).toLowerCase())}</span><span class="ms-tag">${esc(logo.treatment)}</span>`
     + `${logo.is_primary ? `<span class="ms-tag">primary</span>` : ""}${logo.has_keyline ? `<span class="ms-tag">keyline</span>` : ""}`
     + (logo.notes ? `<br><span class="ms-src">${esc(logo.notes)}</span>` : "") + "</span>";
   if (editing !== `logo-${logo.id}`) return `<div class="ms-look">${img}${label}<button type="button" class="mod-button" data-edit="logo-${logo.id}">Edit</button></div>`;
   return `<div class="ms-look ms-look--open">${img}<form class="fb-form ms-form" data-form="logo" data-id="${logo.id}">`
+    + programSelect(logo.program) + treatmentSelect(logo.treatment)
     + input("year_start", "First season", "season", logo.year_start ?? "") + input("year_end", "Last season", "season", logo.year_end ?? "")
     + input("notes", "Notes", "text", logo.notes ?? "")
     + `<label class="ms-check"><input type="checkbox" name="is_primary"${logo.is_primary ? " checked" : ""}> Primary</label>`
@@ -243,6 +263,7 @@ export function logoRow(logo, base, editing) {
 /** The form for a new logo. */
 export function newLogoForm() {
   return `<div class="ms-look ms-look--open"><form class="fb-form ms-form" data-form="new-logo">`
+    + programSelect("athletics") + treatmentSelect("standard")
     + `<label class="fb-field"><span>Type</span><select name="logo_type"><option value="primary">Primary</option><option value="secondary">Secondary</option><option value="tertiary">Tertiary</option></select></label>`
     + `<span></span>` + input("year_start", "First season", "season", "") + input("year_end", "Last season", "season", "")
     + input("notes", "Notes", "text", "")
@@ -434,7 +455,8 @@ export function schoolsTab(root, { api, upload, start = null, onSchool = () => {
         primary_color_hex: nullable(v.primary_color_hex), secondary_color_hex: nullable(v.secondary_color_hex),
         approximate: checked(form, "approximate"), note: nullable(v.note) } }));
     } else if (kind === "logo" || kind === "new-logo") {
-      const body = { year_start: year(v.year_start), year_end: year(v.year_end), is_primary: checked(form, "is_primary"), notes: nullable(v.notes) };
+      const body = { program: v.program, treatment: v.treatment, year_start: year(v.year_start), year_end: year(v.year_end),
+        is_primary: checked(form, "is_primary"), notes: nullable(v.notes) };
       const logo = kind === "logo"
         ? await json(await api(`/admin/logos/${id}`, { method: "PATCH", body: { ...body, has_keyline: checked(form, "has_keyline") } }))
         : await json(await api("/admin/logos", { method: "POST", body: { ...body, school: name, logo_type: v.logo_type } }));

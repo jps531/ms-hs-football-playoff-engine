@@ -38,7 +38,7 @@ from backend.helpers.api_helpers import (
     load_home_venues,
     venue_distance_miles,
 )
-from backend.helpers.image_helpers import LogoType, logo_url
+from backend.helpers.image_helpers import LogoProgram, LogoTreatment, LogoType, logo_url
 from backend.helpers.logo_helpers import TEAM_LOGOS_SELECT, build_logo_from_row
 from backend.helpers.query_helpers import and_join_conditions, require_school_exists
 from backend.season import CURRENT_SEASON
@@ -94,7 +94,8 @@ _RESOLVED_HELMET_JOIN: LiteralString = """
 # A team's look in its season (``ss.season``): a past look (school_looks_effective) covering it, else
 # its look now. Its logos: an override always (as before); else the team_logos row covering the
 # season; else none when the school has logos by season but none then, or has a past look then (never
-# a logo it didn't use that year); else its logo now.
+# a logo it didn't use that year); else its logo now. Only the school-wide mark for light backgrounds
+# (program 'athletics', treatment 'standard') is the site's logo: a football or inverse logo never shows.
 _SEASON_LOOK_JOIN: LiteralString = """
     LEFT JOIN LATERAL (
         SELECT l.mascot, l.primary_color, l.secondary_color, l.secondary_color_hex, l.color_variants
@@ -106,6 +107,10 @@ _SEASON_LOOK_JOIN: LiteralString = """
 """
 
 
+# The site's logos among a school's team_logos rows (tl): image_helpers.SITE_LOGO_PROGRAM/_TREATMENT.
+_SITE_LOGO: LiteralString = "tl.program = 'athletics' AND tl.treatment = 'standard'"
+
+
 def _season_logo(kind: LiteralString) -> LiteralString:
     """The SQL for a team's *kind* logo ("primary", "secondary", "tertiary") in its season."""
     return (
@@ -113,12 +118,16 @@ def _season_logo(kind: LiteralString) -> LiteralString:
         + kind
         + "', ''), (SELECT tl.image_url FROM team_logos tl WHERE tl.school = s.school AND tl.logo_type = '"
         + kind
-        + "' AND logo_covers_season(tl.year_start, tl.year_end, ss.season)"
+        + "' AND "
+        + _SITE_LOGO
+        + " AND logo_covers_season(tl.year_start, tl.year_end, ss.season)"
         " ORDER BY tl.is_primary DESC, tl.year_start DESC NULLS LAST LIMIT 1),"
         " CASE WHEN lk.mascot IS NOT NULL OR lk.primary_color IS NOT NULL OR EXISTS (SELECT 1 FROM team_logos tl"
         " WHERE tl.school = s.school AND tl.logo_type = '"
         + kind
-        + "') THEN '' ELSE s.logo_"
+        + "' AND "
+        + _SITE_LOGO
+        + ") THEN '' ELSE s.logo_"
         + kind
         + " END)"
     )
@@ -353,8 +362,11 @@ async def list_team_logos(
     team: str,
     logo_type: Annotated[LogoType | None, Query()] = None,
     year: Annotated[int | None, Query()] = None,
+    program: Annotated[LogoProgram | None, Query()] = None,
+    treatment: Annotated[LogoTreatment | None, Query()] = None,
 ) -> list[TeamLogoModel]:
-    """Return logo asset history for *team*, optionally filtered by logo_type and/or year.
+    """Return logo asset history for *team*, optionally filtered by logo_type, year,
+    program and/or treatment, sorted by program, treatment, logo_type, then year_start.
 
     Mirrors GET /teams/{team}/helmets: ``year`` uses the same simplified
     outer-bound check the helmet endpoint uses (year_start <= year AND
@@ -370,15 +382,23 @@ async def list_team_logos(
     if year is not None:
         conditions.append("(year_start IS NULL OR year_start <= %s) AND (year_end IS NULL OR year_end >= %s)")
         params.extend([year, year])
+    if program is not None:
+        conditions.append("program = %s")
+        params.append(program)
+    if treatment is not None:
+        conditions.append("treatment = %s")
+        params.append(treatment)
 
     where_clause = and_join_conditions(conditions)
-    query = sql.SQL(TEAM_LOGOS_SELECT + " WHERE {} ORDER BY logo_type, year_start").format(where_clause)
+    query = sql.SQL(TEAM_LOGOS_SELECT + " WHERE {} ORDER BY program, treatment, logo_type, year_start").format(
+        where_clause
+    )
 
     async with get_conn() as conn:
         rows = await conn.execute(query, params)
         results = [build_logo_from_row(r) async for r in rows]
 
-    if not results and year is None and logo_type is None:
+    if not results and year is None and logo_type is None and program is None and treatment is None:
         async with get_conn() as conn:
             await require_school_exists(conn, team)
 
@@ -390,8 +410,12 @@ async def resolve_team_logo(
     team: str,
     season: Annotated[int, Query(ge=1980, le=2040)],
     logo_type: Annotated[LogoType, Query()] = "primary",
+    program: Annotated[LogoProgram, Query()] = "athletics",
+    treatment: Annotated[LogoTreatment, Query()] = "standard",
 ) -> TeamLogoModel | None:
-    """Resolve the logo asset to display for *team*/*logo_type* in *season*.
+    """Resolve the logo asset to display for *team*/*logo_type* in *season*, among its
+    *program*/*treatment* logos (by default the school-wide mark for light backgrounds,
+    the one the site shows).
 
     Fallback order: the row that is both is_primary and covers *season* via
     logo_covers_season(), else the row with the most recent year_start that
@@ -406,10 +430,11 @@ async def resolve_team_logo(
 
         query = sql.SQL(
             TEAM_LOGOS_SELECT
-            + " WHERE school = %s AND logo_type = %s AND logo_covers_season(year_start, year_end, %s)"
+            + " WHERE school = %s AND logo_type = %s AND program = %s AND treatment = %s"
+            + " AND logo_covers_season(year_start, year_end, %s)"
             + " ORDER BY is_primary DESC, year_start DESC NULLS LAST LIMIT 1"
         )
-        row = await (await conn.execute(query, (team, logo_type, season))).fetchone()
+        row = await (await conn.execute(query, (team, logo_type, program, treatment, season))).fetchone()
 
     return build_logo_from_row(row) if row is not None else None
 

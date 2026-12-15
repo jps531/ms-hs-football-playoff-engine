@@ -263,12 +263,16 @@ class HelmetDetailModel(HelmetDesignModel):
 
 class TeamLogoModel(BaseModel):
     """A single published logo asset version for a school. Mirrors HelmetDesignModel —
-    history is keyed by (school, logo_type), is_primary disambiguates concurrent marks
-    within one logo_type."""
+    history is keyed by (school, program, treatment, logo_type), is_primary disambiguates
+    concurrent marks within one of those lines. *program* is ``athletics`` (the school-wide
+    mark) or one program's code; *treatment* is ``standard`` (for light backgrounds) or
+    ``inverse`` (for dark backgrounds)."""
 
     id: int | None = None
     school: str
     logo_type: str
+    program: str = "athletics"
+    treatment: str = "standard"
     image_url: str | None = None
     year_start: int | None = None
     year_end: int | None = None

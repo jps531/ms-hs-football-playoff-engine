@@ -18,8 +18,8 @@ All endpoints are under `/api/v1`. Interactive docs are at [localhost:8000/docs]
 | GET | `/teams` | List teams; `season` required, optional `class` and `region` filters. An independent (a team that played that season without a region) has `region: null`, and `class_: null` too when it had no class. Each team includes `helmet_url` — the full image URL of its resolved helmet for that season (same resolution order as `/teams/{team}/helmets/resolved`, right-side view preferred, else left), or `null` — and that design's two views on their own, `helmet_left_url` and `helmet_right_url` (facing left and right; `null` when the design lacks one, or has none), for two helmets facing each other |
 | GET | `/teams/{team}` | Metadata for a single team in a season — includes `latitude`, `longitude`, `zip`, and `secondary_color_hex` when available |
 | GET | `/teams/{team}/helmets` | All helmet designs for a team; optional `year` filter |
-| GET | `/teams/{team}/logos` | Logo asset history for a team (`team_logos` rows); optional `logo_type` (`primary`/`secondary`/`tertiary`) and `year` filters |
-| GET | `/teams/{team}/logos/resolved` | The logo asset to display for a team in a season: the primary row covering the season, else the covering row with the latest `year_start`, else `null`. Params: `season` (required), `logo_type` (default `primary`) |
+| GET | `/teams/{team}/logos` | Logo asset history for a team (`team_logos` rows), sorted by program, treatment, type and first season; optional `logo_type` (`primary`/`secondary`/`tertiary`), `year`, `program` and `treatment` filters (values under Team logo assets below) |
+| GET | `/teams/{team}/logos/resolved` | The logo asset to display for a team in a season: the primary row covering the season, else the covering row with the latest `year_start`, else `null`. Params: `season` (required), `logo_type` (default `primary`), `program` (default `athletics`) and `treatment` (default `standard`); the defaults give the logo the site shows |
 | GET | `/teams/{team}/helmets/resolved` | The single default helmet design to display for a team in a season — see "Primary helmet & display resolution order" below. Params: `season` (required) |
 | GET | `/teams/{team}/roadmap` | The team's full-season roadmap (regular season + playoffs) — see below. Params: `season` (required) |
 | GET | `/helmets` | Browse helmets across all teams; filters: `team`, `color`, `finish`, `tag`, `sort` (`created_at` for newest-added first; default order is `school`, `year_first_worn`) |
@@ -328,14 +328,14 @@ A new season's playoff bracket format (`playoff_formats` and `playoff_format_slo
 
 "Covers the season" is decided by the Postgres helper `helmet_covers_season()`: when a design's `years_worn` (non-contiguous spans, e.g. a throwback worn 2001–2005 and again in 2007) is set, a season counts only if it falls inside one of those spans; otherwise it falls back to the `year_first_worn`–`year_last_worn` outer bound (open-ended when `year_last_worn` is `null`). The same function backs `stats.games_played` on `GET /helmets`/`GET /helmets/{id}` below.
 
-**Team logo assets** — `team_logos` rows, one per logo asset and span of years. Create a row first to get an `id`, then upload its image via `POST /images/team-logos/{id}`.
+**Team logo assets** — `team_logos` rows, one per logo asset and span of years. Create a row first to get an `id`, then upload its image via `POST /images/team-logos/{id}`. Each row has a `program`: `athletics` (the school-wide mark), `football`, `baseball`, `softball`, `mens-basketball`, `womens-basketball`, `soccer` or `volleyball`; and a `treatment`: `standard` (for light backgrounds) or `inverse` (for dark backgrounds). The site shows `athletics`/`standard` logos only. One row per school, program, treatment and `logo_type` can be primary: marking one clears the flag on the others.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/logos` | Create a `team_logos` row. Optional `from_submission_id` links it to the logo submission it was cut from (404 if that submission doesn't exist, 422 if it isn't a logo submission waiting on its asset) |
-| PATCH | `/logos/{id}` | Update a row's years, primary flag, keyline flag or notes. The image is managed through `/images/team-logos/{id}` |
+| POST | `/logos` | Create a `team_logos` row. `program` defaults to `athletics` and `treatment` to `standard` (422 for any other value than those listed above). Optional `from_submission_id` links it to the logo submission it was cut from (404 if that submission doesn't exist, 422 if it isn't a logo submission waiting on its asset) |
+| PATCH | `/logos/{id}` | Update a row's program, treatment, years, primary flag, keyline flag or notes. A primary row moved to another program or treatment takes the flag from that line's primary. The image is managed through `/images/team-logos/{id}` |
 | DELETE | `/logos/{id}` | Delete a row |
-| GET | `/logos/needs-recut` | Published logo assets without a keyline (`has_keyline = false`): the re-cut backlog |
+| GET | `/logos/needs-recut` | Published standard logo assets without a keyline (`has_keyline = false`, `treatment = 'standard'`): the re-cut backlog. Inverse logos are left out, since they often have no keyline on purpose |
 
 ## Images — `/images`
 
@@ -343,7 +343,7 @@ Upload images to Cloudinary and write the resulting path back to the database. R
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/logos/{school}/{logo_type}` | Bearer (moderator+) | Upload a school logo (`primary`, `secondary`, or `tertiary`). Updates `schools.logo_{type}`. |
+| POST | `/logos/{school}/{logo_type}` | Bearer (moderator+) | Upload a school logo (`primary`, `secondary`, or `tertiary`): the image of its current athletics/standard `team_logos` row of that type, created if there's none. Updates `schools.logo_{type}`. |
 | POST | `/team-logos/{team_logo_id}` | Bearer (moderator+) | Upload the image for an existing `team_logos` row (see Team logo assets under Admin). |
 | POST | `/helmets/{helmet_design_id}/{image_type}` | Bearer (moderator+) | Upload a helmet image (`left`, `right`, or `photo`). Looks up school and year from the existing `helmet_designs` row, uploads to `helmets/{type}/{School}_{year}_{id}`, and updates the corresponding column. |
 

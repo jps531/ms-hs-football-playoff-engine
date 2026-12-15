@@ -112,7 +112,8 @@ the site draws the school each season. Run `share-assets` afterwards to redraw t
 `/teams?season=` then gives each school its look that season, so every page and image of a past
 season shows it. Logos follow `team_logos`' seasons (`year_start`, `year_end`, set on /moderate): a
 season with a past look, or covered by none of the school's logos, has no logo, never one the school
-didn't use then.
+didn't use then. Only the school-wide logos for light backgrounds (program Athletics, treatment
+Standard) count here; a school's football or inverse logos never show on the site.
 
 ## Consolidations, schools that stop playing, and renames
 

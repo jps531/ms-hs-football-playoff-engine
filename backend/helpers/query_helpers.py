@@ -159,13 +159,6 @@ def validate_submission_for_helmet_link(sub_row: tuple | None, submission_id: in
         )
 
 
-async def require_team_logo_exists(conn, team_logo_id: int) -> None:  # pragma: no cover
-    """Raise HTTP 404 if no team_logos row exists with *team_logo_id*."""
-    row = await (await conn.execute("SELECT 1 FROM team_logos WHERE id = %s", (team_logo_id,))).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail=f"Team logo {team_logo_id} not found")
-
-
 def validate_submission_for_logo_asset(sub_row: tuple | None, submission_id: int) -> None:
     """Validate a fetched ``(type, status)`` submissions row before creating a new team_logos
     row from it via ``POST /admin/logos``'s ``from_submission_id``.

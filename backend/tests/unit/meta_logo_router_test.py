@@ -60,6 +60,8 @@ def _logo_row(
     id_=1,
     school="Taylorsville",
     logo_type="primary",
+    program="athletics",
+    treatment="standard",
     image_url="logos/primary/Taylorsville_1",
     year_start=None,
     year_end=None,
@@ -71,6 +73,8 @@ def _logo_row(
         id_,
         school,
         logo_type,
+        program,
+        treatment,
         image_url,
         year_start,
         year_end,
@@ -96,6 +100,23 @@ class TestListTeamLogos:
         select_sql, params = conn.calls[0]
         assert "school = %s" in select_sql.as_string(None)
         assert params[0] == "Taylorsville"
+        assert "ORDER BY program, treatment, logo_type, year_start" in select_sql.as_string(None)
+        assert (result[0].program, result[0].treatment) == ("athletics", "standard")
+
+    def test_program_and_treatment_filters_append_conditions(self):
+        """Passing program and treatment appends a condition for each."""
+        conn = FakeConn()
+        conn.fetchall_rows = []
+        with (
+            patch.object(meta, "get_conn", _fake_get_conn(conn)),
+            patch.object(meta, "require_school_exists", new_callable=AsyncMock) as mock_require,
+        ):
+            asyncio.run(meta.list_team_logos("Taylorsville", program="football", treatment="inverse"))
+        select_sql, params = conn.calls[0]
+        sql_text = select_sql.as_string(None)
+        assert "program = %s" in sql_text and "treatment = %s" in sql_text
+        assert params == ["Taylorsville", "football", "inverse"]
+        mock_require.assert_not_awaited()  # a filter that matches nothing isn't a missing school
 
     def test_logo_type_filter_appends_condition(self):
         """Passing logo_type appends a matching condition to the WHERE clause."""
@@ -153,7 +174,7 @@ class TestResolveTeamLogo:
         assert "ORDER BY is_primary DESC, year_start DESC NULLS LAST" in select_sql.as_string(None)
 
     def test_defaults_to_primary_logo_type(self):
-        """Omitting logo_type defaults to 'primary'."""
+        """Omitting logo_type, program and treatment gives the site's logo: primary, athletics, standard."""
         conn = FakeConn(fetchone_result=None)
         with (
             patch.object(meta, "get_conn", _fake_get_conn(conn)),
@@ -161,7 +182,19 @@ class TestResolveTeamLogo:
         ):
             asyncio.run(meta.resolve_team_logo("Taylorsville", season=2019))
         _select_sql, params = conn.calls[0]
-        assert params == ("Taylorsville", "primary", 2019)
+        assert params == ("Taylorsville", "primary", "athletics", "standard", 2019)
+
+    def test_program_and_treatment_scope_the_resolution(self):
+        """Passing program and treatment resolves among that line's logos."""
+        conn = FakeConn(fetchone_result=None)
+        with (
+            patch.object(meta, "get_conn", _fake_get_conn(conn)),
+            patch.object(meta, "require_school_exists", new_callable=AsyncMock),
+        ):
+            asyncio.run(meta.resolve_team_logo("Taylorsville", season=2019, program="football", treatment="inverse"))
+        select_sql, params = conn.calls[0]
+        assert "program = %s AND treatment = %s" in select_sql.as_string(None)
+        assert params == ("Taylorsville", "primary", "football", "inverse", 2019)
 
     def test_no_covering_row_returns_none(self):
         """No row covering the season returns None rather than raising."""
@@ -183,3 +216,18 @@ class TestResolveTeamLogo:
             result = asyncio.run(meta.resolve_team_logo("Taylorsville", season=2019))
         assert result is not None
         assert result.school == "Taylorsville"
+
+
+class TestSeasonLogo:
+    """_season_logo: the SQL for a team's logo on the site in a season."""
+
+    def test_only_the_sites_logos_are_considered(self):
+        """Both the covering-row lookup and the has-logos-by-season check use athletics/standard rows only."""
+        sql_text = meta._season_logo("primary")
+        assert sql_text.count(meta._SITE_LOGO) == 2
+
+    def test_site_logo_sql_matches_the_constants(self):
+        """The SQL filter names the same program and treatment as image_helpers' constants."""
+        from backend.helpers.image_helpers import SITE_LOGO_PROGRAM, SITE_LOGO_TREATMENT
+
+        assert meta._SITE_LOGO == f"tl.program = '{SITE_LOGO_PROGRAM}' AND tl.treatment = '{SITE_LOGO_TREATMENT}'"

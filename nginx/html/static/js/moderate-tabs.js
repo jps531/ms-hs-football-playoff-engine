@@ -5,7 +5,7 @@
 // buttons and fields. The pure pieces are exported for the tests.
 
 import { escapeHtml as esc, kickoffText } from "./format.js";
-import { input, invalid, json, overrideChanges, schoolFinder, withOverride } from "./moderate-schools.js";
+import { input, invalid, json, overrideChanges, programName, schoolFinder, withOverride } from "./moderate-schools.js";
 import { comboboxForm } from "./combobox.js";
 
 // --------------------------------------------------------------- shared
@@ -407,7 +407,7 @@ export function overridesTab(root, { api }) {
   root.innerHTML = `<p class="fb-status" data-tab-status role="status"></p><div data-overrides></div>`
     + `<section class="ms-sec"><h3>Maintenance</h3>`
     + `<div class="ms-row ms-row--action"><span class="ms-k">Colors</span><span>Work out every school’s color variants again (after a change to how they’re worked out)</span><button type="button" class="mod-button" data-recompute-all>Recompute all</button></div>`
-    + `<div class="ms-row ms-row--action"><span class="ms-k">Logos</span><span data-recut-count>Logos published without their keyline, to re-cut</span><button type="button" class="mod-button" data-recut>Show</button></div>`
+    + `<div class="ms-row ms-row--action"><span class="ms-k">Logos</span><span data-recut-count>Standard logos published without their keyline, to re-cut</span><button type="button" class="mod-button" data-recut>Show</button></div>`
     + `<div data-recut-list></div></section>`;
 
   const draw = () => {
@@ -440,9 +440,9 @@ export function overridesTab(root, { api }) {
       } else if (e.target.closest("[data-recut]")) {
         const logos = await json(await api("/admin/logos/needs-recut"));
         root.querySelector("[data-recut-list]").innerHTML = logos.length
-          ? `<ul class="ms-list">${logos.map((l) => `<li><a href="/moderate?tab=schools&amp;school=${esc(encodeURIComponent(l.school))}">${esc(l.school)}</a>: ${esc(l.logo_type)}</li>`).join("")}</ul>`
+          ? `<ul class="ms-list">${logos.map((l) => `<li><a href="/moderate?tab=schools&amp;school=${esc(encodeURIComponent(l.school))}">${esc(l.school)}</a>: ${esc(programName(l.program).toLowerCase())} ${esc(l.logo_type)}</li>`).join("")}</ul>`
           : `<p class="ms-src">None to re-cut.</p>`;
-        root.querySelector("[data-recut-count]").textContent = `Logos published without their keyline, to re-cut: ${logos.length}`;
+        root.querySelector("[data-recut-count]").textContent = `Standard logos published without their keyline, to re-cut: ${logos.length}`;
       }
     } catch (err) {
       setStatus(root, err.message, true);

@@ -10,6 +10,8 @@ from backend.api.db import get_conn
 from backend.api.models.responses import ImageUploadResponse
 from backend.helpers.api_helpers import current_season
 from backend.helpers.image_helpers import (
+    SITE_LOGO_PROGRAM,
+    SITE_LOGO_TREATMENT,
     HelmetImageType,
     LogoType,
     logo_url,
@@ -27,19 +29,21 @@ _404: dict[int | str, dict[str, Any]] = {404: {"description": "Not found"}}
 
 async def _resolve_or_create_team_logo_id(conn, school: str, logo_type: str) -> int:
     """Resolve the team_logos row this school/logo_type's "the" logo should be, creating one
-    if none exists yet. Prefers a row that is both is_primary and covers the current season;
-    falls back to the most recently created row for (school, logo_type); creates a fresh
-    unbounded/is_primary row if there's no history at all yet.
+    if none exists yet. Only the site's logos count (the school-wide mark for light backgrounds:
+    program athletics, treatment standard), so this never replaces a football or inverse logo.
+    Prefers a row that is both is_primary and covers the current season; falls back to the
+    most recently created such row for (school, logo_type); creates a fresh unbounded/is_primary
+    athletics/standard row (the columns' defaults) if there's no history at all yet.
     """
     row = await (
         await conn.execute(
             """
             SELECT id FROM team_logos
-            WHERE school = %s AND logo_type = %s
+            WHERE school = %s AND logo_type = %s AND program = %s AND treatment = %s
             ORDER BY (is_primary AND logo_covers_season(year_start, year_end, %s)) DESC, created_at DESC
             LIMIT 1
             """,
-            (school, logo_type, current_season()),
+            (school, logo_type, SITE_LOGO_PROGRAM, SITE_LOGO_TREATMENT, current_season()),
         )
     ).fetchone()
     if row is not None:

@@ -28,6 +28,8 @@ def _row(
     id_: int = 1,
     school: str = "Taylorsville",
     logo_type: str = "primary",
+    program: str = "athletics",
+    treatment: str = "standard",
     image_url: str | None = "logos/primary/Taylorsville_1",
     year_start: int | None = None,
     year_end: int | None = None,
@@ -43,6 +45,8 @@ def _row(
         id_,
         school,
         logo_type,
+        program,
+        treatment,
         image_url,
         year_start,
         year_end,
@@ -64,6 +68,8 @@ class TestBuildLogoFromRow:
         assert model.id == 1
         assert model.school == "Taylorsville"
         assert model.logo_type == "primary"
+        assert model.program == "athletics"
+        assert model.treatment == "standard"
         assert model.image_url == "logos/primary/Taylorsville_1"
         assert model.is_primary is True
         assert model.has_keyline is False
@@ -96,7 +102,7 @@ class TestSyncLogoCache:
         select_sql, select_params = conn.calls[0]
         assert "team_logos" in select_sql
         assert "logo_covers_season" in select_sql
-        assert select_params == ("Taylorsville", "primary", 2025)
+        assert select_params == ("Taylorsville", "primary", "athletics", "standard", 2025)
 
         _update_sql, update_params = conn.calls[1]
         assert update_params == ("logos/primary/Taylorsville_1", "Taylorsville")
@@ -135,9 +141,50 @@ class TestSyncLogoCache:
         asyncio.run(sync_logo_cache(conn, "Taylorsville", "tertiary", 2025))
 
         _select_sql, select_params = conn.calls[0]
-        assert select_params == ("Taylorsville", "tertiary", 2025)
+        assert select_params == ("Taylorsville", "tertiary", "athletics", "standard", 2025)
+
+    def test_only_the_sites_logos_reach_the_cache(self):
+        """Only athletics/standard rows are considered: a football or inverse logo never becomes the site's."""
+        conn = FakeConn()
+        conn.fetchone_result = None
+        asyncio.run(sync_logo_cache(conn, "Taylorsville", "primary", 2025))
+
+        select_sql, select_params = conn.calls[0]
+        assert "program = %s AND treatment = %s" in select_sql
+        assert select_params[2:4] == ("athletics", "standard")
 
 
 def test_logo_field_cols_matches_team_logo_model_field_count():
     """A guard against LOGO_FIELD_COLS drifting out of sync with TeamLogoModel."""
-    assert len(LOGO_FIELD_COLS) == 12
+    assert len(LOGO_FIELD_COLS) == 14
+
+
+def test_program_and_treatment_lists_agree_everywhere():
+    """The programs and treatments match across the API's types, init.sql, the migration and /moderate's dropdowns."""
+    import re
+    import typing
+    from pathlib import Path
+
+    from backend.helpers.image_helpers import LogoProgram, LogoTreatment
+
+    root = Path(__file__).resolve().parents[3]
+    programs = list(typing.get_args(LogoProgram))
+    treatments = list(typing.get_args(LogoTreatment))
+
+    def check_values(sql: str, name: str) -> list[str]:
+        """The quoted values in the named CHECK constraint."""
+        body = re.search(rf"{name} CHECK \((\w+) IN \((.*?)\)\)", sql, re.S)
+        assert body is not None, name
+        return re.findall(r"'([^']+)'", body.group(2))
+
+    for path in ("sql/init.sql", "sql/migrations/0010_logo_program_treatment.sql"):
+        sql = (root / path).read_text(encoding="utf-8")
+        assert check_values(sql, "team_logos_program_check") == programs, path
+        assert check_values(sql, "team_logos_treatment_check") == treatments, path
+
+    js = (root / "nginx/html/static/js/moderate-schools.js").read_text(encoding="utf-8")
+    js_programs = re.search(r"LOGO_PROGRAMS = \[(.*?)\];", js, re.S)
+    js_treatments = re.search(r"LOGO_TREATMENTS = \[(.*?)\];", js, re.S)
+    assert js_programs is not None and js_treatments is not None
+    assert re.findall(r'\["([^"]+)",', js_programs.group(1)) == programs
+    assert re.findall(r'\["([^"]+)",', js_treatments.group(1)) == treatments

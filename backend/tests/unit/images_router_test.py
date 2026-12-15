@@ -79,7 +79,8 @@ class TestResolveOrCreateTeamLogoId:
         select_sql, select_params = conn.calls[0]
         assert "is_primary AND logo_covers_season" in select_sql
         assert "ORDER BY" in select_sql
-        assert select_params == ("Taylorsville", "secondary", images.current_season())
+        assert "program = %s AND treatment = %s" in select_sql
+        assert select_params == ("Taylorsville", "secondary", "athletics", "standard", images.current_season())
 
 
 class TestUploadSchoolLogo:
