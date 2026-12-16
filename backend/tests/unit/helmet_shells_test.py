@@ -62,7 +62,7 @@ _FILE = cast(UploadFile, object())
 class TestUploadHelmetShellImage:
     """POST /images/helmets/{id}/{shell}/{view}."""
 
-    @patch.object(images, "set_helmet_shell_image", new_callable=AsyncMock)
+    @patch.object(images, "set_helmet_shell_image", new_callable=AsyncMock, return_value=None)
     @patch.object(images, "save_and_upload", new_callable=AsyncMock, return_value="helmets/left/Raleigh_2017_33_speed")
     def test_uploads_and_stores_the_view_of_the_shell(self, mock_upload, mock_set):
         """The file is uploaded for that shell and view, and stored on the design's shell row."""
@@ -88,7 +88,7 @@ class TestUploadHelmetShellImage:
         assert exc.value.status_code == 404
         mock_upload.assert_not_awaited()
 
-    @patch.object(images, "set_helmet_photo", new_callable=AsyncMock)
+    @patch.object(images, "set_helmet_photo", new_callable=AsyncMock, return_value=None)
     @patch.object(images, "save_and_upload", new_callable=AsyncMock, return_value="helmets/photo/Raleigh_2017_33")
     def test_photo_goes_to_the_design(self, mock_upload, mock_photo):
         """POST /images/helmets/{id}/photo still stores the design's photo."""
