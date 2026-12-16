@@ -5,6 +5,13 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.59.1
+
+- **Logo program codes match the uniform archive's:** the API's codes for men's and women's
+  basketball logos are now `mens_basketball` and `womens_basketball`, with underscores, as the
+  uniform archive writes them (they were `mens-basketball` and `womens-basketball`). /moderate's
+  dropdown reads the same.
+
 ## 1.59.0
 
 - **A helmet can be drawn on more than one shell, on /moderate:** a helmet design can now have its

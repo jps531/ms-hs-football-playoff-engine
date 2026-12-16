@@ -227,7 +227,7 @@ export function imageUrl(base, path) {
 /** The programs a logo can belong to, as the uniform archive (jps531/uniform-database) files them:
  * [code (team_logos.program), name]. Athletics is the school-wide mark. */
 export const LOGO_PROGRAMS = [["athletics", "Athletics"], ["football", "Football"], ["baseball", "Baseball"], ["softball", "Softball"],
-  ["mens-basketball", "Men’s basketball"], ["womens-basketball", "Women’s basketball"], ["soccer", "Soccer"], ["volleyball", "Volleyball"]];
+  ["mens_basketball", "Men’s basketball"], ["womens_basketball", "Women’s basketball"], ["soccer", "Soccer"], ["volleyball", "Volleyball"]];
 /** A logo's treatments: [code (team_logos.treatment), what it's for]. */
 export const LOGO_TREATMENTS = [["standard", "Standard, for light backgrounds"], ["inverse", "Inverse, for dark backgrounds"]];
 

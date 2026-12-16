@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS team_logos (
   logo_type             TEXT    NOT NULL CHECK (logo_type IN ('primary', 'secondary', 'tertiary')),
   program               TEXT    NOT NULL DEFAULT 'athletics' -- whose mark: the school's (athletics) or one program's
                           CONSTRAINT team_logos_program_check CHECK (program IN ('athletics', 'football', 'baseball',
-                            'softball', 'mens-basketball', 'womens-basketball', 'soccer', 'volleyball')),
+                            'softball', 'mens_basketball', 'womens_basketball', 'soccer', 'volleyball')),
   treatment             TEXT    NOT NULL DEFAULT 'standard'  -- standard: for light backgrounds; inverse: for dark
                           CONSTRAINT team_logos_treatment_check CHECK (treatment IN ('standard', 'inverse')),
   image_url             TEXT,                      -- Cloudinary path of the published asset
@@ -992,7 +992,7 @@ COMMENT ON COLUMN team_logos.logo_type IS
   'tertiary. Independent of is_primary — see table comment.';
 COMMENT ON COLUMN team_logos.program IS
   'Whose mark this is: athletics (the school-wide mark) or one program (football, baseball, softball, '
-  'mens-basketball, womens-basketball, soccer, volleyball), the uniform archive''s list as lowercase codes. '
+  'mens_basketball, womens_basketball, soccer, volleyball), the uniform archive''s list as lowercase codes. '
   'The site and the schools.logo_* cache use athletics logos only.';
 COMMENT ON COLUMN team_logos.treatment IS
   'standard (for light backgrounds) or inverse (for dark backgrounds). An inverse logo often has no keyline '
