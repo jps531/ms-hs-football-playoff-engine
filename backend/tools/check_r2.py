@@ -14,12 +14,14 @@ import urllib.request
 
 from PIL import Image
 
-from backend.helpers.image_helpers import IMAGE_SIZES, _r2, delete_r2, logo_url, store_image
+from backend.helpers.image_helpers import ENGINE_USER_AGENT, IMAGE_SIZES, _r2, delete_r2, logo_url, store_image
 
 
 def _fetch(url: str) -> tuple[int, str]:
-    """GET *url*: its HTTP status and content type."""
-    with urllib.request.urlopen(url, timeout=20) as res:  # noqa: S310 - our own image host
+    """GET *url*, as the engine (ENGINE_USER_AGENT: Cloudflare refuses Python's default name): its HTTP status
+    and content type."""
+    request = urllib.request.Request(url, headers={"User-Agent": ENGINE_USER_AGENT})
+    with urllib.request.urlopen(request, timeout=20) as res:  # noqa: S310 - our own image host
         return res.status, res.headers.get("Content-Type", "")
 
 
