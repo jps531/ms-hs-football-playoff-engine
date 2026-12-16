@@ -177,6 +177,9 @@ IMAGE_SIZES = (96, 160, 192, 320, 512)
 _LOSSLESS_SIZE = 512
 _WEBP_QUALITY = 90
 R2_PREFIXES = ("engine/", "archive/")
+# The name the engine's own image downloads send (the share-image worker's helmets, check_r2). Cloudflare's
+# bot protection on images.unisdatabase.com refuses Python's default "Python-urllib/3.x".
+ENGINE_USER_AGENT = "mshsfootball-engine (+https://mshsfootball.com)"
 _ENGINE_PREFIX = "engine/"
 _IMMUTABLE = "public, max-age=31536000, immutable"  # a changed image gets a new key (its hash)
 _CONTENT_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}

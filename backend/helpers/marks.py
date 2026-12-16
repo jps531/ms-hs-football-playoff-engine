@@ -23,7 +23,7 @@ import requests
 from PIL import Image, ImageDraw
 
 from backend.helpers.color_contrast import contrast_ratio
-from backend.helpers.image_helpers import sized_file
+from backend.helpers.image_helpers import ENGINE_USER_AGENT, sized_file
 from backend.helpers.share_cards import BG, ODDS_BG, ODDS_TEXT, RULE, TEXT, TEXT_2, smooth_draw
 
 _log = logging.getLogger(__name__)
@@ -194,7 +194,7 @@ def fetch_art(url: str) -> bool:
     if path.exists() and time.time() - path.stat().st_mtime < ART_MAX_AGE:
         return True
     try:
-        res = requests.get(sized_url(url), timeout=30)
+        res = requests.get(sized_url(url), timeout=30, headers={"User-Agent": ENGINE_USER_AGENT})
         res.raise_for_status()
         Image.open(io.BytesIO(res.content)).verify()  # a picture, not an error page
     except (requests.RequestException, OSError, SyntaxError) as exc:

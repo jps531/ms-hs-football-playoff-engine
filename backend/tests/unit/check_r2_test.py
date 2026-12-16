@@ -49,3 +49,31 @@ def test_missing_settings_fail(monkeypatch, capsys):
         monkeypatch.delenv(name, raising=False)
     assert check_r2.main() == 1
     assert "Image storage isn't set up" in capsys.readouterr().out
+
+
+def test_the_read_names_the_engine(monkeypatch):
+    """_fetch sends the engine's own User-Agent: Cloudflare refuses urllib's default."""
+    seen = {}
+
+    class _Res:
+        """A 200 image response, usable as a context manager."""
+
+        status = 200
+        headers = {"Content-Type": "image/webp"}
+
+        def __enter__(self):
+            """Enter."""
+            return self
+
+        def __exit__(self, *exc):
+            """Exit."""
+            return False
+
+    def urlopen(request, timeout):
+        """Record the request's User-Agent."""
+        seen["ua"] = request.get_header("User-agent")
+        return _Res()
+
+    monkeypatch.setattr(check_r2.urllib.request, "urlopen", urlopen)
+    assert check_r2._fetch("https://images.unisdatabase.com/x/96.webp") == (200, "image/webp")
+    assert seen["ua"] == "mshsfootball-engine (+https://mshsfootball.com)"

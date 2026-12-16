@@ -47,8 +47,9 @@ def online(monkeypatch, tmp_path):
     marks.helmet_art.cache_clear()
     fetched = []
 
-    def get(url, timeout):
-        """Serve the test PNG, noting the URL."""
+    def get(url, timeout, headers):
+        """Serve the test PNG, noting the URL; the engine names itself."""
+        assert headers == {"User-Agent": "mshsfootball-engine (+https://mshsfootball.com)"}
         fetched.append(url)
         return _Res(_png())
 
@@ -96,7 +97,7 @@ def test_a_stale_copy_is_downloaded_again(online, tmp_path):
 
 def test_a_failed_download_falls_back(monkeypatch, online):
     """No artwork when Cloudinary fails (or sends something that isn't a picture): the generic helmet is drawn."""
-    monkeypatch.setattr(marks.requests, "get", lambda url, timeout: _Res(b"<html>nope</html>"))
+    monkeypatch.setattr(marks.requests, "get", lambda url, timeout, headers: _Res(b"<html>nope</html>"))
     assert not marks.fetch_art(URL)
     team = {"school": "Tupelo", "helmet_url": URL, **COLORS}
     assert marks.helmet_art(URL, 40) is None
