@@ -218,10 +218,17 @@ export function newLookForm() {
     + `<div class="ms-save"><button class="fb-submit" type="submit">Add the look</button><button type="button" class="mod-button" data-cancel>Cancel</button></div></form></div>`;
 }
 
-/** An image path as a URL (*base*: where stored paths are served from; a full URL passes through). */
+/**
+ * A stored image path as a URL for a thumbnail. *base* is where paths are served from: a string (older
+ * Cloudinary paths only), or { cloudinary, r2 }. A path starting engine/ or archive/ is on R2: a prefix
+ * (ending in /) shows its 96px copy, a full key (a submission's image) itself. A full URL passes through.
+ */
 export function imageUrl(base, path) {
   if (!path) return "";
-  return /^https?:/.test(path) ? path : `${base}/${path}`;
+  if (/^https?:/.test(path)) return path;
+  const bases = typeof base === "string" ? { cloudinary: base, r2: "" } : base;
+  if (/^(engine|archive)\//.test(path)) return `${bases.r2}/${path}${path.endsWith("/") ? "96.webp" : ""}`;
+  return `${bases.cloudinary}/${path}`;
 }
 
 /** The programs a logo can belong to, as the uniform archive (jps531/uniform-database) files them:
@@ -385,9 +392,9 @@ export function schoolHtml(data, editing) {
     + section("Past looks", ` <button type="button" class="mod-button" data-edit="new-look">Add a look</button>`,
       (editing === "new-look" ? newLookForm() : "") + looks.map((l) => lookRow(l, editing)).join(""), "None: every season has its look now.")
     + section("Logos", ` <button type="button" class="mod-button" data-edit="new-logo">Add a logo</button>`,
-      (editing === "new-logo" ? newLogoForm() : "") + logos.map((l) => logoRow(l, school.image_base, editing)).join(""), "None yet.")
+      (editing === "new-logo" ? newLogoForm() : "") + logos.map((l) => logoRow(l, { cloudinary: school.image_base, r2: school.r2_image_base }, editing)).join(""), "None yet.")
     + section("Helmets", ` <button type="button" class="mod-button" data-edit="new-helmet">Add a helmet</button>`,
-      (editing === "new-helmet" ? newHelmetForm() : "") + helmets.map((h) => helmetRow(h, school.image_base, editing)).join(""), "None yet: a plain helmet in its colors.")
+      (editing === "new-helmet" ? newHelmetForm() : "") + helmets.map((h) => helmetRow(h, { cloudinary: school.image_base, r2: school.r2_image_base }, editing)).join(""), "None yet: a plain helmet in its colors.")
     + `<section class="ms-sec"><h3>How it looks each season</h3>${seasonStrip(seasons)}</section>`
     + seasonsSection(data.seasonRows ?? [], editing)
     + `<section class="ms-sec"><h3>Maintenance</h3><div class="ms-row ms-row--action"><span class="ms-k">Colors</span>`

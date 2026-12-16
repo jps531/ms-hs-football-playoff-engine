@@ -53,8 +53,7 @@ from backend.helpers.image_helpers import (
     LogoType,
     check_upload,
     save_and_upload,
-    upload_submission_helmet_image,
-    upload_submission_logo,
+    upload_submission_image,
 )
 from backend.helpers.query_helpers import require_game_id, require_helmet_design_exists, require_school_exists
 from backend.helpers.submission_helpers import (
@@ -217,15 +216,12 @@ async def submit_logo(
     await check_upload(file)
 
     payload = build_logo_initial_payload(logo_type)
-    # Insert first so we get the submission_id for Cloudinary path construction.
+    # Insert first so we get the submission_id its image's key is built on.
     async with get_conn() as conn:
         submission_id, submitted_at = await insert_submission(conn, "logo", school, user_id, payload)
 
-    cloudinary_path = await save_and_upload(
-        file,
-        partial(upload_submission_logo, school_name=school, logo_type=logo_type, submission_id=submission_id),
-    )
-    payload.update(build_logo_image_fields(cloudinary_path))
+    image_path = await save_and_upload(file, partial(upload_submission_image, submission_id=submission_id))
+    payload.update(build_logo_image_fields(image_path))
 
     async with get_conn() as conn:
         await update_submission_payload(conn, submission_id, payload)
@@ -292,25 +288,20 @@ async def submit_helmet(
         other_note=form.other_note,
     )
 
-    # Insert first so we get the submission_id for Cloudinary path construction.
+    # Insert first so we get the submission_id its images' keys are built on.
     async with get_conn() as conn:
         submission_id, submitted_at = await insert_submission(conn, "helmet", form.school, user_id, payload)
 
-    # Upload images and collect Cloudinary paths.
+    # Upload images and collect their stored paths.
     image_paths: list[str] = []
     logo_image_path: str | None = None
     for i, img in enumerate(images):
-        path = await save_and_upload(
-            img, partial(upload_submission_helmet_image, school_name=form.school, submission_id=submission_id, index=i)
-        )
+        path = await save_and_upload(img, partial(upload_submission_image, submission_id=submission_id, index=i))
         image_paths.append(path)
 
     if logo_image is not None:
         logo_image_path = await save_and_upload(
-            logo_image,
-            partial(
-                upload_submission_helmet_image, school_name=form.school, submission_id=submission_id, index=len(images)
-            ),
+            logo_image, partial(upload_submission_image, submission_id=submission_id, index=len(images))
         )
 
     # Update payload with collected paths.

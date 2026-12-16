@@ -254,47 +254,60 @@ class TestAppendOptionalFilters:
 
 
 class TestSetHelmetPhoto:
-    """set_helmet_photo writes helmet_designs.photo."""
+    """set_helmet_photo writes helmet_designs.photo and returns the path it replaced."""
 
-    def test_writes_the_photo_column(self):
-        """The path goes to the design's photo column."""
+    def test_writes_the_photo_column_and_returns_the_old_one(self):
+        """The path goes to the design's photo column; the previous photo comes back."""
         conn = FakeConn()
-        asyncio.run(set_helmet_photo(conn, 42, "path/photo.jpg"))
+        conn.fetchone_result = ("engine/helmets/42/photo/aaaa1111/",)
+        old = asyncio.run(set_helmet_photo(conn, 42, "engine/helmets/42/photo/bbbb2222/"))
         sql_text, params = conn.calls[0]
-        assert "UPDATE helmet_designs SET photo = %s WHERE id = %s" in sql_text
-        assert params == ("path/photo.jpg", 42)
+        assert "WITH prev AS (SELECT photo FROM helmet_designs WHERE id = %s)" in sql_text
+        assert "UPDATE helmet_designs SET photo = %s WHERE id = %s RETURNING (SELECT photo FROM prev)" in sql_text
+        assert params == (42, "engine/helmets/42/photo/bbbb2222/", 42)
+        assert old == "engine/helmets/42/photo/aaaa1111/"
 
 
 class TestSetHelmetShellImage:
     """set_helmet_shell_image writes one view of one shell's drawing, adding the shell if it's new."""
 
-    def test_left_view_upserts_image_left(self):
+    def test_left_view_upserts_image_left_and_returns_the_old_one(self):
         """view='left' inserts or updates helmet_design_shells.image_left for (design, shell)."""
         conn = FakeConn()
-        asyncio.run(set_helmet_shell_image(conn, 42, "speed", "left", "path/left.jpg"))
+        conn.fetchone_result = ("engine/helmets/42/speed/left/aaaa1111/",)
+        old = asyncio.run(set_helmet_shell_image(conn, 42, "speed", "left", "engine/helmets/42/speed/left/bbbb2222/"))
         sql_composed, params = conn.calls[0]
         text = sql_composed.as_string(None)
+        assert 'WITH prev AS (SELECT "image_left" AS old FROM helmet_design_shells' in text
         assert 'INSERT INTO helmet_design_shells (design_id, shell, "image_left")' in text
         assert 'ON CONFLICT (design_id, shell) DO UPDATE SET "image_left" = EXCLUDED."image_left"' in text
-        assert params == (42, "speed", "path/left.jpg")
+        assert params == (42, "speed", 42, "speed", "engine/helmets/42/speed/left/bbbb2222/")
+        assert old == "engine/helmets/42/speed/left/aaaa1111/"
 
     def test_right_view_upserts_image_right(self):
-        """view='right' writes image_right only."""
+        """view='right' writes image_right only; a new shell had no old image."""
         conn = FakeConn()
-        asyncio.run(set_helmet_shell_image(conn, 42, "speedflex", "right", "path/right.jpg"))
+        conn.fetchone_result = (None,)
+        assert asyncio.run(set_helmet_shell_image(conn, 42, "speedflex", "right", "p/")) is None
         text = conn.calls[0][0].as_string(None)
         assert '"image_right"' in text and '"image_left"' not in text
 
 
 class TestSetTeamLogoImageColumn:
-    """set_team_logo_image_column writes team_logos.image_url and bumps updated_at."""
+    """set_team_logo_image_column writes team_logos.image_url, bumps updated_at, returns the old path."""
 
     def test_writes_image_url_and_bumps_updated_at(self):
         """The write includes both image_url and an updated_at bump."""
         conn = FakeConn()
-        asyncio.run(set_team_logo_image_column(conn, 42, "logos/primary/Taylorsville_42"))
+        conn.fetchone_result = ("logos/primary/Taylorsville_42",)
+        old = asyncio.run(set_team_logo_image_column(conn, 42, "engine/logos/42/aaaa1111/"))
         sql_text, params = conn.calls[0]
-        assert "team_logos" in sql_text
-        assert "image_url" in sql_text
-        assert "updated_at" in sql_text
-        assert params == ("logos/primary/Taylorsville_42", 42)
+        assert "WITH prev AS (SELECT image_url FROM team_logos WHERE id = %s)" in sql_text
+        assert "UPDATE team_logos SET image_url = %s, updated_at = NOW() WHERE id = %s" in sql_text
+        assert params == (42, "engine/logos/42/aaaa1111/", 42)
+        assert old == "logos/primary/Taylorsville_42"
+
+    def test_a_missing_row_returns_none(self):
+        """No row updated, nothing replaced."""
+        conn = FakeConn()
+        assert asyncio.run(set_team_logo_image_column(conn, 42, "p/")) is None

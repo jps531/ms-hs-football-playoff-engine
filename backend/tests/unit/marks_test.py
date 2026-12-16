@@ -71,6 +71,12 @@ def test_sized_url_asks_cloudinary_for_a_small_png():
     assert marks.sized_url("https://example.com/h.png") == "https://example.com/h.png"
 
 
+def test_sized_url_takes_r2s_lossless_512():
+    """An R2 image's share-image copy is its 512.webp (lossless)."""
+    url = "https://images.unisdatabase.com/archive/marks/football/raleigh/x/852b9527/original.png"
+    assert marks.sized_url(url) == url.replace("original.png", "512.webp")
+
+
 def test_artwork_is_downloaded_once_and_kept(online):
     """A second image (or a worker process) reads the cached copy, not Cloudinary."""
     assert marks.fetch_art(URL)

@@ -438,9 +438,11 @@ def build_logo_initial_payload(logo_type: str) -> dict[str, Any]:
     return {"logo_type": logo_type}
 
 
-def build_logo_image_fields(cloudinary_path: str) -> dict[str, Any]:
-    """Build the payload field to merge into a 'logo' submission after its reference image is uploaded."""
-    return {"cloudinary_path": cloudinary_path}
+def build_logo_image_fields(image_path: str) -> dict[str, Any]:
+    """Build the payload field to merge into a 'logo' submission after its reference image is uploaded.
+    The field keeps its old name, ``cloudinary_path``, which submissions already stored use; it holds an R2
+    key for new ones (image_helpers.upload_submission_image)."""
+    return {"cloudinary_path": image_path}
 
 
 def build_helmet_initial_payload(
@@ -479,7 +481,8 @@ def build_helmet_initial_payload(
 
 
 def submission_image_paths(stype: str, payload: dict | None) -> list[str]:
-    """The Cloudinary public ids a logo or helmet submission uploaded (none for other types)."""
+    """The stored image paths a logo or helmet submission uploaded (none for other types): R2 keys, or
+    Cloudinary public ids for older submissions."""
     payload = payload or {}
     if stype == "logo":
         return [payload["cloudinary_path"]] if payload.get("cloudinary_path") else []

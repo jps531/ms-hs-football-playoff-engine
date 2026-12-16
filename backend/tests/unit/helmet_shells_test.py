@@ -6,13 +6,12 @@ Mocks get_conn and the Cloudinary upload, as images_router_test.py and admin_log
 import asyncio
 from contextlib import asynccontextmanager
 from typing import cast
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException, UploadFile
 
 from backend.api.routers import admin, images, meta
-from backend.helpers.image_helpers import upload_helmet
 
 
 class FakeConn:
@@ -58,26 +57,6 @@ def _fake_get_conn(conn: FakeConn):
 
 
 _FILE = cast(UploadFile, object())
-
-
-class TestUploadHelmetPath:
-    """upload_helmet's Cloudinary path: a shell's drawing gets its own file per shell."""
-
-    def test_shell_drawing_path_ends_with_the_shell(self, monkeypatch):
-        """A drawing's path is the view's folder, then school, year, design id and shell."""
-        for key in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"):
-            monkeypatch.setenv(key, "test")
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload") as mock_upload:
-            path = upload_helmet("/tmp/h.png", "St. Andrew's", 2019, "right", 12, shell="speedflex")
-        assert path == "helmets/right/St._Andrew's_2019_12_speedflex"
-        assert mock_upload.call_args.kwargs["asset_folder"] == "helmets/right"
-
-    def test_photo_path_has_no_shell(self, monkeypatch):
-        """The photo isn't per shell, so its path is unchanged."""
-        for key in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"):
-            monkeypatch.setenv(key, "test")
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            assert upload_helmet("/tmp/h.png", "Raleigh", 2017, "photo", 33) == "helmets/photo/Raleigh_2017_33"
 
 
 class TestUploadHelmetShellImage:
@@ -126,7 +105,7 @@ class TestDeleteHelmetDesignShell:
     @patch.object(admin, "require_helmet_design_exists", new_callable=AsyncMock)
     def test_removes_only_that_shell(self, _exists):
         """Only the (design, shell) row is deleted."""
-        conn = FakeConn(fetchone_results=[("speed",)])
+        conn = FakeConn(fetchone_results=[(None, None)])
         with patch.object(admin, "get_conn", _fake_get_conn(conn)):
             asyncio.run(admin.delete_helmet_design_shell(33, "speed"))
         sql_text, params = conn.calls[0]
@@ -141,6 +120,67 @@ class TestDeleteHelmetDesignShell:
             with pytest.raises(HTTPException) as exc:
                 asyncio.run(admin.delete_helmet_design_shell(33, "classic"))
         assert exc.value.status_code == 404
+
+
+class TestImagesFollowTheirRows:
+    """An image replaced or removed is deleted from R2 (the engine's only; delete_r2 checks)."""
+
+    @patch.object(images, "delete_replaced", new_callable=MagicMock)
+    @patch.object(
+        images, "set_helmet_shell_image", new_callable=AsyncMock, return_value="engine/helmets/33/speed/left/aaaa1111/"
+    )
+    @patch.object(
+        images, "save_and_upload", new_callable=AsyncMock, return_value="engine/helmets/33/speed/left/bbbb2222/"
+    )
+    def test_a_replaced_drawing_is_deleted(self, _upload, _set, mock_delete):
+        """Uploading over a drawing deletes the one it replaced."""
+        conn = FakeConn(fetchone_results=[(1,)])
+        with patch.object(images, "get_conn", _fake_get_conn(conn)):
+            asyncio.run(images.upload_helmet_shell_image(33, "speed", "left", _FILE))
+        mock_delete.assert_called_once_with(
+            "engine/helmets/33/speed/left/aaaa1111/", "engine/helmets/33/speed/left/bbbb2222/"
+        )
+
+    @patch.object(images, "delete_replaced", new_callable=MagicMock)
+    @patch.object(images, "set_helmet_photo", new_callable=AsyncMock, return_value=None)
+    @patch.object(images, "save_and_upload", new_callable=AsyncMock, return_value="engine/helmets/33/photo/bbbb2222/")
+    def test_a_first_photo_replaces_nothing(self, _upload, _set, mock_delete):
+        """A design's first photo had nothing before it."""
+        conn = FakeConn(fetchone_results=[(1,)])
+        with patch.object(images, "get_conn", _fake_get_conn(conn)):
+            asyncio.run(images.upload_helmet_image(33, "photo", _FILE))
+        mock_delete.assert_called_once_with(None, "engine/helmets/33/photo/bbbb2222/")
+
+    @patch.object(admin, "delete_r2", new_callable=MagicMock)
+    @patch.object(admin, "require_helmet_design_exists", new_callable=AsyncMock)
+    def test_a_removed_shell_deletes_its_drawings(self, _exists, mock_delete):
+        """Removing a shell deletes both of its drawings."""
+        conn = FakeConn(fetchone_results=[("engine/helmets/33/speed/left/a/", "engine/helmets/33/speed/right/b/")])
+        with patch.object(admin, "get_conn", _fake_get_conn(conn)):
+            asyncio.run(admin.delete_helmet_design_shell(33, "speed"))
+        assert [c.args[0] for c in mock_delete.call_args_list] == [
+            "engine/helmets/33/speed/left/a/",
+            "engine/helmets/33/speed/right/b/",
+        ]
+
+    @patch.object(admin, "delete_r2", new_callable=MagicMock)
+    @patch.object(admin, "require_helmet_design_exists", new_callable=AsyncMock)
+    def test_a_deleted_design_deletes_every_image(self, _exists, mock_delete):
+        """Deleting a design deletes its shells' drawings and its photo, read before the row goes."""
+        rows = [
+            ("engine/helmets/33/speed/left/a/", "engine/helmets/33/speed/right/b/"),
+            ("engine/helmets/33/photo/c/", None),
+        ]
+        conn = FakeConn(rows=rows)
+        with patch.object(admin, "get_conn", _fake_get_conn(conn)):
+            asyncio.run(admin.delete_helmet_design(33))
+        assert "SELECT image_left, image_right FROM helmet_design_shells" in conn.calls[0][0]
+        assert "DELETE FROM helmet_designs WHERE id = %s" in conn.calls[1][0]
+        assert sorted(c.args[0] for c in mock_delete.call_args_list) == [
+            "engine/helmets/33/photo/c/",
+            "engine/helmets/33/speed/left/a/",
+            "engine/helmets/33/speed/right/b/",
+        ]
 
 
 class TestListHelmetShells:

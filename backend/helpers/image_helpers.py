@@ -1,17 +1,27 @@
-"""Cloudinary image upload helpers."""
+"""Image upload helpers: images stored on Cloudflare R2.
+
+Uploads go to the R2 bucket shared with the uniform archive (jps531/uniform-database), under ``engine/``;
+the archive writes ``archive/``, and the engine never writes or deletes there. A stored image is a key
+prefix ending in ``/`` (a moderator's drawing, photo or logo: ``original.png`` and smaller WebP copies under
+it) or a full key (a submission's reference image, kept as uploaded). Paths that start otherwise are older
+Cloudinary uploads, still served from Cloudinary until they're moved (scripts/move_images_to_r2.py).
+"""
 
 import asyncio
+import hashlib
 import io
 import logging
 import os
 import tempfile
 from collections.abc import Callable
+from functools import lru_cache
 from typing import Literal
 
+import boto3
 import cloudinary
 import cloudinary.uploader
 from fastapi import HTTPException, UploadFile, status
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 _log = logging.getLogger(__name__)
 
@@ -121,14 +131,28 @@ async def save_and_upload(file: UploadFile, upload_fn: Callable[[str], str]) -> 
     tmp_path = save_temp(file.filename, contents, suffix=extension)
     try:
         return await asyncio.to_thread(upload_fn, tmp_path)
+    except ImageStorageNotConfigured as exc:
+        _log.error("%s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Image storage isn't set up"
+        ) from exc
     finally:
         os.unlink(tmp_path)
 
 
-def delete_images(public_ids: list[str]) -> None:  # pragma: no cover - Cloudinary call
-    """Delete uploaded images from Cloudinary (best effort: a failure is logged, not raised)."""
-    if not public_ids:
-        return
+def delete_images(paths: list[str]) -> None:
+    """Delete stored images (best effort: a failure is logged, not raised). An R2 path is deleted only
+    under ``engine/`` (never the archive's); an older Cloudinary path from Cloudinary."""
+    r2 = [p for p in paths if is_r2_path(p)]
+    for path in r2:
+        delete_r2(path)
+    old = [p for p in paths if p and not is_r2_path(p) and not p.startswith("http")]
+    if old:
+        _delete_cloudinary(old)
+
+
+def _delete_cloudinary(public_ids: list[str]) -> None:  # pragma: no cover - Cloudinary call
+    """Delete older uploads from Cloudinary (best effort)."""
     _configure()
     for public_id in public_ids:
         try:
@@ -146,101 +170,169 @@ def _configure() -> None:
     )
 
 
-def upload_helmet(
-    local_path: str, school_name: str, year: int, image_type: str, helmet_id: int, shell: str | None = None
-) -> str:
-    """Upload a helmet image and return the path to store in the DB.
+# ------------------------------------------------------------------ Cloudflare R2
+# The sizes the site uses, each the image's longest side (a smaller image isn't enlarged), as WebP: 512
+# lossless (the share images are drawn from it), the rest lossy. The uniform archive makes the same set.
+IMAGE_SIZES = (96, 160, 192, 320, 512)
+_LOSSLESS_SIZE = 512
+_WEBP_QUALITY = 90
+R2_PREFIXES = ("engine/", "archive/")
+_ENGINE_PREFIX = "engine/"
+_IMMUTABLE = "public, max-age=31536000, immutable"  # a changed image gets a new key (its hash)
+_CONTENT_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
 
-    *image_type* is a view (``left``/``right``) of one *shell*'s drawing, or ``photo`` (no shell).
-    Path: ``helmets/{image_type}/{school}_{year}_{helmet_id}``, then ``_{shell}`` for a drawing,
-    so each shell's drawing has its own file.
-    """
-    _configure()
-    name = school_name.replace(" ", "_")
-    public_id = f"helmets/{image_type}/{name}_{year}_{helmet_id}" + (f"_{shell}" if shell else "")
-    cloudinary.uploader.upload(
-        local_path,
-        public_id=public_id,
-        asset_folder=f"helmets/{image_type}",
-        overwrite=True,
-        invalidate=True,
+
+def is_r2_path(path: str | None) -> bool:
+    """Whether a stored image path is on R2 (the engine's or the archive's), not an older Cloudinary one."""
+    return bool(path) and path.startswith(R2_PREFIXES)
+
+
+def image_base_url() -> str:
+    """Where R2 images are served from (``IMAGE_BASE_URL``, e.g. https://images.unisdatabase.com)."""
+    return os.environ.get("IMAGE_BASE_URL", "").rstrip("/")
+
+
+def sized_file(width: int) -> str:
+    """The file under an R2 prefix for an image *width* px across: the smallest size made that's at least
+    that big, else the original."""
+    return next((f"{size}.webp" for size in IMAGE_SIZES if size >= width), "original.png")
+
+
+class ImageStorageNotConfigured(RuntimeError):
+    """The R2 settings aren't all set."""
+
+
+@lru_cache(maxsize=1)
+def _r2_client_for(account_id: str, key_id: str, secret: str):
+    """An S3 client for R2 account *account_id* (cached: building one is slow)."""
+    return boto3.client(
+        "s3",
+        endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
+        aws_access_key_id=key_id,
+        aws_secret_access_key=secret,
+        region_name="auto",
     )
-    return public_id
 
 
-def upload_submission_logo(local_path: str, school_name: str, logo_type: LogoType, submission_id: int) -> str:
-    """Upload a logo reference for a submission and return the Cloudinary path to store in the DB.
-
-    Path: ``logos/submissions/{logo_type}/{school_normalized}_{submission_id}`` — keyed by
-    submission id (not just school+logo_type) so a second pending submission for the same
-    school/logo_type never clobbers a prior one's staged reference. References persist
-    indefinitely as evidence; they are never promoted/renamed into production — a moderator
-    uploads a brand-new asset against a real team_logos row via :func:`upload_team_logo` instead.
-    """
-    _configure()
-    name = school_name.replace(" ", "_")
-    public_id = f"logos/submissions/{logo_type}/{name}_{submission_id}"
-    cloudinary.uploader.upload(
-        local_path,
-        public_id=public_id,
-        asset_folder=f"logos/submissions/{logo_type}",
-        overwrite=True,
-        invalidate=True,
-    )
-    return public_id
+def _r2() -> tuple:
+    """``(client, bucket)`` from the R2 settings; ImageStorageNotConfigured when any is missing."""
+    names = ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET")
+    values = [os.environ.get(n, "") for n in names]
+    missing = [n for n, v in zip(names, values, strict=True) if not v]
+    if missing:
+        raise ImageStorageNotConfigured(f"Image storage isn't set up: {', '.join(missing)} missing")
+    return _r2_client_for(*values[:3]), values[3]
 
 
-def upload_team_logo(local_path: str, school_name: str, logo_type: LogoType, team_logo_id: int) -> str:
-    """Upload a published logo asset and return the path to store in team_logos.image_url.
-
-    Path: ``logos/{logo_type}/{school_normalized}_{team_logo_id}``, keyed by team_logos.id,
-    since a school can have multiple historical assets per logo_type.
-    A genuinely new upload, not a rename of any submitted reference.
-    """
-    _configure()
-    name = school_name.replace(" ", "_")
-    public_id = f"logos/{logo_type}/{name}_{team_logo_id}"
-    cloudinary.uploader.upload(
-        local_path,
-        public_id=public_id,
-        asset_folder=f"logos/{logo_type}",
-        overwrite=True,
-        invalidate=True,
-    )
-    return public_id
+def content_hash(contents: bytes) -> str:
+    """The first 8 hex characters of *contents*' sha256: the ``{hash}`` part of a key, so a changed image
+    gets a new key and every file can be cached forever."""
+    return hashlib.sha256(contents).hexdigest()[:8]
 
 
-def upload_submission_helmet_image(
-    local_path: str,
-    school_name: str,
-    submission_id: int,
-    index: int,
-) -> str:
-    """Upload one reference image for a helmet submission and return the Cloudinary path.
+def renditions(contents: bytes) -> dict[str, tuple[bytes, str]]:
+    """*contents* (an image already checked by :func:`sniff_image`) as the files stored for it:
+    ``original.png`` (upright, transparency kept) and a WebP for each of IMAGE_SIZES, by its longest
+    side, never enlarged. ``{file name: (bytes, content type)}``."""
+    with Image.open(io.BytesIO(contents)) as opened:
+        img = ImageOps.exif_transpose(opened)
+        img.load()
+    if img.mode not in ("RGB", "RGBA"):
+        img = img.convert("RGBA")
+    out: dict[str, tuple[bytes, str]] = {}
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    out["original.png"] = (buf.getvalue(), "image/png")
+    for size in IMAGE_SIZES:
+        copy = img.copy()
+        copy.thumbnail((size, size), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        if size == _LOSSLESS_SIZE:
+            copy.save(buf, format="WEBP", lossless=True)
+        else:
+            copy.save(buf, format="WEBP", quality=_WEBP_QUALITY)
+        out[f"{size}.webp"] = (buf.getvalue(), "image/webp")
+    return out
 
-    Path: ``helmets/submissions/{school_normalized}_{submission_id}_{index}``.
-    These images are used by the moderator to create a helmet mockup; they are never
-    promoted to a production path automatically.
-    """
-    _configure()
-    name = school_name.replace(" ", "_")
-    public_id = f"helmets/submissions/{name}_{submission_id}_{index}"
-    cloudinary.uploader.upload(
-        local_path,
-        public_id=public_id,
-        asset_folder="helmets/submissions",
-        overwrite=True,
-        invalidate=True,
-    )
-    return public_id
+
+def _put(key: str, body: bytes, content_type: str) -> None:
+    """Write one object to the bucket, cacheable forever."""
+    client, bucket = _r2()
+    client.put_object(Bucket=bucket, Key=key, Body=body, ContentType=content_type, CacheControl=_IMMUTABLE)
+
+
+def store_image(local_path: str, key_base: str) -> str:
+    """Store the image at *local_path* under ``{key_base}/{hash}/`` (its original and sizes) and return
+    that prefix, the path to keep in the DB."""
+    with open(local_path, "rb") as f:
+        contents = f.read()
+    prefix = f"{key_base}/{content_hash(contents)}/"
+    for name, (body, content_type) in renditions(contents).items():
+        _put(prefix + name, body, content_type)
+    return prefix
+
+
+def store_original(local_path: str, key_base: str) -> str:
+    """Store the file at *local_path* as it is, at ``{key_base}/original{ext}``, and return that key."""
+    ext = os.path.splitext(local_path)[1].lower() or ".png"
+    with open(local_path, "rb") as f:
+        contents = f.read()
+    key = f"{key_base}/original{ext}"
+    _put(key, contents, _CONTENT_TYPES.get(ext, "application/octet-stream"))
+    return key
+
+
+def delete_r2(path: str) -> None:
+    """Delete an engine image from R2: every file under a prefix, or one key (best effort). Never
+    anything outside ``engine/``: the archive's images are the uniform archive's to delete."""
+    if not path.startswith(_ENGINE_PREFIX):
+        return
+    try:
+        client, bucket = _r2()
+        if path.endswith("/"):
+            listed = client.list_objects_v2(Bucket=bucket, Prefix=path)
+            keys = [{"Key": o["Key"]} for o in listed.get("Contents", [])]
+            if keys:
+                client.delete_objects(Bucket=bucket, Delete={"Objects": keys, "Quiet": True})
+        else:
+            client.delete_object(Bucket=bucket, Key=path)
+    except Exception as exc:  # noqa: BLE001 - a failed delete leaves a file behind, nothing worse
+        _log.warning("r2: couldn't delete %s: %s", path, exc)
+
+
+def delete_replaced(old: str | None, new: str | None) -> None:
+    """Delete *old*, an image just replaced by *new*, when it's the engine's and not the same path."""
+    if old and old != new and old.startswith(_ENGINE_PREFIX):
+        delete_r2(old)
+
+
+def upload_helmet(local_path: str, helmet_id: int, image_type: str, shell: str | None = None) -> str:
+    """Store a helmet design's image and return the prefix to keep in the DB: one *shell*'s drawing facing
+    *image_type* (``left``/``right``) at ``engine/helmets/{helmet_id}/{shell}/{view}/{hash}/``, or its
+    ``photo`` at ``engine/helmets/{helmet_id}/photo/{hash}/``."""
+    where = f"{shell}/{image_type}" if shell else image_type
+    return store_image(local_path, f"engine/helmets/{helmet_id}/{where}")
+
+
+def upload_team_logo(local_path: str, team_logo_id: int) -> str:
+    """Store a published logo and return the prefix to keep in team_logos.image_url:
+    ``engine/logos/{team_logo_id}/{hash}/``."""
+    return store_image(local_path, f"engine/logos/{team_logo_id}")
+
+
+def upload_submission_image(local_path: str, submission_id: int, index: int = 0) -> str:
+    """Store one of a submission's reference images as it was uploaded and return its key:
+    ``engine/submissions/{submission_id}/{index}/original.{ext}``. Only moderators see these, at full size;
+    they're never published (a moderator makes the real asset)."""
+    return store_original(local_path, f"engine/submissions/{submission_id}/{index}")
 
 
 def logo_url(path: str) -> str:
-    """Assemble a full Cloudinary URL from a stored path.
-
-    Pass-through for legacy full URLs (e.g. old MaxPreps links) and empty strings.
-    """
+    """The full URL of a stored image path: an R2 prefix's ``original.png`` (or an R2 key as it is), else an
+    older Cloudinary path on CLOUDINARY_BASE_URL. Pass-through for full URLs and empty strings."""
     if not path or path.startswith("http"):
         return path
+    if is_r2_path(path):
+        return f"{image_base_url()}/{path}" + ("original.png" if path.endswith("/") else "")
     base = os.environ.get("CLOUDINARY_BASE_URL", "").rstrip("/")
     return f"{base}/{path}"

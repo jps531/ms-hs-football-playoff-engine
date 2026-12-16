@@ -66,7 +66,7 @@ The Prefect UI (`/prefect/`) is the owner's only (the role is re-checked against
 ## Submission Spam Protection
 
 - [x] The feedback form (`/submissions/feedback`, `/submissions/scores`) checks Cloudflare Turnstile server-side (failing closed if Cloudflare is down), plus a honeypot, per-visitor and daily limits, duplicate suppression and a queue circuit breaker.
-- [x] The asset and data submissions (logos, helmets, colors, locations, helmet assignments) require a signed-in account, with a per-account daily cap; uploads are checked to be real images, and rejected ones are deleted from Cloudinary.
+- [x] The asset and data submissions (logos, helmets, colors, locations, helmet assignments) require a signed-in account, with a per-account daily cap; uploads are checked to be real images, and rejected ones are deleted from storage (R2, or Cloudinary for older ones).
 
 ---
 
@@ -87,4 +87,4 @@ The Prefect UI (`/prefect/`) is the owner's only (the role is re-checked against
 - [ ] **Log aggregation**: Ship structured logs (the `_log.info(...)` calls in the admin and moderation routers) to a centralized service (Datadog, Loki, CloudWatch) so admin action history is queryable and alertable.
 - [ ] **DB backup**: schedule `scripts/backup_db.sh` with cron and turn on Lightsail automatic snapshots ([VM_DEPLOYMENT.md](VM_DEPLOYMENT.md#backups)). Test a restore once.
 - [x] **Contact-email retention**: the daily digest flow removes the email from feedback decided more than 90 days ago.
-- [ ] **Incident response**: Document what to do if Cloudinary credentials are leaked (regenerate API key in Cloudinary console, rotate `CLOUDINARY_API_KEY`/`CLOUDINARY_API_SECRET` in all deployment configs, restart API containers).
+- [ ] **Incident response**: If the R2 token leaks: delete it in the Cloudflare dashboard, make a new one with Object Read & Write on the image bucket only, put it in `.env.local` (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), restart the API and worker, and run `python -m backend.tools.check_r2` in the API container. The uniform archive has its own token, so it's unaffected. Still to write: what to do if Cloudinary credentials are leaked (regenerate API key in Cloudinary console, rotate `CLOUDINARY_API_KEY`/`CLOUDINARY_API_SECRET` in all deployment configs, restart API containers).

@@ -30,8 +30,8 @@ its feature off when blank:
 Keep `ENVIRONMENT=local` (Swagger UI on, local CORS) and `POSTGRES_HOST=db` (the
 database's name inside Docker). Leave `API_DB_*` and `PIPELINE_DB_*` blank unless
 you've created those roles ([Database roles](VM_DEPLOYMENT.md#database-roles));
-blank, the services connect as `POSTGRES_USER`. `CLOUDINARY_*` is only needed for
-image uploads and image URLs.
+blank, the services connect as `POSTGRES_USER`. `R2_*` is only needed for image uploads
+(they answer 503 without it), `IMAGE_BASE_URL` and `CLOUDINARY_*` for image URLs.
 
 ## 3. Start the containers
 

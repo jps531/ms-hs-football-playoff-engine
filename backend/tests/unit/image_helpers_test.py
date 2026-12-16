@@ -1,4 +1,4 @@
-"""Tests for image URL assembly and Cloudinary upload helpers in image_helpers.py."""
+"""Tests for image URL assembly and the R2 upload helpers in image_helpers.py."""
 
 import asyncio
 import io
@@ -10,16 +10,25 @@ import pytest
 from fastapi import HTTPException, UploadFile
 from PIL import Image
 
+from backend.helpers import image_helpers
 from backend.helpers.image_helpers import (
+    IMAGE_SIZES,
     MAX_UPLOAD_FILE_BYTES,
+    ImageStorageNotConfigured,
     _configure,
+    content_hash,
+    delete_images,
+    delete_r2,
+    delete_replaced,
+    is_r2_path,
     logo_url,
+    renditions,
     save_and_upload,
     save_temp,
+    sized_file,
     sniff_image,
     upload_helmet,
-    upload_submission_helmet_image,
-    upload_submission_logo,
+    upload_submission_image,
     upload_team_logo,
     validate_upload,
 )
@@ -84,125 +93,249 @@ class TestConfigure:
             _configure()
 
 
-class TestUploadHelmet:
-    """upload_helmet uploads to helmets/{image_type}/{school}_{year}_{helmet_id}."""
+class FakeS3:
+    """An S3 client that keeps objects in memory and records calls (put, list, delete)."""
 
-    def test_returns_expected_public_id(self, cloudinary_env):
-        """Return value encodes school, year, and helmet_id in the path."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            result = upload_helmet("/tmp/helmet.png", "Taylorsville", 2023, "left", 42)
-        assert result == "helmets/left/Taylorsville_2023_42"
+    def __init__(self, fail: bool = False):
+        """Start empty; *fail* makes every call raise."""
+        self.objects: dict[str, dict] = {}
+        self.fail = fail
 
-    def test_spaces_replaced_with_underscores(self, cloudinary_env):
-        """School names with spaces are normalized to underscores in the path."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            result = upload_helmet("/tmp/helmet.png", "South Panola", 2022, "right", 7)
-        assert result == "helmets/right/South_Panola_2022_7"
+    def put_object(self, Bucket, Key, Body, ContentType, CacheControl):  # noqa: N803 - boto3's names
+        """Keep the object."""
+        if self.fail:
+            raise RuntimeError("r2 down")
+        self.objects[Key] = {"Bucket": Bucket, "Body": Body, "ContentType": ContentType, "CacheControl": CacheControl}
 
-    def test_upload_called_with_correct_args(self, cloudinary_env):
-        """cloudinary.uploader.upload receives the correct public_id and folder."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload") as mock_upload:
-            upload_helmet("/tmp/helmet.png", "Taylorsville", 2023, "photo", 1)
-        mock_upload.assert_called_once_with(
-            "/tmp/helmet.png",
-            public_id="helmets/photo/Taylorsville_2023_1",
-            asset_folder="helmets/photo",
-            overwrite=True,
-            invalidate=True,
+    def list_objects_v2(self, Bucket, Prefix):  # noqa: N803
+        """The objects under *Prefix*."""
+        if self.fail:
+            raise RuntimeError("r2 down")
+        return {"Contents": [{"Key": k} for k in self.objects if k.startswith(Prefix)]}
+
+    def delete_objects(self, Bucket, Delete):  # noqa: N803
+        """Drop the listed objects."""
+        for o in Delete["Objects"]:
+            self.objects.pop(o["Key"], None)
+
+    def delete_object(self, Bucket, Key):  # noqa: N803
+        """Drop one object."""
+        if self.fail:
+            raise RuntimeError("r2 down")
+        self.objects.pop(Key, None)
+
+
+@pytest.fixture
+def s3(monkeypatch):
+    """A FakeS3 standing in for R2, bucket "bucket"."""
+    fake = FakeS3()
+    monkeypatch.setattr(image_helpers, "_r2", lambda: (fake, "bucket"))
+    return fake
+
+
+def _write(tmp_path, contents: bytes, name: str = "up.png") -> str:
+    """Write *contents* to a temp file and return its path."""
+    path = tmp_path / name
+    path.write_bytes(contents)
+    return str(path)
+
+
+def _rgba_png(size: tuple[int, int]) -> bytes:
+    """A PNG with transparency, *size* px."""
+    buf = io.BytesIO()
+    Image.new("RGBA", size, (200, 30, 30, 128)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class TestRenditions:
+    """renditions: the original as PNG and a WebP per size, by the longest side, never enlarged."""
+
+    def test_every_size_by_the_longest_side(self):
+        """A tall 678x808 drawing: each WebP's height is its size; the width follows."""
+        files = renditions(_rgba_png((678, 808)))
+        assert list(files) == ["original.png", *(f"{n}.webp" for n in IMAGE_SIZES)]
+        for n in IMAGE_SIZES:
+            with Image.open(io.BytesIO(files[f"{n}.webp"][0])) as img:
+                assert img.format == "WEBP" and max(img.size) == n
+                assert img.mode == "RGBA"  # transparency kept
+        with Image.open(io.BytesIO(files["original.png"][0])) as img:
+            assert img.format == "PNG" and img.size == (678, 808)
+
+    def test_a_small_image_is_never_enlarged(self):
+        """A 100x80 image stays 100x80 in the 160, 192, 320 and 512 files."""
+        files = renditions(_rgba_png((100, 80)))
+        for n in (160, 192, 320, 512):
+            with Image.open(io.BytesIO(files[f"{n}.webp"][0])) as img:
+                assert img.size == (100, 80)
+        with Image.open(io.BytesIO(files["96.webp"][0])) as img:
+            assert max(img.size) == 96
+
+    def test_512_is_lossless(self):
+        """512.webp keeps every pixel of a 512px image; the smaller ones are lossy."""
+        buf = io.BytesIO()
+        noisy = Image.effect_noise((512, 512), 64).convert("RGB")
+        noisy.save(buf, format="PNG")
+        files = renditions(buf.getvalue())
+        with Image.open(io.BytesIO(files["512.webp"][0])) as img:
+            assert list(img.convert("RGB").getdata()) == list(noisy.getdata())
+
+    def test_a_jpeg_becomes_a_png_original(self):
+        """Whatever was uploaded, the original kept is a PNG."""
+        files = renditions(_image_bytes("JPEG", (40, 30)))
+        assert files["original.png"][1] == "image/png"
+        assert files["96.webp"][1] == "image/webp"
+
+
+class TestStoreUploads:
+    """The upload functions write to engine/ keys, with the original's hash in the prefix."""
+
+    def test_a_drawing_goes_under_its_design_shell_and_view(self, s3, tmp_path):
+        """upload_helmet writes six files under engine/helmets/{id}/{shell}/{view}/{hash}/, cacheable forever."""
+        contents = _rgba_png((60, 70))
+        prefix = upload_helmet(_write(tmp_path, contents), helmet_id=33, image_type="right", shell="speedflex")
+        assert prefix == f"engine/helmets/33/speedflex/right/{content_hash(contents)}/"
+        assert sorted(s3.objects) == sorted(prefix + f for f in ["original.png", *(f"{n}.webp" for n in IMAGE_SIZES)])
+        assert {o["CacheControl"] for o in s3.objects.values()} == {"public, max-age=31536000, immutable"}
+        assert {o["Bucket"] for o in s3.objects.values()} == {"bucket"}
+
+    def test_a_photo_has_no_shell(self, s3, tmp_path):
+        """A design's photo goes under engine/helmets/{id}/photo/{hash}/."""
+        contents = _rgba_png((20, 20))
+        assert upload_helmet(_write(tmp_path, contents), helmet_id=33, image_type="photo") == (
+            f"engine/helmets/33/photo/{content_hash(contents)}/"
         )
 
-
-class TestUploadSubmissionLogo:
-    """upload_submission_logo stages to logos/submissions/{logo_type}/{school}_{submission_id},
-    keyed by submission id so concurrent pending submissions never clobber each other."""
-
-    def test_returns_staged_path(self, cloudinary_env):
-        """Return value is the staged Cloudinary path (not the production path)."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            result = upload_submission_logo("/tmp/logo.png", "Taylorsville", "primary", 5)
-        assert result == "logos/submissions/primary/Taylorsville_5"
-
-    def test_spaces_replaced_with_underscores(self, cloudinary_env):
-        """School names with spaces are normalized to underscores in the path."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            result = upload_submission_logo("/tmp/logo.png", "South Panola", "tertiary", 12)
-        assert result == "logos/submissions/tertiary/South_Panola_12"
-
-    def test_upload_called_with_correct_args(self, cloudinary_env):
-        """cloudinary.uploader.upload receives the correct staged public_id and folder."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload") as mock_upload:
-            upload_submission_logo("/tmp/logo.png", "Taylorsville", "secondary", 7)
-        mock_upload.assert_called_once_with(
-            "/tmp/logo.png",
-            public_id="logos/submissions/secondary/Taylorsville_7",
-            asset_folder="logos/submissions/secondary",
-            overwrite=True,
-            invalidate=True,
+    def test_a_logo_goes_under_its_row(self, s3, tmp_path):
+        """upload_team_logo writes under engine/logos/{id}/{hash}/."""
+        contents = _rgba_png((20, 20))
+        assert (
+            upload_team_logo(_write(tmp_path, contents), team_logo_id=7) == f"engine/logos/7/{content_hash(contents)}/"
         )
 
-    def test_two_submissions_same_school_and_type_get_distinct_paths(self, cloudinary_env):
-        """The collision this signature fixes: two pending submissions for the same
-        school+logo_type must not share a staging path."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            first = upload_submission_logo("/tmp/a.png", "Taylorsville", "primary", 5)
-            second = upload_submission_logo("/tmp/b.png", "Taylorsville", "primary", 6)
-        assert first != second
+    def test_a_changed_image_gets_a_new_prefix(self, s3, tmp_path):
+        """Two different images for the same view get different prefixes, so a cached file is never stale."""
+        a = upload_helmet(_write(tmp_path, _rgba_png((20, 20)), "a.png"), helmet_id=1, image_type="left", shell="speed")
+        b = upload_helmet(_write(tmp_path, _rgba_png((21, 20)), "b.png"), helmet_id=1, image_type="left", shell="speed")
+        assert a != b
+
+    def test_a_submission_image_is_kept_as_uploaded(self, s3, tmp_path):
+        """A submission's reference image is stored byte for byte, with its own extension."""
+        contents = _image_bytes("JPEG", (30, 30))
+        key = upload_submission_image(_write(tmp_path, contents, "ref.jpg"), submission_id=12, index=2)
+        assert key == "engine/submissions/12/2/original.jpg"
+        assert s3.objects[key]["Body"] == contents
+        assert s3.objects[key]["ContentType"] == "image/jpeg"
 
 
-class TestUploadTeamLogo:
-    """upload_team_logo uploads a genuinely new published asset to logos/{logo_type}/{school}_{id}."""
+class TestR2Settings:
+    """Uploads need every R2 setting; without them they fail clearly."""
 
-    def test_returns_expected_public_id(self, cloudinary_env):
-        """Return value encodes school and team_logo_id in the path."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            result = upload_team_logo("/tmp/logo.png", "Taylorsville", "primary", 42)
-        assert result == "logos/primary/Taylorsville_42"
+    def test_a_missing_setting_names_what_is_missing(self, monkeypatch):
+        """_r2 raises ImageStorageNotConfigured naming the missing settings."""
+        for name in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("R2_BUCKET", "b")
+        with pytest.raises(ImageStorageNotConfigured, match="R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY"):
+            image_helpers._r2()
 
-    def test_spaces_replaced_with_underscores(self, cloudinary_env):
-        """School names with spaces are normalized to underscores in the path."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            result = upload_team_logo("/tmp/logo.png", "South Panola", "secondary", 7)
-        assert result == "logos/secondary/South_Panola_7"
+    def test_settings_build_a_client_on_the_account_endpoint(self, monkeypatch):
+        """With every setting, the client points at the account's R2 endpoint, region auto."""
+        for name, value in (
+            ("R2_ACCOUNT_ID", "acct"),
+            ("R2_ACCESS_KEY_ID", "k"),
+            ("R2_SECRET_ACCESS_KEY", "s"),
+            ("R2_BUCKET", "b"),
+        ):
+            monkeypatch.setenv(name, value)
+        image_helpers._r2_client_for.cache_clear()
+        with patch("boto3.client") as client:
+            _, bucket = image_helpers._r2()
+        assert bucket == "b"
+        assert client.call_args.kwargs["endpoint_url"] == "https://acct.r2.cloudflarestorage.com"
+        assert client.call_args.kwargs["region_name"] == "auto"
+        image_helpers._r2_client_for.cache_clear()
 
-    def test_upload_called_with_correct_args(self, cloudinary_env):
-        """cloudinary.uploader.upload receives the correct public_id and folder."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload") as mock_upload:
-            upload_team_logo("/tmp/logo.png", "Taylorsville", "tertiary", 1)
-        mock_upload.assert_called_once_with(
-            "/tmp/logo.png",
-            public_id="logos/tertiary/Taylorsville_1",
-            asset_folder="logos/tertiary",
-            overwrite=True,
-            invalidate=True,
+    def test_an_upload_without_storage_is_a_503(self, monkeypatch):
+        """save_and_upload turns missing storage settings into HTTP 503."""
+
+        def unconfigured(_path):
+            """Fail as an upload does without settings."""
+            raise ImageStorageNotConfigured("R2_BUCKET missing")
+
+        file = _fake_upload_file("x.png", "image/png", _image_bytes())
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(save_and_upload(file, unconfigured))
+        assert exc.value.status_code == 503
+
+
+class TestDeleting:
+    """Only the engine's R2 images are deleted, never the archive's."""
+
+    def test_a_prefix_deletes_every_file_under_it(self, s3, tmp_path):
+        """delete_r2 on a prefix removes its original and sizes, and nothing else."""
+        keep = upload_helmet(
+            _write(tmp_path, _rgba_png((20, 20)), "k.png"), helmet_id=1, image_type="left", shell="speed"
         )
-
-
-class TestUploadSubmissionHelmetImage:
-    """upload_submission_helmet_image stages to helmets/submissions/{school}_{id}_{index}."""
-
-    def test_returns_expected_path(self, cloudinary_env):
-        """Return value encodes school, submission_id, and index in the path."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            result = upload_submission_helmet_image("/tmp/img.png", "Taylorsville", 5, 0)
-        assert result == "helmets/submissions/Taylorsville_5_0"
-
-    def test_spaces_replaced_with_underscores(self, cloudinary_env):
-        """School names with spaces are normalized to underscores in the path."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload"):
-            result = upload_submission_helmet_image("/tmp/img.png", "South Panola", 12, 3)
-        assert result == "helmets/submissions/South_Panola_12_3"
-
-    def test_upload_called_with_correct_args(self, cloudinary_env):
-        """cloudinary.uploader.upload receives the correct staged public_id and folder."""
-        with patch("cloudinary.config"), patch("cloudinary.uploader.upload") as mock_upload:
-            upload_submission_helmet_image("/tmp/img.png", "Taylorsville", 7, 2)
-        mock_upload.assert_called_once_with(
-            "/tmp/img.png",
-            public_id="helmets/submissions/Taylorsville_7_2",
-            asset_folder="helmets/submissions",
-            overwrite=True,
-            invalidate=True,
+        gone = upload_helmet(
+            _write(tmp_path, _rgba_png((22, 20)), "g.png"), helmet_id=1, image_type="right", shell="speed"
         )
+        delete_r2(gone)
+        assert not any(k.startswith(gone) for k in s3.objects)
+        assert any(k.startswith(keep) for k in s3.objects)
+
+    def test_a_key_deletes_that_file(self, s3, tmp_path):
+        """delete_r2 on a full key removes that object."""
+        key = upload_submission_image(_write(tmp_path, _image_bytes()), submission_id=3)
+        delete_r2(key)
+        assert key not in s3.objects
+
+    def test_archive_and_cloudinary_paths_are_left_alone(self, s3):
+        """The archive's images and older Cloudinary paths are never deleted from R2."""
+        s3.objects["archive/marks/x/1/original.png"] = {}
+        delete_r2("archive/marks/x/1/")
+        delete_r2("helmets/left/Raleigh_2017_33")
+        assert "archive/marks/x/1/original.png" in s3.objects
+
+    def test_a_failed_delete_is_logged_not_raised(self, monkeypatch, caplog):
+        """R2 being down leaves a file behind; it doesn't fail the request."""
+        monkeypatch.setattr(image_helpers, "_r2", lambda: (FakeS3(fail=True), "bucket"))
+        delete_r2("engine/logos/1/abcd1234/")
+        assert "couldn't delete engine/logos/1/abcd1234/" in caplog.text
+
+    def test_a_replaced_image_is_deleted_only_when_it_is_the_engines_and_different(self, monkeypatch):
+        """delete_replaced deletes an old engine/ path, not the same path, an archive one or a Cloudinary one."""
+        deleted = []
+        monkeypatch.setattr(image_helpers, "delete_r2", deleted.append)
+        delete_replaced("engine/logos/1/aaaa/", "engine/logos/1/bbbb/")
+        delete_replaced("engine/logos/1/bbbb/", "engine/logos/1/bbbb/")
+        delete_replaced("archive/marks/x/", "engine/logos/1/bbbb/")
+        delete_replaced("logos/primary/Raleigh_1", "engine/logos/1/bbbb/")
+        delete_replaced(None, "engine/logos/1/bbbb/")
+        assert deleted == ["engine/logos/1/aaaa/"]
+
+    def test_delete_images_sends_each_path_where_it_lives(self, monkeypatch):
+        """R2 paths go to delete_r2; older paths to Cloudinary; full URLs nowhere."""
+        r2, cloud = [], []
+        monkeypatch.setattr(image_helpers, "delete_r2", r2.append)
+        monkeypatch.setattr(image_helpers, "_delete_cloudinary", cloud.extend)
+        delete_images(["engine/submissions/1/0/original.png", "logos/submissions/primary/X_1", "https://x/y.png", ""])
+        assert r2 == ["engine/submissions/1/0/original.png"]
+        assert cloud == ["logos/submissions/primary/X_1"]
+
+
+class TestR2Paths:
+    """Which stored paths are on R2, and which file a size asks for."""
+
+    def test_is_r2_path(self):
+        """engine/ and archive/ paths are R2; anything else isn't."""
+        assert is_r2_path("engine/logos/1/aaaa/") and is_r2_path("archive/marks/x/")
+        assert not is_r2_path("helmets/left/Raleigh_2017_33") and not is_r2_path("") and not is_r2_path(None)
+
+    def test_sized_file_is_the_smallest_big_enough(self):
+        """A width gets the smallest size made that's at least that big, else the original."""
+        assert [sized_file(w) for w in (40, 96, 97, 160, 320, 512, 600)] == [
+            "96.webp", "96.webp", "160.webp", "160.webp", "320.webp", "512.webp", "original.png",
+        ]  # fmt: skip
 
 
 class TestValidateUpload:
@@ -363,6 +496,29 @@ class TestLogoUrl:
         """Missing CLOUDINARY_BASE_URL produces a leading-slash URL rather than raising."""
         monkeypatch.delenv("CLOUDINARY_BASE_URL", raising=False)
         assert logo_url("logos/primary/Taylorsville") == "/logos/primary/Taylorsville"
+
+
+class TestLogoUrlR2:
+    """logo_url on R2 paths."""
+
+    def test_a_prefix_is_its_original(self, monkeypatch):
+        """An R2 prefix becomes its original.png on IMAGE_BASE_URL."""
+        monkeypatch.setenv("IMAGE_BASE_URL", "https://images.unisdatabase.com/")
+        assert (
+            logo_url("engine/logos/7/abcd1234/")
+            == "https://images.unisdatabase.com/engine/logos/7/abcd1234/original.png"
+        )
+        assert logo_url("archive/marks/football/raleigh/x/1a2b3c4d/") == (
+            "https://images.unisdatabase.com/archive/marks/football/raleigh/x/1a2b3c4d/original.png"
+        )
+
+    def test_a_key_is_itself(self, monkeypatch):
+        """A full R2 key (a submission's image) is served as it is."""
+        monkeypatch.setenv("IMAGE_BASE_URL", "https://images.unisdatabase.com")
+        assert (
+            logo_url("engine/submissions/1/0/original.jpg")
+            == "https://images.unisdatabase.com/engine/submissions/1/0/original.jpg"
+        )
 
 
 class TestSniffImage:
