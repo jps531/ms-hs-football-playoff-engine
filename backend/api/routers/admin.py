@@ -1,5 +1,6 @@
 """Admin endpoints for season setup and data maintenance."""
 
+import asyncio
 import logging
 import os
 import re
@@ -65,7 +66,7 @@ from backend.helpers.api_helpers import (
     default_classes_for_season,
 )
 from backend.helpers.color_variants import _build_blob, recompute_color_variants
-from backend.helpers.image_helpers import HelmetShell
+from backend.helpers.image_helpers import HelmetShell, delete_r2, image_base_url
 from backend.helpers.logo_helpers import TEAM_LOGOS_SELECT, build_logo_from_row, sync_logo_cache
 from backend.helpers.query_helpers import (
     build_set_clause,
@@ -386,7 +387,9 @@ async def get_school_for_editing(school: str) -> AdminSchoolModel:
         raise HTTPException(status_code=404, detail=f"School '{school}' not found")
     base = dict(zip(_SCHOOL_COLUMNS, (row[0], *row[1:13]), strict=True))
     image_base = os.environ.get("CLOUDINARY_BASE_URL", "").rstrip("/")
-    return AdminSchoolModel(school=row[0], base=base, overrides=row[13] or {}, image_base=image_base)
+    return AdminSchoolModel(
+        school=row[0], base=base, overrides=row[13] or {}, image_base=image_base, r2_image_base=image_base_url()
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -933,11 +936,24 @@ async def patch_helmet_design(design_id: int, body: PatchHelmetDesignRequest) ->
 
 @router.delete("/helmets/{design_id}", status_code=204, responses=_404)
 async def delete_helmet_design(design_id: int) -> None:
-    """Delete a helmet design. Any games referencing it will have helmet_design_id set to NULL."""
+    """Delete a helmet design and its images. Any games referencing it will have helmet_design_id set to NULL."""
     async with get_conn() as conn:
         await require_helmet_design_exists(conn, design_id)
+        rows = await conn.execute(
+            "SELECT image_left, image_right FROM helmet_design_shells WHERE design_id = %s"
+            " UNION ALL SELECT photo, NULL FROM helmet_designs WHERE id = %s",
+            (design_id, design_id),
+        )
+        paths = [p async for row in rows for p in row if p]
         await conn.execute("DELETE FROM helmet_designs WHERE id = %s", (design_id,))
+    await _delete_engine_images(paths)
     _log.info("admin: deleted helmet_design id=%s", design_id)
+
+
+async def _delete_engine_images(paths: list[str]) -> None:
+    """Delete the engine's R2 images among *paths* (delete_r2 leaves anything else alone), off the event loop."""
+    for path in paths:
+        await asyncio.to_thread(delete_r2, path)
 
 
 @router.delete("/helmets/{design_id}/shells/{shell}", status_code=204, responses=_404)
@@ -948,12 +964,14 @@ async def delete_helmet_design_shell(design_id: int, shell: HelmetShell) -> None
         await require_helmet_design_exists(conn, design_id)
         row = await (
             await conn.execute(
-                "DELETE FROM helmet_design_shells WHERE design_id = %s AND shell = %s RETURNING shell",
+                "DELETE FROM helmet_design_shells WHERE design_id = %s AND shell = %s"
+                " RETURNING image_left, image_right",
                 (design_id, shell),
             )
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail=f"Helmet design {design_id} has no {shell} shell")
+    await _delete_engine_images([p for p in row if p])
     _log.info("admin: removed shell %s from helmet_design id=%s", shell, design_id)
 
 
@@ -1092,6 +1110,8 @@ async def delete_team_logo(logo_id: int) -> None:
         model = build_logo_from_row(detail_row)
         await conn.execute("DELETE FROM team_logos WHERE id = %s", (logo_id,))
         await sync_logo_cache(conn, model.school, model.logo_type, current_season())
+    if model.image_url:
+        await _delete_engine_images([model.image_url])
     _log.info("admin: deleted team_logo id=%s", logo_id)
 
 

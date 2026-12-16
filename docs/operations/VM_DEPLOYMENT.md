@@ -55,8 +55,15 @@ Key values to set:
 - `POSTGRES_HOST=db` — uses Docker's internal service name (PostgreSQL runs in the same stack)
 - `POSTGRES_PASSWORD` — generate with `openssl rand -hex 32`; compose refuses to start without it
 - `API_DB_PASSWORD` and `PIPELINE_DB_PASSWORD` (with `API_DB_USER=mshsfootball_api`, `PIPELINE_DB_USER=mshsfootball_pipeline`) — see [Database roles](#database-roles); on a new instance they're created with the database
-- `CLOUDINARY_*` — from your Cloudinary dashboard
+- `CLOUDINARY_*` — from your Cloudinary dashboard (older images, until they're moved to R2)
 - `CLOUDINARY_BASE_URL` — hardcode the full URL: `https://res.cloudinary.com/YOUR_CLOUD_NAME/image/upload`
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` — the engine's Cloudflare R2 token (Object Read &
+  Write on the image bucket only) and the Cloudflare account ID; `R2_BUCKET=unisdatabase-images`;
+  `IMAGE_BASE_URL=https://images.unisdatabase.com`. The bucket is shared with the uniform archive, which writes
+  `archive/`; the engine writes and deletes only under `engine/`. Uploads answer 503 until these are set. After
+  setting them and deploying, check them with
+  `docker compose --env-file .env.local exec -T api python -m backend.tools.check_r2`, which writes a test
+  image, reads it back from `IMAGE_BASE_URL` and deletes it.
 - `AUTH0_DOMAIN` and `AUTH0_AUDIENCE` — from your Auth0 dashboard (same tenant as local dev)
 - `FRONTEND_ORIGIN=https://mshsfootball.com`
 
@@ -316,7 +323,7 @@ Then work down this list, skipping what the pull didn't touch:
    every deployment.
 
 Required env vars: `ENVIRONMENT=production`, `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, all `POSTGRES_*`,
-`API_DB_*`, `PIPELINE_DB_*`, `CLOUDINARY_*`, `FRONTEND_ORIGIN`, `SESSION_SECRET_KEY`.
+`API_DB_*`, `PIPELINE_DB_*`, `CLOUDINARY_*`, `R2_*`, `IMAGE_BASE_URL`, `FRONTEND_ORIGIN`, `SESSION_SECRET_KEY`.
 Optional: `AUTH0_SPA_CLIENT_ID`, `TURNSTILE_*`, `SMTP_*`, `DIGEST_TO` and `ALERT_TO` (see below), and
 `POSTHOG_PROJECT_KEY`, `POSTHOG_DASHBOARD_URL`, `POSTHOG_ACTIVITY_URL` (visit counts and the
 owner's dashboard links; see `.env.example`).
@@ -368,7 +375,8 @@ since the last run are drawn again, the link previews and bracket images include
 two at a time; `SHARE_IMAGE_WORKERS` on the
 worker sets how many, at most the CPU count by default (2 on this server).
 A team with helmet artwork is drawn with it (`backend/helpers/marks.py`): the worker downloads a
-512px copy from Cloudinary (`res.cloudinary.com`) once and keeps it for six hours in `HELMET_ART_DIR`
+512px copy (R2's lossless `512.webp` from `images.unisdatabase.com`, or one Cloudinary makes at
+`res.cloudinary.com` for older images) once and keeps it for six hours in `HELMET_ART_DIR`
 (the system's temp folder by default). If a download fails, that team is drawn with a helmet in its
 colors and redrawn with its artwork on a later run.
 

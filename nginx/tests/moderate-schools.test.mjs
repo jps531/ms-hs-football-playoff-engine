@@ -67,6 +67,10 @@ test("a past look shows its seasons, mascot, colors and where it's from; its for
 test("a logo's image is served from the image base; a full URL passes through", () => {
   assert.equal(imageUrl("https://img.example/x", "logos/shaw.png"), "https://img.example/x/logos/shaw.png");
   assert.equal(imageUrl("https://img.example/x", "https://other/y.png"), "https://other/y.png");
+  const bases = { cloudinary: "https://img.example/x", r2: "https://images.unisdatabase.com" };
+  assert.equal(imageUrl(bases, "logos/shaw.png"), "https://img.example/x/logos/shaw.png");
+  assert.equal(imageUrl(bases, "engine/logos/3/aaaa1111/"), "https://images.unisdatabase.com/engine/logos/3/aaaa1111/96.webp");
+  assert.equal(imageUrl(bases, "engine/submissions/9/0/original.jpg"), "https://images.unisdatabase.com/engine/submissions/9/0/original.jpg");
   const row = logoRow({ id: 3, logo_type: "primary", program: "athletics", treatment: "standard", image_url: "logos/shaw.png", year_start: 2020, year_end: null, is_primary: true, has_keyline: false, notes: null }, "https://img.example/x", null);
   assert.match(row, /Primary<\/span> · 2020 on/);
   assert.match(row, /src="https:\/\/img.example\/x\/logos\/shaw.png"/);

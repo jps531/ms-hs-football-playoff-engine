@@ -9,7 +9,7 @@ is exercised with genuine (type, status) tuples.
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -281,6 +281,15 @@ class TestDeleteTeamLogo:
         assert "DELETE FROM team_logos WHERE id = %s" in delete_sql
         assert delete_params == (42,)
         mock_sync.assert_awaited_once_with(conn, "Taylorsville", "primary", admin.current_season())
+
+    @patch.object(admin, "delete_r2", new_callable=MagicMock)
+    @patch.object(admin, "sync_logo_cache", new_callable=AsyncMock)
+    def test_a_deleted_logo_deletes_its_image(self, mock_sync, mock_delete):
+        """The row's image is deleted from R2 too (delete_r2 leaves anything but the engine's alone)."""
+        conn = FakeConn(fetchone_results=[_logo_row(image_url="engine/logos/42/aaaa1111/")])
+        with patch.object(admin, "get_conn", _fake_get_conn(conn)):
+            asyncio.run(admin.delete_team_logo(42))
+        mock_delete.assert_called_once_with("engine/logos/42/aaaa1111/")
 
     @patch.object(admin, "sync_logo_cache", new_callable=AsyncMock)
     def test_missing_logo_raises_404(self, mock_sync):

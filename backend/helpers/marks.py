@@ -23,6 +23,7 @@ import requests
 from PIL import Image, ImageDraw
 
 from backend.helpers.color_contrast import contrast_ratio
+from backend.helpers.image_helpers import sized_file
 from backend.helpers.share_cards import BG, ODDS_BG, ODDS_TEXT, RULE, TEXT, TEXT_2, smooth_draw
 
 _log = logging.getLogger(__name__)
@@ -154,10 +155,11 @@ def helmet(shell: str, stripe: str, size: int, pale_edge: str) -> Image.Image:
 
 
 # ------------------------------------------------------------- helmet artwork
-# A team's uploaded helmet (``/teams``'s ``helmet_url``, a Cloudinary image facing right) drawn in place of
-# the generic one. The uploads are large (2000+ px), so Cloudinary is asked for a copy no wider than
-# ART_WIDTH, kept on disk (HELMET_ART_DIR) for ART_MAX_AGE so a run's many images, in several worker
-# processes, download each helmet once. An image's job carries the URL, so a new design redraws it.
+# A team's uploaded helmet (``/teams``'s ``helmet_url``, an image facing right) drawn in place of the
+# generic one. The uploads are large (2000+ px), so a copy no bigger than ART_WIDTH is downloaded (R2's
+# 512.webp, or one Cloudinary makes), kept on disk (HELMET_ART_DIR) for ART_MAX_AGE so a run's many
+# images, in several worker processes, download each helmet once. An image's job carries the URL, so a
+# new design redraws it.
 
 ART_WIDTH = 512
 ART_MAX_AGE = 6 * 3600  # seconds: a design re-uploaded at the same URL shows within a day's runs
@@ -170,7 +172,11 @@ def art_dir() -> Path:
 
 
 def sized_url(url: str, width: int = ART_WIDTH) -> str:
-    """*url* as a PNG at most *width* px wide, when it's a Cloudinary upload (else as it is)."""
+    """*url* at most *width* px across: on R2 (a URL ending in ``/original.png``), the smallest copy made that's
+    at least that big (512.webp, lossless, for ART_WIDTH); on Cloudinary, a PNG it makes at that width; any
+    other URL as it is."""
+    if url.endswith("/original.png"):
+        return url.removesuffix("original.png") + sized_file(width)
     if _UPLOAD not in url:
         return url
     head, tail = url.split(_UPLOAD, 1)

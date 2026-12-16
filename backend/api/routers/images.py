@@ -1,5 +1,6 @@
 """Image upload endpoints for school logos, team logo assets, and helmet designs."""
 
+import asyncio
 from functools import partial
 from typing import Annotated, Any
 
@@ -16,6 +17,7 @@ from backend.helpers.image_helpers import (
     HelmetShell,
     HelmetView,
     LogoType,
+    delete_replaced,
     logo_url,
     save_and_upload,
     upload_helmet,
@@ -87,13 +89,12 @@ async def upload_school_logo(
         await require_school_exists(conn, school)
         team_logo_id = await _resolve_or_create_team_logo_id(conn, school, logo_type)
 
-    path = await save_and_upload(
-        file, partial(upload_team_logo, school_name=school, logo_type=logo_type, team_logo_id=team_logo_id)
-    )
+    path = await save_and_upload(file, partial(upload_team_logo, team_logo_id=team_logo_id))
 
     async with get_conn() as conn:
-        await set_team_logo_image_column(conn, team_logo_id, path)
+        old = await set_team_logo_image_column(conn, team_logo_id, path)
         await sync_logo_cache(conn, school, logo_type, current_season())
+    await asyncio.to_thread(delete_replaced, old, path)
 
     return ImageUploadResponse(path=path, url=logo_url(path))
 
@@ -112,29 +113,22 @@ async def upload_team_logo_image(
             raise HTTPException(status_code=404, detail=f"Team logo {team_logo_id} not found")
         school, logo_type = row
 
-    path = await save_and_upload(
-        file, partial(upload_team_logo, school_name=school, logo_type=logo_type, team_logo_id=team_logo_id)
-    )
+    path = await save_and_upload(file, partial(upload_team_logo, team_logo_id=team_logo_id))
 
     async with get_conn() as conn:
-        await set_team_logo_image_column(conn, team_logo_id, path)
+        old = await set_team_logo_image_column(conn, team_logo_id, path)
         await sync_logo_cache(conn, school, logo_type, current_season())
+    await asyncio.to_thread(delete_replaced, old, path)
 
     return ImageUploadResponse(path=path, url=logo_url(path))
 
 
-async def _helmet_school_and_year(helmet_design_id: int) -> tuple[str, int]:
-    """*helmet_design_id*'s school and first season, or HTTP 404."""
+async def _require_helmet_design(helmet_design_id: int) -> None:
+    """HTTP 404 unless helmet design *helmet_design_id* exists."""
     async with get_conn() as conn:
-        row = await (
-            await conn.execute(
-                "SELECT school, year_first_worn FROM helmet_designs WHERE id = %s",
-                (helmet_design_id,),
-            )
-        ).fetchone()
+        row = await (await conn.execute("SELECT 1 FROM helmet_designs WHERE id = %s", (helmet_design_id,))).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail=f"Helmet design {helmet_design_id} not found")
-    return row[0], row[1]
 
 
 @router.post("/helmets/{helmet_design_id}/{image_type}", responses=_404)
@@ -145,12 +139,11 @@ async def upload_helmet_image(
 ) -> ImageUploadResponse:
     """Upload the real-life photo for *helmet_design_id*. Its drawings are per shell:
     POST /helmets/{helmet_design_id}/{shell}/{view}."""
-    school, year = await _helmet_school_and_year(helmet_design_id)
-    path = await save_and_upload(
-        file, partial(upload_helmet, school_name=school, year=year, image_type=image_type, helmet_id=helmet_design_id)
-    )
+    await _require_helmet_design(helmet_design_id)
+    path = await save_and_upload(file, partial(upload_helmet, helmet_id=helmet_design_id, image_type=image_type))
     async with get_conn() as conn:
-        await set_helmet_photo(conn, helmet_design_id, path)
+        old = await set_helmet_photo(conn, helmet_design_id, path)
+    await asyncio.to_thread(delete_replaced, old, path)
     return ImageUploadResponse(path=path, url=logo_url(path))
 
 
@@ -163,11 +156,9 @@ async def upload_helmet_shell_image(
 ) -> ImageUploadResponse:
     """Upload *helmet_design_id*'s drawing on *shell*, facing *view*, adding the shell to the
     design if it hasn't one yet."""
-    school, year = await _helmet_school_and_year(helmet_design_id)
-    path = await save_and_upload(
-        file,
-        partial(upload_helmet, school_name=school, year=year, image_type=view, helmet_id=helmet_design_id, shell=shell),
-    )
+    await _require_helmet_design(helmet_design_id)
+    path = await save_and_upload(file, partial(upload_helmet, helmet_id=helmet_design_id, image_type=view, shell=shell))
     async with get_conn() as conn:
-        await set_helmet_shell_image(conn, helmet_design_id, shell, view, path)
+        old = await set_helmet_shell_image(conn, helmet_design_id, shell, view, path)
+    await asyncio.to_thread(delete_replaced, old, path)
     return ImageUploadResponse(path=path, url=logo_url(path))

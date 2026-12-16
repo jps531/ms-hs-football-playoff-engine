@@ -1403,6 +1403,10 @@ def test_a_helmet_mark_asks_cloudinary_for_its_size():
     sized = "https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/helmets/right/Raleigh_2020_1"
     assert sized_image(url, 96) == sized
     assert sized_image("https://example.com/h.png", 96) == "https://example.com/h.png"
+    r2 = "https://images.unisdatabase.com/engine/helmets/33/speed/right/aaaa1111/original.png"
+    assert sized_image(r2, 96) == r2.replace("original.png", "96.webp")
+    assert sized_image(r2, 320) == r2.replace("original.png", "320.webp")
+    assert sized_image(r2, 1000) == r2
     assert f'src="{sized}"' in _mark("Raleigh", {"helmet_url": url})
 
 

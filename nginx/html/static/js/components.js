@@ -216,12 +216,20 @@ export function championBanner(season, clazz, result, teams, venue = null) {
     + `<p class="champion__team">${teamLabel(result.winner, teams)}</p>${beat}</div></section>`;
 }
 
+/** The sizes made of every R2 image, each its longest side (image_helpers.py's IMAGE_SIZES). */
+export const IMAGE_SIZES = [96, 160, 192, 320, 512];
+
 /**
- * An uploaded image (a Cloudinary upload URL) at most *width* px wide, in the browser's best format:
- * the helmet artwork is uploaded at 2000+ px, far more than a mark or a matchup shows. Any other URL
- * as it is. static_pages.py's sized_image() writes the same.
+ * An uploaded image at most *width* px across: on R2 (a URL ending in /original.png), the smallest copy
+ * made that's at least that big, a WebP; on Cloudinary, a copy it makes at that width, in the browser's
+ * best format. The helmet artwork is uploaded at 2000+ px, far more than a mark or a matchup shows. Any
+ * other URL as it is. static_pages.py's sized_image() writes the same.
  */
 export function sizedImage(url, width) {
+  if (url.endsWith("/original.png")) {
+    const size = IMAGE_SIZES.find((s) => s >= width);
+    return size ? `${url.slice(0, -"original.png".length)}${size}.webp` : url;
+  }
   const at = url.indexOf("/image/upload/");
   if (at < 0) return url;
   const cut = at + "/image/upload/".length;

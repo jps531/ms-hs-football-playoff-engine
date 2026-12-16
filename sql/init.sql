@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS team_logos (
                             'softball', 'mens_basketball', 'womens_basketball', 'soccer', 'volleyball')),
   treatment             TEXT    NOT NULL DEFAULT 'standard'  -- standard: for light backgrounds; inverse: for dark
                           CONSTRAINT team_logos_treatment_check CHECK (treatment IN ('standard', 'inverse')),
-  image_url             TEXT,                      -- Cloudinary path of the published asset
+  image_url             TEXT,                      -- stored image path of the published asset (R2 prefix, or older Cloudinary path)
   year_start            INTEGER,                   -- NULL = unknown / as far back as known
   year_end              INTEGER,                   -- NULL = current, still in use
   is_primary            BOOLEAN NOT NULL DEFAULT FALSE,
@@ -903,18 +903,19 @@ COMMENT ON COLUMN schools.color_variants IS
   'and is not merged by schools_effective (there is nothing to override — it already reflects the '
   'effective color by construction).';
 COMMENT ON COLUMN schools.logo_primary IS
-  'Cloudinary path for the primary school logo (e.g. "logos/primary/Taylorsville"). '
-  'Assembled into a full URL at read time via CLOUDINARY_BASE_URL. Empty when not yet uploaded.';
+  'The primary school logo''s stored image path, cached from team_logos (sync_logo_cache): an R2 prefix '
+  '(engine/... or archive/...) or an older Cloudinary path, made a URL at read time by '
+  'image_helpers.logo_url. Empty when not yet uploaded.';
 COMMENT ON COLUMN schools.logo_secondary IS
-  'Cloudinary path for the secondary/alternate school logo. Empty when not yet uploaded.';
+  'The secondary/alternate school logo''s stored image path, as logo_primary. Empty when not yet uploaded.';
 COMMENT ON COLUMN schools.logo_tertiary IS
-  'Cloudinary path for the tertiary/alternate school logo. Empty when not yet uploaded.';
+  'The tertiary/alternate school logo''s stored image path, as logo_primary. Empty when not yet uploaded.';
 COMMENT ON COLUMN schools.overrides IS
   'User-managed JSONB patch applied on read via the schools_effective view. Any key here shadows '
   'the corresponding raw column (city, zip, latitude, longitude, mascot, primary_color, secondary_color, '
   'primary_color_hex, secondary_color_hex). '
   'Known override keys: display_name (frontend-only label; falls back to school when absent), '
-  'logo_primary, logo_secondary, logo_tertiary (Cloudinary paths; empty string when absent), '
+  'logo_primary, logo_secondary, logo_tertiary (stored image paths; empty string when absent), '
   'city, zip (e.g. a school whose NCES mailing city differs from its community/school name), '
   'latitude, longitude, mascot, primary_color, secondary_color, primary_color_hex, secondary_color_hex. '
   'Written only through set_school_override() / clear_school_override(); never by the pipeline — the '
@@ -941,7 +942,8 @@ COMMENT ON COLUMN helmet_designs.years_worn IS
   '(e.g. [{"start": 2001, "end": 2005}, {"start": 2007, "end": 2007}]). '
   'NULL if the school wore the design continuously from year_first_worn to year_last_worn.';
 COMMENT ON COLUMN helmet_designs.photo IS
-  'URL to a real-life photograph of the helmet.';
+  'A real-life photograph of the helmet: an R2 prefix (engine/helmets/{id}/photo/{hash}/) or an older '
+  'Cloudinary path.';
 COMMENT ON COLUMN helmet_designs.color IS
   'Primary helmet shell color (e.g. "matte black", "metallic gold").';
 COMMENT ON COLUMN helmet_designs.finish IS
@@ -965,10 +967,12 @@ COMMENT ON TABLE helmet_shell_rules IS
   'Which shell a season shows, per level (high_school today): a shell is shown from first_season through '
   'last_season (NULL: open). helmet_shell_for_season() applies it. The uniform archive uses the same rule.';
 COMMENT ON TABLE helmet_design_shells IS
-  'A helmet design''s drawings on one shell: facing left and facing right (Cloudinary paths). One row per '
+  'A helmet design''s drawings on one shell: facing left and facing right (stored image paths). One row per '
   'design and shell; which one a season shows is helmet_shell_for_season().';
-COMMENT ON COLUMN helmet_design_shells.image_left IS 'Cloudinary path of the drawing facing left.';
-COMMENT ON COLUMN helmet_design_shells.image_right IS 'Cloudinary path of the drawing facing right.';
+COMMENT ON COLUMN helmet_design_shells.image_left IS
+  'The drawing facing left: an R2 prefix (engine/... or archive/...) or an older Cloudinary path.';
+COMMENT ON COLUMN helmet_design_shells.image_right IS
+  'The drawing facing right: an R2 prefix (engine/... or archive/...) or an older Cloudinary path.';
 
 
 -- team_logos
@@ -999,7 +1003,8 @@ COMMENT ON COLUMN team_logos.treatment IS
   'on purpose, so only standard logos are on the re-cut list. The site and the schools.logo_* cache use '
   'standard logos only.';
 COMMENT ON COLUMN team_logos.image_url IS
-  'Cloudinary path of the published asset. NULL until a moderator uploads one via '
+  'The published asset''s stored image path: an R2 prefix (engine/logos/{id}/{hash}/, or archive/... from '
+  'the uniform archive) or an older Cloudinary path. NULL until a moderator uploads one via '
   'POST /api/v1/images/team-logos/{id}.';
 COMMENT ON COLUMN team_logos.year_start IS
   'First season (inclusive) this asset was in use. NULL = unknown / as far back as known.';
@@ -1443,8 +1448,9 @@ COMMENT ON COLUMN submissions.school IS
   'SET NULL on school delete so feedback-linked rows are not lost.';
 COMMENT ON COLUMN submissions.payload IS
   'JSONB object whose shape varies by type. '
-  'logo: {logo_type, cloudinary_path} — cloudinary_path points to the submission''s permanent '
-  '      reference image, keyed by submission id; never promoted/renamed into production. '
+  'logo: {logo_type, cloudinary_path} — cloudinary_path (its old name, kept) points to the submission''s '
+  '      permanent reference image, keyed by submission id (an R2 key, or a Cloudinary path for older '
+  '      submissions); never promoted/renamed into production. '
   'helmet: {year_first_worn, description, year_last_worn?, currently_worn?, color?, '
   '         finish?, facemask_color?, logo_description?, stripe?, additional_notes?, '
   '         image_paths[], image_labels[]?, other_note?} — image_labels, when present, is '

@@ -1216,12 +1216,14 @@ class LocationDetailModel(BaseModel):
 
 class AdminSchoolModel(BaseModel):
     """A school as /moderate edits it: its stored values (``base``, the pipelines') and its overrides,
-    and where its stored image paths (logos, helmets) are served from (``image_base``)."""
+    and where its stored image paths (logos, helmets) are served from: ``r2_image_base`` for paths starting
+    ``engine/`` or ``archive/``, ``image_base`` (Cloudinary) for older ones."""
 
     school: str
     base: dict[str, Any]
     overrides: dict[str, Any]
     image_base: str
+    r2_image_base: str = ""
 
 
 class SchoolLookModel(BaseModel):

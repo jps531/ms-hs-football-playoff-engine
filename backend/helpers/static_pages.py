@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 from backend.helpers.certainty import CERTAIN_EPS
 from backend.helpers.color_contrast import contrast_ratio
 from backend.helpers.engine_settings import CLASSES, PLAYOFF_SEEDS
+from backend.helpers.image_helpers import sized_file
 from backend.helpers.marks import _HEX, DROPPED_WORDS, initials, team_colors  # noqa: F401 (re-exported)
 from backend.helpers.share_cards import (
     display_order,
@@ -479,8 +480,11 @@ def champions_section(champions: dict | None, layout: str) -> str:
 
 
 def sized_image(url: str, width: int) -> str:
-    """An uploaded image (a Cloudinary upload URL) at most *width* px wide, in the browser's best format;
-    any other URL as it is (components.js's ``sizedImage``)."""
+    """An uploaded image at most *width* px across: on R2 (a URL ending in ``/original.png``), the smallest
+    copy made that's at least that big; on Cloudinary, a copy it makes at that width, in the browser's best
+    format; any other URL as it is (components.js's ``sizedImage``)."""
+    if url.endswith("/original.png"):
+        return url.removesuffix("original.png") + sized_file(width)
     marker = "/image/upload/"
     if marker not in url:
         return url

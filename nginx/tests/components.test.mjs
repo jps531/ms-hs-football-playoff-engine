@@ -75,6 +75,15 @@ test("helmet artwork is asked of Cloudinary at the size it's shown", () => {
   assert.match(teamMark("Tupelo", { helmet_url: url }, { size: 48 }), /w_192/);
 });
 
+test("helmet artwork on R2 is the smallest copy made that's big enough", () => {
+  const url = "https://images.unisdatabase.com/engine/helmets/33/speed/right/aaaa1111/original.png";
+  assert.equal(sizedImage(url, 96), url.replace("original.png", "96.webp"));
+  assert.equal(sizedImage(url, 100), url.replace("original.png", "160.webp"));
+  assert.equal(sizedImage(url, 320), url.replace("original.png", "320.webp"));
+  assert.equal(sizedImage(url, 2000), url);
+  assert.match(teamMark("Tupelo", { helmet_url: url }, { size: 48 }), /aaaa1111\/192\.webp"/);
+});
+
 test("matchup: the visitor's helmet facing right, the home team's facing left, each team under its helmet", () => {
   const base = "https://res.cloudinary.com/demo/image/upload/";
   const art = (n) => ({ helmet_url: `${base}helmets/right/${n}`, helmet_right_url: `${base}helmets/right/${n}`, helmet_left_url: `${base}helmets/left/${n}` });

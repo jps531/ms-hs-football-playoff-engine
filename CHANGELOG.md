@@ -5,6 +5,13 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.59.2
+
+- **New images are stored on Cloudflare R2:** helmet and logo images uploaded from now on are kept on
+  Cloudflare R2 and load from images.unisdatabase.com, at sizes made for where the site shows them.
+  Images uploaded before still load from Cloudinary until they're moved. The About page's privacy
+  section names both.
+
 ## 1.59.1
 
 - **Logo program codes match the uniform archive's:** the API's codes for men's and women's

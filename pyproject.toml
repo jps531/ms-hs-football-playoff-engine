@@ -7,7 +7,7 @@ packages = ["backend"]
 
 [project]
 name = "ms-hs-football-playoff-engine"
-version = "1.59.1"
+version = "1.59.2"
 requires-python = ">=3.11.5"
 dependencies = [
     # The caps on prefect, griffe, anyio and pydantic are deliberate, for
@@ -36,6 +36,7 @@ dependencies = [
     "pyyaml>=6.0",  # backend/scripts/add_playoff_season.py reads the season's bracket config
     "pyproj>=3.7",  # region maps: Census county lines and schools into Mississippi TM (region_map.py)
     "shapely>=2.0",  # region maps: each region's shape (region_map.py)
+    "boto3>=1.35",  # images on Cloudflare R2, through its S3 API (image_helpers.py)
 ]
 
 [dependency-groups]

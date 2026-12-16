@@ -88,7 +88,7 @@ class TestUploadSchoolLogo:
     instead of writing schools.logo_{type} directly."""
 
     @patch.object(images, "sync_logo_cache", new_callable=AsyncMock)
-    @patch.object(images, "set_team_logo_image_column", new_callable=AsyncMock)
+    @patch.object(images, "set_team_logo_image_column", new_callable=AsyncMock, return_value=None)
     @patch.object(images, "save_and_upload", new_callable=AsyncMock)
     @patch.object(images, "require_school_exists", new_callable=AsyncMock)
     def test_uploads_and_syncs_cache_for_existing_row(
@@ -105,7 +105,7 @@ class TestUploadSchoolLogo:
         mock_sync.assert_awaited_once_with(conn, "Taylorsville", "primary", images.current_season())
 
     @patch.object(images, "sync_logo_cache", new_callable=AsyncMock)
-    @patch.object(images, "set_team_logo_image_column", new_callable=AsyncMock)
+    @patch.object(images, "set_team_logo_image_column", new_callable=AsyncMock, return_value=None)
     @patch.object(images, "save_and_upload", new_callable=AsyncMock)
     @patch.object(images, "require_school_exists", new_callable=AsyncMock)
     def test_creates_a_row_when_none_exists_yet(
@@ -124,7 +124,7 @@ class TestUploadTeamLogoImage:
     """POST /images/team-logos/{team_logo_id}."""
 
     @patch.object(images, "sync_logo_cache", new_callable=AsyncMock)
-    @patch.object(images, "set_team_logo_image_column", new_callable=AsyncMock)
+    @patch.object(images, "set_team_logo_image_column", new_callable=AsyncMock, return_value=None)
     @patch.object(images, "save_and_upload", new_callable=AsyncMock)
     def test_uploads_and_syncs_cache(self, mock_save_and_upload, mock_set_column, mock_sync):
         """A valid team_logo_id is uploaded to and the cache is synced afterward."""
