@@ -42,7 +42,7 @@ from backend.prefect.share_assets_pipeline import build_share_assets
 from backend.tests.unit.share_cards_test import DATES, TEAMS, _team
 
 STAMP = "Through Week 8 · Oct 9 · Projected"
-HELMETS = {"Raleigh": {"helmet_url": "https://res.cloudinary.com/x/raleigh.png"}}
+HELMETS = {"Raleigh": {"helmet_url": "https://img.example/raleigh.png"}}
 
 
 def _region(**extra):
@@ -139,9 +139,7 @@ class TestRegionBody:
         row = body[body.index("Raleigh</span>") : body.index("</tr>", body.index("Raleigh</span>"))]
         assert "3–1" in row and "6–2" in row and ">80%<" in row and ">100%<" in row
         assert 'href="/standings/3a/6?team=raleigh"' in body
-        assert (
-            '<img class="mark mark--helmet" src="https://res.cloudinary.com/x/raleigh.png" alt="Raleigh helmet"' in body
-        )
+        assert '<img class="mark mark--helmet" src="https://img.example/raleigh.png" alt="Raleigh helmet"' in body
         assert '<span class="mark mark--initials" aria-hidden="true">S</span>' in body
         assert "projected odds of finishing in each playoff position" in body
 
@@ -636,7 +634,7 @@ def test_pipeline_writes_page_content_front_page_and_sitemap(tmp_path):
     """Each region and class gets its static content from the same reads as its card; plus site.html and the sitemap."""
     api = {
         "/seasons": [{"season": 2026}],
-        "/teams?season=2026": [{"school": "Raleigh", "helmet_url": "https://res.cloudinary.com/x/raleigh.png"}],
+        "/teams?season=2026": [{"school": "Raleigh", "helmet_url": "https://img.example/raleigh.png"}],
         "/standings/3?season=2026": {"as_of_date": "2026-10-09", "regions": [{"region": 6, "teams": TEAMS}]},
         "/seasons/2026/dates?class=3": {"dates": DATES},
         "/standings/3/6?season=2026": _region(scenarios_available=True),
@@ -1395,19 +1393,17 @@ def test_the_front_pages_maps_section_shows_each_view():
     assert county.count("/static/regions/2026/county/jefferson-davis-light.png") == 2
 
 
-def test_a_helmet_mark_asks_cloudinary_for_its_size():
+def test_a_helmet_mark_asks_for_its_size():
     """A helmet's artwork is fetched at the size the mark shows (components.js sizedImage), not the upload's."""
     from backend.helpers.static_pages import _mark, sized_image
 
-    url = "https://res.cloudinary.com/x/image/upload/helmets/right/Raleigh_2020_1"
-    sized = "https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/helmets/right/Raleigh_2020_1"
-    assert sized_image(url, 96) == sized
     assert sized_image("https://example.com/h.png", 96) == "https://example.com/h.png"
     r2 = "https://images.unisdatabase.com/engine/helmets/33/speed/right/aaaa1111/original.png"
-    assert sized_image(r2, 96) == r2.replace("original.png", "96.webp")
+    sized = r2.replace("original.png", "96.webp")
+    assert sized_image(r2, 96) == sized
     assert sized_image(r2, 320) == r2.replace("original.png", "320.webp")
     assert sized_image(r2, 1000) == r2
-    assert f'src="{sized}"' in _mark("Raleigh", {"helmet_url": url})
+    assert f'src="{sized}"' in _mark("Raleigh", {"helmet_url": r2})
 
 
 def test_the_championships_designated_home_team_is_listed_last_at_its_neutral_site():
@@ -1460,9 +1456,9 @@ def test_a_game_helmet_whose_artwork_cant_be_had_leaves_the_usual_helmet(monkeyp
 # ------------------------------------------------------- the front page's state champions
 
 CHAMP_TEAMS = {
-    "Tupelo": {"school": "Tupelo", "mascot": "Golden Wave", "helmet_left_url": "https://x/image/upload/t-l", "helmet_right_url": "https://x/image/upload/t-r"},
-    "Brandon": {"school": "Brandon", "helmet_left_url": "https://x/image/upload/b-l", "helmet_right_url": "https://x/image/upload/b-r"},
-    "Heidelberg": {"school": "Heidelberg", "mascot": "Oilers", "helmet_right_url": "https://x/image/upload/h-r"},
+    "Tupelo": {"school": "Tupelo", "mascot": "Golden Wave", "helmet_left_url": "https://x/t-l/original.png", "helmet_right_url": "https://x/t-r/original.png"},
+    "Brandon": {"school": "Brandon", "helmet_left_url": "https://x/b-l/original.png", "helmet_right_url": "https://x/b-r/original.png"},
+    "Heidelberg": {"school": "Heidelberg", "mascot": "Oilers", "helmet_right_url": "https://x/h-r/original.png"},
     "East Webster": {"school": "East Webster", "color_variants": {"primary": {"raw": "#123456"}}, "secondary_color_hex": "#FFFFFF"},
 }
 STADIUM = {"name": "Davis Wade Stadium", "city": "Starkville, MS"}
@@ -1487,7 +1483,7 @@ def test_the_champions_section_names_each_champion_with_its_helmet_top_class_fir
     assert "Davis Wade Stadium, Starkville · Dec 4–5" in html
     two = html.split("<li>")[-1]  # 2A's card, the last
     assert "Heidelberg <span class=\"champs__mascot\">Oilers</span>" in two and "Beat East Webster" in two
-    assert '<span class="nowrap">44–15</span>' in two and "c_limit,w_320,f_auto/h-r" in two and 'class="trophy"' in two
+    assert '<span class="nowrap">44–15</span>' in two and "h-r/320.webp" in two and 'class="trophy"' in two
     assert 'href="/brackets/2a"' in two
 
 
@@ -1584,10 +1580,10 @@ class TestHelmetAlt:
 def test_the_sitemap_lists_the_helmets_the_page_shows():
     """The helmet images, as the page sizes them: the marks' and the champions' (each champion's, or before
     its game both teams', the home team's facing left)."""
-    teams = {"A": {"helmet_url": "https://res.cloudinary.com/x/image/upload/a"}, "B": {}}
-    assert helmet_images(["A", "B", "A"], teams) == ["https://res.cloudinary.com/x/image/upload/c_limit,w_96,f_auto/a"]
+    teams = {"A": {"helmet_url": "https://images.unisdatabase.com/engine/a/original.png"}, "B": {}}
+    assert helmet_images(["A", "B", "A"], teams) == ["https://images.unisdatabase.com/engine/a/96.webp"]
     images = champions_images(_champions())
-    assert images and all("c_limit,w_320,f_auto" in u or "c_limit,w_160,f_auto" in u for u in images)
+    assert images and all(u.endswith(("/320.webp", "/160.webp")) for u in images)
     assert champions_images(None) == []
 
 

@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 import re
 from datetime import date as date_type
 from typing import Annotated, Any
@@ -386,10 +385,7 @@ async def get_school_for_editing(school: str) -> AdminSchoolModel:
     if row is None:
         raise HTTPException(status_code=404, detail=f"School '{school}' not found")
     base = dict(zip(_SCHOOL_COLUMNS, (row[0], *row[1:13]), strict=True))
-    image_base = os.environ.get("CLOUDINARY_BASE_URL", "").rstrip("/")
-    return AdminSchoolModel(
-        school=row[0], base=base, overrides=row[13] or {}, image_base=image_base, r2_image_base=image_base_url()
-    )
+    return AdminSchoolModel(school=row[0], base=base, overrides=row[13] or {}, image_base=image_base_url())
 
 
 # ---------------------------------------------------------------------------

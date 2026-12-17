@@ -309,6 +309,6 @@ async def reject_submission(
         ).fetchone()
     assert updated is not None
     _log.info("moderation: user %s rejected submission %s type=%s", moderator["db_id"], submission_id, row[1])
-    # A rejected reference has no further use; don't keep it on Cloudinary.
+    # A rejected reference has no further use; don't keep it in storage.
     await asyncio.to_thread(delete_images, submission_image_paths(row[1], updated[6]))
     return _row_to_detail(updated)

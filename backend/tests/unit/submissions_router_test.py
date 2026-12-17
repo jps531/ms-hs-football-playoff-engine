@@ -330,7 +330,7 @@ class _Stored:
             """Record the image paths on the submission."""
 
         async def upload(file, fn):
-            """Stand in for Cloudinary: read the file and return a path."""
+            """Stand in for R2: read the file and return a path."""
             await file.read()
             self.uploaded.append(file.filename)
             return f"staged/{file.filename}"

@@ -113,9 +113,9 @@ async def apply_submission(conn: Any, row: tuple) -> None:
     """Apply an approved submission to the live database.
 
     Called inside the same connection as the status UPDATE so both succeed or
-    fail together. Cloudinary operations that precede the DB write are
-    idempotent (overwrite=True), so partial failures can be safely retried by
-    re-approving the submission.
+    fail together. Image uploads that precede the DB write are idempotent
+    (a submission's image keys come from its id), so partial failures can be
+    safely retried by re-approving the submission.
     """
     stype: str = row[1]
     school: str | None = row[3]
@@ -440,9 +440,8 @@ def build_logo_initial_payload(logo_type: str) -> dict[str, Any]:
 
 def build_logo_image_fields(image_path: str) -> dict[str, Any]:
     """Build the payload field to merge into a 'logo' submission after its reference image is uploaded.
-    The field keeps its old name, ``cloudinary_path``, which submissions already stored use; it holds an R2
-    key for new ones (image_helpers.upload_submission_image)."""
-    return {"cloudinary_path": image_path}
+    ``image_path`` is the image's R2 key (image_helpers.upload_submission_image)."""
+    return {"image_path": image_path}
 
 
 def build_helmet_initial_payload(
@@ -481,11 +480,10 @@ def build_helmet_initial_payload(
 
 
 def submission_image_paths(stype: str, payload: dict | None) -> list[str]:
-    """The stored image paths a logo or helmet submission uploaded (none for other types): R2 keys, or
-    Cloudinary public ids for older submissions."""
+    """The stored image paths (R2 keys) a logo or helmet submission uploaded (none for other types)."""
     payload = payload or {}
     if stype == "logo":
-        return [payload["cloudinary_path"]] if payload.get("cloudinary_path") else []
+        return [payload["image_path"]] if payload.get("image_path") else []
     if stype == "helmet":
         paths = list(payload.get("image_paths") or [])
         if payload.get("logo_image_path"):

@@ -152,16 +152,16 @@ class TestByePositions:
         assert bye_positions(by_region, self._SLOTS) == set()
 
 
-def test_game_helmets_carry_full_cloudinary_urls(monkeypatch):
-    """The helmets set for games are stored as Cloudinary paths; /bracket gives full URLs, as /teams does
+def test_game_helmets_carry_full_urls(monkeypatch):
+    """The helmets set for games are stored as R2 paths; /bracket gives full URLs, as /teams does
     (a bare path is a broken image)."""
     from backend.api.models.responses import GameHelmet
     from backend.api.routers.bracket import game_helmet_urls
 
-    monkeypatch.setenv("CLOUDINARY_BASE_URL", "https://res.cloudinary.com/x/image/upload/")
+    monkeypatch.setenv("IMAGE_BASE_URL", "https://images.unisdatabase.com")
     out = game_helmet_urls(
-        [GameHelmet(school="Raleigh", opponent="PCS", helmet_url="helmets/right/R_1", helmet_left_url="helmets/left/R_1", helmet_right_url="helmets/right/R_1")]
+        [GameHelmet(school="Raleigh", opponent="PCS", helmet_url="engine/helmets/1/right/aaaa1111/", helmet_left_url="engine/helmets/1/left/bbbb2222/", helmet_right_url="engine/helmets/1/right/aaaa1111/")]
     )
-    assert out[0].helmet_url == "https://res.cloudinary.com/x/image/upload/helmets/right/R_1"
-    assert out[0].helmet_left_url == "https://res.cloudinary.com/x/image/upload/helmets/left/R_1"
-    assert game_helmet_urls([GameHelmet(school="A", opponent="B", helmet_left_url="helmets/left/A")])[0].helmet_right_url is None
+    assert out[0].helmet_url == "https://images.unisdatabase.com/engine/helmets/1/right/aaaa1111/original.png"
+    assert out[0].helmet_left_url == "https://images.unisdatabase.com/engine/helmets/1/left/bbbb2222/original.png"
+    assert game_helmet_urls([GameHelmet(school="A", opponent="B", helmet_left_url="engine/helmets/2/left/cccc3333/")])[0].helmet_right_url is None

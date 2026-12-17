@@ -5,6 +5,13 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.59.3
+
+- **Images come only from Cloudflare R2:** the site no longer uses Cloudinary. Uploaded helmet and logo
+  images load from images.unisdatabase.com, and the About page's privacy section names R2 alone. In the API,
+  a logo submission's image is `image_path` in its payload (it was `cloudinary_path`), and
+  `/admin/schools/{school}`'s `image_base` is the R2 address (`r2_image_base` is gone).
+
 ## 1.59.2
 
 - **New images are stored on Cloudflare R2:** helmet and logo images uploaded from now on are kept on

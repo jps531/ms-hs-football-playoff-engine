@@ -1,7 +1,7 @@
 """Unit tests for the team-logo-repointed upload wiring in backend.api.routers.images.
 
 Mocks get_conn/require_school_exists/save_and_upload/sync_logo_cache rather
-than hitting a real DB or Cloudinary — same FakeConn pattern as
+than hitting a real DB or R2 — same FakeConn pattern as
 admin_logo_router_test.py. _resolve_or_create_team_logo_id is left real
 since it's the core new logic being verified here.
 """

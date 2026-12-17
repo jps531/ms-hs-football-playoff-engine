@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS team_logos (
                             'softball', 'mens_basketball', 'womens_basketball', 'soccer', 'volleyball')),
   treatment             TEXT    NOT NULL DEFAULT 'standard'  -- standard: for light backgrounds; inverse: for dark
                           CONSTRAINT team_logos_treatment_check CHECK (treatment IN ('standard', 'inverse')),
-  image_url             TEXT,                      -- stored image path of the published asset (R2 prefix, or older Cloudinary path)
+  image_url             TEXT,                      -- R2 path of the published asset (see image_helpers.py)
   year_start            INTEGER,                   -- NULL = unknown / as far back as known
   year_end              INTEGER,                   -- NULL = current, still in use
   is_primary            BOOLEAN NOT NULL DEFAULT FALSE,
@@ -904,7 +904,7 @@ COMMENT ON COLUMN schools.color_variants IS
   'effective color by construction).';
 COMMENT ON COLUMN schools.logo_primary IS
   'The primary school logo''s stored image path, cached from team_logos (sync_logo_cache): an R2 prefix '
-  '(engine/... or archive/...) or an older Cloudinary path, made a URL at read time by '
+  '(engine/... or archive/...), made a URL at read time by '
   'image_helpers.logo_url. Empty when not yet uploaded.';
 COMMENT ON COLUMN schools.logo_secondary IS
   'The secondary/alternate school logo''s stored image path, as logo_primary. Empty when not yet uploaded.';
@@ -942,8 +942,7 @@ COMMENT ON COLUMN helmet_designs.years_worn IS
   '(e.g. [{"start": 2001, "end": 2005}, {"start": 2007, "end": 2007}]). '
   'NULL if the school wore the design continuously from year_first_worn to year_last_worn.';
 COMMENT ON COLUMN helmet_designs.photo IS
-  'A real-life photograph of the helmet: an R2 prefix (engine/helmets/{id}/photo/{hash}/) or an older '
-  'Cloudinary path.';
+  'A real-life photograph of the helmet: an R2 prefix (engine/helmets/{id}/photo/{hash}/).';
 COMMENT ON COLUMN helmet_designs.color IS
   'Primary helmet shell color (e.g. "matte black", "metallic gold").';
 COMMENT ON COLUMN helmet_designs.finish IS
@@ -970,9 +969,9 @@ COMMENT ON TABLE helmet_design_shells IS
   'A helmet design''s drawings on one shell: facing left and facing right (stored image paths). One row per '
   'design and shell; which one a season shows is helmet_shell_for_season().';
 COMMENT ON COLUMN helmet_design_shells.image_left IS
-  'The drawing facing left: an R2 prefix (engine/... or archive/...) or an older Cloudinary path.';
+  'The drawing facing left: an R2 prefix (engine/... or archive/...).';
 COMMENT ON COLUMN helmet_design_shells.image_right IS
-  'The drawing facing right: an R2 prefix (engine/... or archive/...) or an older Cloudinary path.';
+  'The drawing facing right: an R2 prefix (engine/... or archive/...).';
 
 
 -- team_logos
@@ -1004,7 +1003,7 @@ COMMENT ON COLUMN team_logos.treatment IS
   'standard logos only.';
 COMMENT ON COLUMN team_logos.image_url IS
   'The published asset''s stored image path: an R2 prefix (engine/logos/{id}/{hash}/, or archive/... from '
-  'the uniform archive) or an older Cloudinary path. NULL until a moderator uploads one via '
+  'the uniform archive). NULL until a moderator uploads one via '
   'POST /api/v1/images/team-logos/{id}.';
 COMMENT ON COLUMN team_logos.year_start IS
   'First season (inclusive) this asset was in use. NULL = unknown / as far back as known.';
@@ -1448,9 +1447,8 @@ COMMENT ON COLUMN submissions.school IS
   'SET NULL on school delete so feedback-linked rows are not lost.';
 COMMENT ON COLUMN submissions.payload IS
   'JSONB object whose shape varies by type. '
-  'logo: {logo_type, cloudinary_path} — cloudinary_path (its old name, kept) points to the submission''s '
-  '      permanent reference image, keyed by submission id (an R2 key, or a Cloudinary path for older '
-  '      submissions); never promoted/renamed into production. '
+  'logo: {logo_type, image_path} — image_path is the R2 key of the submission''s permanent reference '
+  '      image, keyed by submission id; never promoted/renamed into production. '
   'helmet: {year_first_worn, description, year_last_worn?, currently_worn?, color?, '
   '         finish?, facemask_color?, logo_description?, stripe?, additional_notes?, '
   '         image_paths[], image_labels[]?, other_note?} — image_labels, when present, is '

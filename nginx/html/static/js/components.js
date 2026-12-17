@@ -220,20 +220,14 @@ export function championBanner(season, clazz, result, teams, venue = null) {
 export const IMAGE_SIZES = [96, 160, 192, 320, 512];
 
 /**
- * An uploaded image at most *width* px across: on R2 (a URL ending in /original.png), the smallest copy
- * made that's at least that big, a WebP; on Cloudinary, a copy it makes at that width, in the browser's
- * best format. The helmet artwork is uploaded at 2000+ px, far more than a mark or a matchup shows. Any
- * other URL as it is. static_pages.py's sized_image() writes the same.
+ * An uploaded image at most *width* px across: an R2 image (a URL ending in /original.png) as the smallest
+ * copy made that's at least that big, a WebP; the helmet artwork is uploaded at 2000+ px, far more than a
+ * mark or a matchup shows. Any other URL as it is. static_pages.py's sized_image() writes the same.
  */
 export function sizedImage(url, width) {
-  if (url.endsWith("/original.png")) {
-    const size = IMAGE_SIZES.find((s) => s >= width);
-    return size ? `${url.slice(0, -"original.png".length)}${size}.webp` : url;
-  }
-  const at = url.indexOf("/image/upload/");
-  if (at < 0) return url;
-  const cut = at + "/image/upload/".length;
-  return `${url.slice(0, cut)}c_limit,w_${width},f_auto/${url.slice(cut)}`;
+  if (!url.endsWith("/original.png")) return url;
+  const size = IMAGE_SIZES.find((s) => s >= width);
+  return size ? `${url.slice(0, -"original.png".length)}${size}.webp` : url;
 }
 
 /**

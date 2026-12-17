@@ -343,7 +343,7 @@ A new season's playoff bracket format (`playoff_formats` and `playoff_format_slo
 
 ## Images — `/images`
 
-Upload images to Cloudflare R2 (the bucket shared with the uniform archive) and write the resulting path back to the database. Each image is stored as `original.png` and WebP copies at 96, 160, 192, 320 and 512px (its longest side; 512 lossless), under `engine/…/{hash}/`, where `{hash}` is the first 8 hex characters of the upload's sha256. The stored path is that prefix, ending in `/`; a replaced or removed image's files are deleted. Returns `{ "path": "engine/…/", "url": "https://images.unisdatabase.com/engine/…/original.png" }`. Paths that don't start `engine/` or `archive/` are older Cloudinary uploads, still served from Cloudinary. Every endpoint in this router requires moderator+ (`Authorization: Bearer <token>`) — there is no anonymous image upload path.
+Upload images to Cloudflare R2 (the bucket shared with the uniform archive) and write the resulting path back to the database. Each image is stored as `original.png` and WebP copies at 96, 160, 192, 320 and 512px (its longest side; 512 lossless), under `engine/…/{hash}/`, where `{hash}` is the first 8 hex characters of the upload's sha256. The stored path is that prefix, ending in `/`; a replaced or removed image's files are deleted. Returns `{ "path": "engine/…/", "url": "https://images.unisdatabase.com/engine/…/original.png" }`. Every endpoint in this router requires moderator+ (`Authorization: Bearer <token>`) — there is no anonymous image upload path.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
@@ -387,7 +387,7 @@ Authentication is handled by **Auth0**. Users log in via Auth0 and receive an RS
 
 Submissions enter a moderation queue with `status='pending'` and are not applied to the live database until approved via the moderation API.
 
-The site's feedback form endpoints (`/scores`, `/playoff-scores`, `/dates`, `/feedback`) are open to anonymous visitors, behind Turnstile, a honeypot, per-visitor limits, duplicate suppression and a queue circuit breaker; a valid `Authorization: Bearer <token>` links the submission to the user (`user_id`). The asset and data endpoints (`/logos`, `/helmets`, `/colors`, `/locations`, `/helmet-assignments`) **require** a signed-in account (401 without one) and allow 25 submissions per account per day across them (429 past that). Uploaded files must really be JPEG, PNG, WebP or GIF (checked from their bytes, not the declared type), and a rejected submission's images are deleted from storage (R2, or Cloudinary for older submissions).
+The site's feedback form endpoints (`/scores`, `/playoff-scores`, `/dates`, `/feedback`) are open to anonymous visitors, behind Turnstile, a honeypot, per-visitor limits, duplicate suppression and a queue circuit breaker; a valid `Authorization: Bearer <token>` links the submission to the user (`user_id`). The asset and data endpoints (`/logos`, `/helmets`, `/colors`, `/locations`, `/helmet-assignments`) **require** a signed-in account (401 without one) and allow 25 submissions per account per day across them (429 past that). Uploaded files must really be JPEG, PNG, WebP or GIF (checked from their bytes, not the declared type), and a rejected submission's images are deleted from storage.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|

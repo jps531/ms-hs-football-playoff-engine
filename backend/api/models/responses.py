@@ -142,7 +142,7 @@ class SeasonDatesResponse(BaseModel):
 
 
 class ImageUploadResponse(BaseModel):
-    """Result of a Cloudinary image upload."""
+    """Result of an image upload: the stored path and its URL."""
 
     path: str
     url: str
@@ -203,7 +203,7 @@ class YearsWornRange(BaseModel):
 
 
 class HelmetShellImagesModel(BaseModel):
-    """A helmet design's drawings on one shell (helmet model): its Cloudinary paths facing left
+    """A helmet design's drawings on one shell (helmet model): its stored image paths facing left
     and right (either may be missing)."""
 
     shell: str
@@ -1216,14 +1216,12 @@ class LocationDetailModel(BaseModel):
 
 class AdminSchoolModel(BaseModel):
     """A school as /moderate edits it: its stored values (``base``, the pipelines') and its overrides,
-    and where its stored image paths (logos, helmets) are served from: ``r2_image_base`` for paths starting
-    ``engine/`` or ``archive/``, ``image_base`` (Cloudinary) for older ones."""
+    and where its stored image paths (logos, helmets, on R2) are served from (``image_base``)."""
 
     school: str
     base: dict[str, Any]
     overrides: dict[str, Any]
     image_base: str
-    r2_image_base: str = ""
 
 
 class SchoolLookModel(BaseModel):

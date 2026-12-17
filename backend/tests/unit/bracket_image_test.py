@@ -202,7 +202,7 @@ def test_the_champions_helmet_artwork_sits_between_the_trophy_and_the_championsh
     blue = (0x12, 0x34, 0xEE)
     monkeypatch.setattr(marks, "_art", lambda url: Image.new("RGBA", (50, 40), (*blue, 255)))
     results = {g["id"]: {"winner": "Raleigh", "loser": "Mize", "winner_score": 1, "loser_score": 0} for g in BRACKET}
-    teams = {"Raleigh": {"school": "Raleigh", "helmet_url": "https://res.cloudinary.com/x/raleigh.png"}}
+    teams = {"Raleigh": {"school": "Raleigh", "helmet_url": "https://img.example/raleigh.png"}}
     assert bracket_image.crown_height(results, teams) == 32 + TROPHY_H + bracket_image.CROWN_GAP + bracket_image.CHAMP_HELMET_H
     assert bracket_image.crown_height(results, {}) == 32 + TROPHY_H
     assert bracket_image.crown_height({}, teams) == 0

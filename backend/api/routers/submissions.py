@@ -4,7 +4,7 @@ The site's feedback form endpoints (``/feedback`` and ``/scores``) are open to
 anonymous callers; with a valid Auth0 Bearer token the submission is linked to
 that user's row (user_id). The asset and data endpoints (``/logos``,
 ``/helmets``, ``/colors``, ``/locations``, ``/helmet-assignments``) need a
-signed-in account: they store images on Cloudinary or propose data changes,
+signed-in account: they store images (on R2) or propose data changes,
 nothing on the site calls them anonymously, and an account makes a flood both
 attributable and capped (``_MAX_PER_ACCOUNT_PER_DAY`` across them).
 
@@ -91,7 +91,7 @@ _FORM_LIMIT = "5/minute;30/day"
 _MAX_PENDING_PER_HOUR = 300
 
 # Signed-in submissions of assets and data: plenty for someone filling in a
-# school's helmets and colors, not enough to fill the Cloudinary account.
+# school's helmets and colors, not enough to fill the image bucket.
 _ACCOUNT_TYPES = ("logo", "helmet", "colors", "location", "helmet_assignment")
 _MAX_PER_ACCOUNT_PER_DAY = 25
 
@@ -203,7 +203,7 @@ async def submit_logo(
     """Submit a school logo for moderator review.
 
     The image is a reference only — never auto-published. It's uploaded to
-    the Cloudinary staging area (``logos/submissions/{logo_type}/{school}_{id}``,
+    R2 as it was uploaded (``engine/submissions/{id}/0/original.{ext}``,
     keyed by this submission's id) and persists there indefinitely as
     evidence; a moderator recreates it to a standard format as a new
     ``team_logos`` asset after accepting the submission.
@@ -242,8 +242,8 @@ async def submit_helmet(
     """Submit a helmet design for moderator review.
 
     Upload up to five reference images (``images``) and an optional logo image
-    (``logo_image``).  Images are stored in ``helmets/submissions/`` on
-    Cloudinary and used by the moderator to create a helmet mockup — they are
+    (``logo_image``).  Images are stored on R2 at ``engine/submissions/{id}/{n}/``
+    and used by the moderator to create a helmet mockup — they are
     never promoted to a production path automatically. ``image_labels``, when
     provided, must be the same length as ``images`` and caption each one for
     the moderation gallery (one of ``left``, ``right``, ``front``, ``logo``,

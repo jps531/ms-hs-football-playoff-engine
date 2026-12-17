@@ -480,16 +480,11 @@ def champions_section(champions: dict | None, layout: str) -> str:
 
 
 def sized_image(url: str, width: int) -> str:
-    """An uploaded image at most *width* px across: on R2 (a URL ending in ``/original.png``), the smallest
-    copy made that's at least that big; on Cloudinary, a copy it makes at that width, in the browser's best
-    format; any other URL as it is (components.js's ``sizedImage``)."""
+    """An uploaded image at most *width* px across: an R2 image (a URL ending in ``/original.png``) as the
+    smallest copy made that's at least that big; any other URL as it is (components.js's ``sizedImage``)."""
     if url.endswith("/original.png"):
         return url.removesuffix("original.png") + sized_file(width)
-    marker = "/image/upload/"
-    if marker not in url:
-        return url
-    head, tail = url.split(marker, 1)
-    return f"{head}{marker}c_limit,w_{width},f_auto/{tail}"
+    return url
 
 
 def helmet_alt(school: str, team: dict | None) -> str:

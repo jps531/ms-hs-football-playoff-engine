@@ -12,7 +12,7 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 | `helmet_shell_rules` | Which shell a season shows, per level. For `high_school`: Classic through 2008, Speed 2009–2018, Speedflex from 2019. `helmet_shell_for_season()` applies it: a design without a drawing in that shell shows the nearest shell it has, the earlier one on a tie. The uniform archive uses the same rule. |
 | `helmet_design_shells` | A design's drawings on one shell, facing left and right (image paths). One row per design and shell. |
 
-**Image paths** (helmet drawings and photos, logos, submissions' images): an R2 key prefix ending in `/` — `engine/…` for the engine's uploads, `archive/…` for the uniform archive's — under which `original.png` and WebP copies (96–512px) are stored, or a full R2 key for a submission's image; or, until they're moved, an older Cloudinary path. `image_helpers.logo_url` makes any of them a URL.
+**Image paths** (helmet drawings and photos, logos, submissions' images): an R2 key prefix ending in `/` — `engine/…` for the engine's uploads, `archive/…` for the uniform archive's — under which `original.png` and WebP copies (96–512px) are stored, or a full R2 key for a submission's image. `image_helpers.logo_url` makes any of them a URL.
 | `school_seasons` | Per-season class and region assignments (can change on MHSAA's two-year cycle). FK anchor for all season-scoped data. |
 | `locations` | Physical venues. Referenced by `games` for geocoding and home-field logic. |
 | `games` | School-perspective game rows — two rows per contest, so scores and results are always relative to the `school` column. Covers regular season and playoffs. |
