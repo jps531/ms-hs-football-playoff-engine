@@ -286,7 +286,7 @@ REGIONS = {
 REGIONS_PLAYED = {**REGIONS, "season": 2025, "seasons": [2025], "standings_season": 2025, "prior_season": None}
 REGIONS_TEAMS = {  # helmets: one in its colors, one image; the rest get initials
     "Greenwood": {"color_variants": {"primary": {"raw": "#800000"}}, "secondary_color_hex": "#FFFFFF"},
-    "Leake": {"helmet_url": "https://res.cloudinary.com/x/leake.png"},
+    "Leake": {"helmet_url": "https://img.example/leake.png"},
 }
 
 # A Counties page's season (regions.js / region_pages.py): one county's schools in three classes, two of
@@ -303,7 +303,7 @@ COUNTY = {
         {"school": "Byram", "slug": "byram", "class": 6, "region": None, "county": "Hinds", "city": "Byram"},
     ],
 }  # fmt: skip
-COUNTY_TEAMS = {"Terry": {"helmet_url": "https://res.cloudinary.com/x/terry.png"}}
+COUNTY_TEAMS = {"Terry": {"helmet_url": "https://img.example/terry.png"}}
 # Their map: Hinds with a simpler outline for its mark (one with a half to round), Rankin with only its own.
 COUNTY_BASE = {
     "width": 100, "height": 100, "state": "M0,0L100,0L100,100Z",

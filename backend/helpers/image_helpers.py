@@ -3,8 +3,7 @@
 Uploads go to the R2 bucket shared with the uniform archive (jps531/uniform-database), under ``engine/``;
 the archive writes ``archive/``, and the engine never writes or deletes there. A stored image is a key
 prefix ending in ``/`` (a moderator's drawing, photo or logo: ``original.png`` and smaller WebP copies under
-it) or a full key (a submission's reference image, kept as uploaded). Paths that start otherwise are older
-Cloudinary uploads, still served from Cloudinary until they're moved (backend.tools.move_images_to_r2).
+it) or a full key (a submission's reference image, kept as uploaded).
 """
 
 import asyncio
@@ -18,8 +17,6 @@ from functools import lru_cache
 from typing import Literal
 
 import boto3
-import cloudinary
-import cloudinary.uploader
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -141,33 +138,11 @@ async def save_and_upload(file: UploadFile, upload_fn: Callable[[str], str]) -> 
 
 
 def delete_images(paths: list[str]) -> None:
-    """Delete stored images (best effort: a failure is logged, not raised). An R2 path is deleted only
-    under ``engine/`` (never the archive's); an older Cloudinary path from Cloudinary."""
-    r2 = [p for p in paths if is_r2_path(p)]
-    for path in r2:
-        delete_r2(path)
-    old = [p for p in paths if p and not is_r2_path(p) and not p.startswith("http")]
-    if old:
-        _delete_cloudinary(old)
-
-
-def _delete_cloudinary(public_ids: list[str]) -> None:  # pragma: no cover - Cloudinary call
-    """Delete older uploads from Cloudinary (best effort)."""
-    _configure()
-    for public_id in public_ids:
-        try:
-            cloudinary.uploader.destroy(public_id, invalidate=True)
-        except Exception as exc:  # noqa: BLE001 - one failed delete shouldn't stop the rest
-            _log.warning("cloudinary: couldn't delete %s: %s", public_id, exc)
-
-
-def _configure() -> None:
-    """Configure Cloudinary client from environment variables."""
-    cloudinary.config(
-        cloud_name=os.environ["CLOUDINARY_CLOUD_NAME"],
-        api_key=os.environ["CLOUDINARY_API_KEY"],
-        api_secret=os.environ["CLOUDINARY_API_SECRET"],
-    )
+    """Delete stored images (best effort: a failure is logged, not raised), only the engine's under
+    ``engine/`` (never the archive's; anything else is left alone)."""
+    for path in paths:
+        if is_r2_path(path):
+            delete_r2(path)
 
 
 # ------------------------------------------------------------------ Cloudflare R2
@@ -186,7 +161,7 @@ _CONTENT_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/web
 
 
 def is_r2_path(path: str | None) -> bool:
-    """Whether a stored image path is on R2 (the engine's or the archive's), not an older Cloudinary one."""
+    """Whether a stored image path is on R2 (the engine's or the archive's)."""
     return bool(path) and path.startswith(R2_PREFIXES)
 
 
@@ -331,11 +306,20 @@ def upload_submission_image(local_path: str, submission_id: int, index: int = 0)
 
 
 def logo_url(path: str) -> str:
-    """The full URL of a stored image path: an R2 prefix's ``original.png`` (or an R2 key as it is), else an
-    older Cloudinary path on CLOUDINARY_BASE_URL. Pass-through for full URLs and empty strings."""
-    if not path or path.startswith("http"):
+    """The full URL of a stored image path: an R2 prefix's ``original.png``, or an R2 key as it is. A full URL
+    passes through. Anything else (an empty value, or a path from before R2 that was never moved) gives "", so
+    the site draws no image (a helmet in the team's colors) rather than a broken one."""
+    if not path:
+        return ""
+    if path.startswith("http"):
         return path
     if is_r2_path(path):
         return f"{image_base_url()}/{path}" + ("original.png" if path.endswith("/") else "")
-    base = os.environ.get("CLOUDINARY_BASE_URL", "").rstrip("/")
-    return f"{base}/{path}"
+    _warn_not_on_r2(path)
+    return ""
+
+
+@lru_cache(maxsize=256)
+def _warn_not_on_r2(path: str) -> None:
+    """Log, once per path, a stored image path that isn't on R2 (and so isn't shown)."""
+    _log.warning("Image path %r isn't on R2: not shown", path)

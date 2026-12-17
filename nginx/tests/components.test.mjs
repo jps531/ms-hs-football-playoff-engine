@@ -67,29 +67,23 @@ test("team mark: helmet image, else a generic helmet in team colors, else a squi
   assert.equal(text(squircle), "W");
 });
 
-test("helmet artwork is asked of Cloudinary at the size it's shown", () => {
-  const url = "https://res.cloudinary.com/demo/image/upload/helmets/right/Tupelo_2022_1";
-  assert.equal(sizedImage(url, 96), "https://res.cloudinary.com/demo/image/upload/c_limit,w_96,f_auto/helmets/right/Tupelo_2022_1");
-  assert.equal(sizedImage("h.png", 96), "h.png");
-  assert.match(teamMark("Tupelo", { helmet_url: url }), /src="[^"]*c_limit,w_96,f_auto\/helmets\/right\/Tupelo_2022_1"/);
-  assert.match(teamMark("Tupelo", { helmet_url: url }, { size: 48 }), /w_192/);
-});
-
 test("helmet artwork on R2 is the smallest copy made that's big enough", () => {
   const url = "https://images.unisdatabase.com/engine/helmets/33/speed/right/aaaa1111/original.png";
   assert.equal(sizedImage(url, 96), url.replace("original.png", "96.webp"));
   assert.equal(sizedImage(url, 100), url.replace("original.png", "160.webp"));
   assert.equal(sizedImage(url, 320), url.replace("original.png", "320.webp"));
   assert.equal(sizedImage(url, 2000), url);
+  assert.equal(sizedImage("h.png", 96), "h.png");
+  assert.match(teamMark("Tupelo", { helmet_url: url }), /src="[^"]*aaaa1111\/96\.webp"/);
   assert.match(teamMark("Tupelo", { helmet_url: url }, { size: 48 }), /aaaa1111\/192\.webp"/);
 });
 
 test("matchup: the visitor's helmet facing right, the home team's facing left, each team under its helmet", () => {
-  const base = "https://res.cloudinary.com/demo/image/upload/";
-  const art = (n) => ({ helmet_url: `${base}helmets/right/${n}`, helmet_right_url: `${base}helmets/right/${n}`, helmet_left_url: `${base}helmets/left/${n}` });
+  const base = "https://images.unisdatabase.com/engine/helmets/";
+  const art = (n) => ({ helmet_url: `${base}${n}/right/original.png`, helmet_right_url: `${base}${n}/right/original.png`, helmet_left_url: `${base}${n}/left/original.png` });
   const html = matchupHelmets("Brandon", art("Brandon"), "Tupelo", art("Tupelo"), "at", ["<p>Brandon</p>", "<p>Tupelo</p>"]);
   const srcs = [...html.matchAll(/src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(srcs.map((u) => u.split("/upload/")[1]), ["c_limit,w_320,f_auto/helmets/right/Brandon", "c_limit,w_320,f_auto/helmets/left/Tupelo"]);
+  assert.deepEqual(srcs.map((u) => u.split("/helmets/")[1]), ["Brandon/right/320.webp", "Tupelo/left/320.webp"]);
   assert.equal(text(html), "Brandon at Tupelo");
   // Without artwork: a helmet in its colors, turned to face the other; without colors, its initials.
   const colors = { color_variants: { primary: { raw: "#B22234" } } };

@@ -54,7 +54,7 @@ outside the code.
   `robots.txt`: Google runs the app when it renders a page, and the app needs
   the API.
 - **Speed:** fonts served from the site (no third-party font requests; helmet
-  images come from images.unisdatabase.com, or Cloudinary for older ones), compressed
+  images come from images.unisdatabase.com), compressed
   text responses, fonts cached for a year and the app's files for 10 minutes.
 
 ## To do outside the code

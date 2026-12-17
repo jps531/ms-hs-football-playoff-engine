@@ -7,7 +7,7 @@ packages = ["backend"]
 
 [project]
 name = "ms-hs-football-playoff-engine"
-version = "1.59.2"
+version = "1.59.3"
 requires-python = ">=3.11.5"
 dependencies = [
     # The caps on prefect, griffe, anyio and pydantic are deliberate, for
@@ -28,7 +28,6 @@ dependencies = [
     "playwright>=1.47",
     "beautifulsoup4>=4.12.0",
     "fastapi[standard]>=0.136.0",
-    "cloudinary>=1.40",
     "pyjwt[crypto]>=2.10",
     "slowapi>=0.1.9",
     "coloraide>=3.3",

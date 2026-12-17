@@ -17,10 +17,10 @@ def _team_row(helmet_image: str | None, left: str | None = None, right: str | No
 
 
 def test_helmet_path_becomes_full_url(monkeypatch):
-    """A stored Cloudinary path is assembled into a full URL, like logos are."""
-    monkeypatch.setenv("CLOUDINARY_BASE_URL", "https://res.cloudinary.com/demo/image/upload/")
-    team = meta._row_to_team_model(_team_row("helmets/right/Oxford_2020_4"))
-    assert team.helmet_url == "https://res.cloudinary.com/demo/image/upload/helmets/right/Oxford_2020_4"
+    """A stored R2 path is assembled into a full URL, like logos are."""
+    monkeypatch.setenv("IMAGE_BASE_URL", "https://images.unisdatabase.com")
+    team = meta._row_to_team_model(_team_row("engine/helmets/4/right/aaaa1111/"))
+    assert team.helmet_url == "https://images.unisdatabase.com/engine/helmets/4/right/aaaa1111/original.png"
 
 
 def test_no_resolved_helmet_is_none():
@@ -30,13 +30,15 @@ def test_no_resolved_helmet_is_none():
 
 def test_both_views_of_the_design_are_full_urls(monkeypatch):
     """The resolved design's left and right views, for a matchup's helmets facing each other; None when missing."""
-    monkeypatch.setenv("CLOUDINARY_BASE_URL", "https://res.cloudinary.com/demo/image/upload/")
+    monkeypatch.setenv("IMAGE_BASE_URL", "https://images.unisdatabase.com")
     team = meta._row_to_team_model(
-        _team_row("helmets/right/Oxford_2020_4", "helmets/left/Oxford_2020_4", "helmets/right/Oxford_2020_4")
+        _team_row(
+            "engine/helmets/4/right/aaaa1111/", "engine/helmets/4/left/bbbb2222/", "engine/helmets/4/right/aaaa1111/"
+        )
     )
-    assert team.helmet_left_url == "https://res.cloudinary.com/demo/image/upload/helmets/left/Oxford_2020_4"
-    assert team.helmet_right_url == "https://res.cloudinary.com/demo/image/upload/helmets/right/Oxford_2020_4"
-    only_left = meta._row_to_team_model(_team_row("helmets/left/Oxford_2020_4", "helmets/left/Oxford_2020_4"))
+    assert team.helmet_left_url == "https://images.unisdatabase.com/engine/helmets/4/left/bbbb2222/original.png"
+    assert team.helmet_right_url == "https://images.unisdatabase.com/engine/helmets/4/right/aaaa1111/original.png"
+    only_left = meta._row_to_team_model(_team_row("engine/helmets/4/left/bbbb2222/", "engine/helmets/4/left/bbbb2222/"))
     assert only_left.helmet_right_url is None
 
 

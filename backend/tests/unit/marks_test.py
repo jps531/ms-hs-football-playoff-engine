@@ -10,7 +10,7 @@ from PIL import Image
 
 from backend.helpers import marks
 
-URL = "https://res.cloudinary.com/demo/image/upload/helmets/right/Tupelo_2022_1"
+URL = "https://images.unisdatabase.com/engine/helmets/1/right/aaaa1111/original.png"
 COLORS = {"color_variants": {"primary": {"raw": "#1A3B8C"}}, "secondary_color_hex": "#FFD100"}
 
 
@@ -64,11 +64,8 @@ _real_fetch = marks.fetch_art
 _real_art = marks._art
 
 
-def test_sized_url_asks_cloudinary_for_a_small_png():
-    """A Cloudinary upload is fetched at most ART_WIDTH wide, as a PNG; any other URL as it is."""
-    assert marks.sized_url(URL) == (
-        "https://res.cloudinary.com/demo/image/upload/c_limit,w_512,f_png/helmets/right/Tupelo_2022_1"
-    )
+def test_sized_url_leaves_other_urls_alone():
+    """A URL that isn't an R2 image's original is fetched as it is."""
     assert marks.sized_url("https://example.com/h.png") == "https://example.com/h.png"
 
 
@@ -79,7 +76,7 @@ def test_sized_url_takes_r2s_lossless_512():
 
 
 def test_artwork_is_downloaded_once_and_kept(online):
-    """A second image (or a worker process) reads the cached copy, not Cloudinary."""
+    """A second image (or a worker process) reads the cached copy, not R2."""
     assert marks.fetch_art(URL)
     assert marks.fetch_art(URL)
     assert online == [marks.sized_url(URL)]
@@ -96,7 +93,7 @@ def test_a_stale_copy_is_downloaded_again(online, tmp_path):
 
 
 def test_a_failed_download_falls_back(monkeypatch, online):
-    """No artwork when Cloudinary fails (or sends something that isn't a picture): the generic helmet is drawn."""
+    """No artwork when R2 fails (or sends something that isn't a picture): the generic helmet is drawn."""
     monkeypatch.setattr(marks.requests, "get", lambda url, timeout, headers: _Res(b"<html>nope</html>"))
     assert not marks.fetch_art(URL)
     team = {"school": "Tupelo", "helmet_url": URL, **COLORS}

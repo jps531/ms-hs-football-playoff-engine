@@ -1,6 +1,6 @@
 """Unit tests for helmet shells: uploading a shell's drawing, removing a shell, and listing the shells.
 
-Mocks get_conn and the Cloudinary upload, as images_router_test.py and admin_logo_router_test.py do.
+Mocks get_conn and the R2 upload, as images_router_test.py and admin_logo_router_test.py do.
 """
 
 import asyncio

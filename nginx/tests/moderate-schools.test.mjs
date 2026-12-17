@@ -12,7 +12,7 @@ const HAWKS = {
   overrides: {},
 };
 const SHAW = {
-  school: "Shaw", image_base: "https://img.example/x", overrides: { mascot: "Warriors" },
+  school: "Shaw", image_base: "https://images.unisdatabase.com", overrides: { mascot: "Warriors" },
   base: { display_name: "Shaw", city: "Shaw", zip: null, latitude: 33.6, longitude: -90.77, mascot: "Warrior", primary_color: "Maroon",
     secondary_color: "Gold", primary_color_hex: "#800000", secondary_color_hex: "#FFD700", logo_primary: "", logo_secondary: "", logo_tertiary: "" },
 };
@@ -64,16 +64,17 @@ test("a past look shows its seasons, mascot, colors and where it's from; its for
   assert.match(lookRow({ ...HAWKS, source: "moderator" }, "look-7"), /data-delete-look="7"/);
 });
 
-test("a logo's image is served from the image base; a full URL passes through", () => {
-  assert.equal(imageUrl("https://img.example/x", "logos/shaw.png"), "https://img.example/x/logos/shaw.png");
-  assert.equal(imageUrl("https://img.example/x", "https://other/y.png"), "https://other/y.png");
-  const bases = { cloudinary: "https://img.example/x", r2: "https://images.unisdatabase.com" };
-  assert.equal(imageUrl(bases, "logos/shaw.png"), "https://img.example/x/logos/shaw.png");
-  assert.equal(imageUrl(bases, "engine/logos/3/aaaa1111/"), "https://images.unisdatabase.com/engine/logos/3/aaaa1111/96.webp");
-  assert.equal(imageUrl(bases, "engine/submissions/9/0/original.jpg"), "https://images.unisdatabase.com/engine/submissions/9/0/original.jpg");
-  const row = logoRow({ id: 3, logo_type: "primary", program: "athletics", treatment: "standard", image_url: "logos/shaw.png", year_start: 2020, year_end: null, is_primary: true, has_keyline: false, notes: null }, "https://img.example/x", null);
+test("a logo's image is served from the image base; a full URL passes through; any other path shows nothing", () => {
+  const base = "https://images.unisdatabase.com";
+  assert.equal(imageUrl(base, "https://other/y.png"), "https://other/y.png");
+  assert.equal(imageUrl(base, "engine/logos/3/aaaa1111/"), "https://images.unisdatabase.com/engine/logos/3/aaaa1111/96.webp");
+  assert.equal(imageUrl(base, "archive/marks/x/bbbb2222/"), "https://images.unisdatabase.com/archive/marks/x/bbbb2222/96.webp");
+  assert.equal(imageUrl(base, "engine/submissions/9/0/original.jpg"), "https://images.unisdatabase.com/engine/submissions/9/0/original.jpg");
+  assert.equal(imageUrl(base, "logos/shaw.png"), "");
+  assert.equal(imageUrl(base, ""), "");
+  const row = logoRow({ id: 3, logo_type: "primary", program: "athletics", treatment: "standard", image_url: "engine/logos/3/aaaa1111/", year_start: 2020, year_end: null, is_primary: true, has_keyline: false, notes: null }, base, null);
   assert.match(row, /Primary<\/span> · 2020 on/);
-  assert.match(row, /src="https:\/\/img.example\/x\/logos\/shaw.png"/);
+  assert.match(row, /src="https:\/\/images.unisdatabase.com\/engine\/logos\/3\/aaaa1111\/96.webp"/);
 });
 
 test("a logo's row shows its program and treatment; its form lets a moderator change them", () => {
@@ -136,13 +137,14 @@ test("finderMeta: the region in the newest season, else the last season played",
 
 const RALEIGH_2017 = {
   id: 33, year_first_worn: 2017, year_last_worn: null, is_primary: true, color: "Maroon", finish: "Gloss", photo: null,
-  shells: [{ shell: "speed", image_left: "l1", image_right: "r1" }, { shell: "speedflex", image_left: "l2", image_right: "r2" }],
+  shells: [{ shell: "speed", image_left: "engine/helmets/33/speed/left/aaaa0001/", image_right: "engine/helmets/33/speed/right/aaaa0002/" },
+    { shell: "speedflex", image_left: "engine/helmets/33/speedflex/left/aaaa0003/", image_right: "engine/helmets/33/speedflex/right/aaaa0004/" }],
 };
 
 test("a helmet design's row tags each shell it has; its thumbnail is the newest shell's drawing", () => {
-  const row = helmetRow(RALEIGH_2017, "https://img.example/x", null);
+  const row = helmetRow(RALEIGH_2017, "https://images.unisdatabase.com", null);
   assert.match(row, /<span class="ms-tag">speed<\/span><span class="ms-tag">speedflex<\/span>/);
-  assert.match(row, /src="https:\/\/img.example\/x\/r2"/);
+  assert.match(row, /src="https:\/\/images.unisdatabase.com\/engine\/helmets\/33\/speedflex\/right\/aaaa0004\/96.webp"/);
 });
 
 test("a helmet's form lists its shells with their uploads and offers only the shells it doesn't have", () => {

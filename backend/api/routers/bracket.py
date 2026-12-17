@@ -95,7 +95,7 @@ def _seeds_by_region_for_slot(group_slots: list[FormatSlot], round: str) -> dict
 
 
 def game_helmet_urls(helmets: list[GameHelmet]) -> list[GameHelmet]:
-    """*helmets* with their images as full Cloudinary URLs, as ``/teams`` gives them (stored as paths)."""
+    """*helmets* with their images as full URLs, as ``/teams`` gives them (stored as paths)."""
     return [
         h.model_copy(
             update={

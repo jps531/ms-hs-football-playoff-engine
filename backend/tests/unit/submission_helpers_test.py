@@ -205,7 +205,7 @@ class TestApplySubmission:
         """A 'logo' submission makes no DB writes — the moderator creates the team_logos
         row and uploads the asset manually, mirroring how 'helmet' submissions work."""
         conn = FakeConn()
-        payload = {"logo_type": "primary", "cloudinary_path": "logos/submissions/primary/Taylorsville_1"}
+        payload = {"logo_type": "primary", "image_path": "engine/submissions/1/0/original.png"}
         row = _submission_row("logo", "Taylorsville", payload)
         asyncio.run(apply_submission(conn, row))
         assert conn.calls == []
@@ -603,10 +603,10 @@ class TestBuildLogoInitialPayload:
 class TestBuildLogoImageFields:
     """build_logo_image_fields builds the payload field merged in after image upload."""
 
-    def test_maps_cloudinary_path(self):
-        """cloudinary_path maps directly into the payload dict."""
-        assert build_logo_image_fields("logos/submissions/primary/Taylorsville_1") == {
-            "cloudinary_path": "logos/submissions/primary/Taylorsville_1",
+    def test_maps_image_path(self):
+        """The image's path maps directly into the payload dict, as image_path."""
+        assert build_logo_image_fields("engine/submissions/1/0/original.png") == {
+            "image_path": "engine/submissions/1/0/original.png",
         }
 
 
@@ -734,8 +734,8 @@ def test_submission_image_paths_for_cleanup():
     """Logo and helmet submissions list what they uploaded; other types have nothing to delete."""
     from backend.helpers.submission_helpers import submission_image_paths
 
-    assert submission_image_paths("logo", {"cloudinary_path": "logos/submissions/primary/Oxford_4"}) == [
-        "logos/submissions/primary/Oxford_4"
+    assert submission_image_paths("logo", {"image_path": "engine/submissions/4/0/original.png"}) == [
+        "engine/submissions/4/0/original.png"
     ]
     assert submission_image_paths("logo", {}) == []
     helmet = {

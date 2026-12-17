@@ -13,10 +13,6 @@ x-env-common: &env-common
   API_PORT: "${API_PORT:-8000}"
   NGINX_PORT: "${NGINX_PORT:-80}"
   PYTHONPATH: "${PYTHONPATH:-/opt/prefect/flows/pipelines}"
-  CLOUDINARY_CLOUD_NAME: "${CLOUDINARY_CLOUD_NAME}"
-  CLOUDINARY_API_KEY: "${CLOUDINARY_API_KEY}"
-  CLOUDINARY_API_SECRET: "${CLOUDINARY_API_SECRET}"
-  CLOUDINARY_BASE_URL: "${CLOUDINARY_BASE_URL}"
   # Images on Cloudflare R2 (image_helpers.py): the bucket shared with the uniform archive.
   R2_ACCOUNT_ID: "${R2_ACCOUNT_ID:-}"
   R2_ACCESS_KEY_ID: "${R2_ACCESS_KEY_ID:-}"
@@ -71,7 +67,7 @@ services:
         max-size: "10m"
         max-file: "3"
     # Only Prefect's own settings: the server never touches the app database,
-    # Cloudinary or Auth0, so it doesn't hold their secrets.
+    # image storage or Auth0, so it doesn't hold their secrets.
     environment:
       PREFECT_LOGGING_LEVEL: "${PREFECT_LOGGING_LEVEL:-INFO}"
       PREFECT_UI_SERVE_BASE: "/prefect"

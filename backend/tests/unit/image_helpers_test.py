@@ -15,7 +15,6 @@ from backend.helpers.image_helpers import (
     IMAGE_SIZES,
     MAX_UPLOAD_FILE_BYTES,
     ImageStorageNotConfigured,
-    _configure,
     content_hash,
     delete_images,
     delete_r2,
@@ -61,36 +60,6 @@ class _FakeUploadFile:
 def _fake_upload_file(filename: str | None, content_type: str | None, contents: bytes) -> UploadFile:
     """Build a _FakeUploadFile typed as UploadFile for passing to save_and_upload."""
     return cast(UploadFile, _FakeUploadFile(filename, content_type, contents))
-
-
-@pytest.fixture
-def cloudinary_env(monkeypatch):
-    """Set required Cloudinary env vars for tests that call _configure."""
-    monkeypatch.setenv("CLOUDINARY_CLOUD_NAME", "testcloud")
-    monkeypatch.setenv("CLOUDINARY_API_KEY", "testkey")
-    monkeypatch.setenv("CLOUDINARY_API_SECRET", "testsecret")
-
-
-class TestConfigure:
-    """_configure wires up the Cloudinary client from environment variables."""
-
-    def test_calls_cloudinary_config_with_env_vars(self, cloudinary_env):
-        """cloudinary.config is called with values read from the environment."""
-        with patch("cloudinary.config") as mock_config:
-            _configure()
-        mock_config.assert_called_once_with(
-            cloud_name="testcloud",
-            api_key="testkey",
-            api_secret="testsecret",
-        )
-
-    def test_missing_env_var_raises(self, monkeypatch):
-        """KeyError is raised when a required env var is absent."""
-        monkeypatch.delenv("CLOUDINARY_CLOUD_NAME", raising=False)
-        monkeypatch.setenv("CLOUDINARY_API_KEY", "testkey")
-        monkeypatch.setenv("CLOUDINARY_API_SECRET", "testsecret")
-        with pytest.raises(KeyError):
-            _configure()
 
 
 class FakeS3:
@@ -289,8 +258,8 @@ class TestDeleting:
         delete_r2(key)
         assert key not in s3.objects
 
-    def test_archive_and_cloudinary_paths_are_left_alone(self, s3):
-        """The archive's images and older Cloudinary paths are never deleted from R2."""
+    def test_archive_and_other_paths_are_left_alone(self, s3):
+        """The archive's images, and anything not under engine/, are never deleted."""
         s3.objects["archive/marks/x/1/original.png"] = {}
         delete_r2("archive/marks/x/1/")
         delete_r2("helmets/left/Raleigh_2017_33")
@@ -303,7 +272,7 @@ class TestDeleting:
         assert "couldn't delete engine/logos/1/abcd1234/" in caplog.text
 
     def test_a_replaced_image_is_deleted_only_when_it_is_the_engines_and_different(self, monkeypatch):
-        """delete_replaced deletes an old engine/ path, not the same path, an archive one or a Cloudinary one."""
+        """delete_replaced deletes an old engine/ path, not the same path, an archive one or any other."""
         deleted = []
         monkeypatch.setattr(image_helpers, "delete_r2", deleted.append)
         delete_replaced("engine/logos/1/aaaa/", "engine/logos/1/bbbb/")
@@ -314,13 +283,11 @@ class TestDeleting:
         assert deleted == ["engine/logos/1/aaaa/"]
 
     def test_delete_images_sends_each_path_where_it_lives(self, monkeypatch):
-        """R2 paths go to delete_r2; older paths to Cloudinary; full URLs nowhere."""
-        r2, cloud = [], []
+        """R2 paths go to delete_r2; anything else is left alone."""
+        r2 = []
         monkeypatch.setattr(image_helpers, "delete_r2", r2.append)
-        monkeypatch.setattr(image_helpers, "_delete_cloudinary", cloud.extend)
         delete_images(["engine/submissions/1/0/original.png", "logos/submissions/primary/X_1", "https://x/y.png", ""])
         assert r2 == ["engine/submissions/1/0/original.png"]
-        assert cloud == ["logos/submissions/primary/X_1"]
 
 
 class TestR2Paths:
@@ -462,7 +429,7 @@ class TestSaveAndUpload:
 
 
 class TestLogoUrl:
-    """logo_url assembles a full Cloudinary URL from a stored path."""
+    """logo_url makes a stored path a URL."""
 
     def test_empty_string_passthrough(self):
         """Empty string returns empty string unchanged."""
@@ -478,24 +445,10 @@ class TestLogoUrl:
         url = "https://cdn.maxpreps.com/logos/taylorsville.png"
         assert logo_url(url) == url
 
-    def test_path_assembled_with_base_url(self, monkeypatch):
-        """A bare path is prefixed with CLOUDINARY_BASE_URL."""
-        monkeypatch.setenv("CLOUDINARY_BASE_URL", "https://res.cloudinary.com/mycloud/image/upload")
-        assert logo_url("logos/primary/Taylorsville") == (
-            "https://res.cloudinary.com/mycloud/image/upload/logos/primary/Taylorsville"
-        )
-
-    def test_trailing_slash_on_base_url_is_stripped(self, monkeypatch):
-        """Trailing slash on CLOUDINARY_BASE_URL does not produce a double slash."""
-        monkeypatch.setenv("CLOUDINARY_BASE_URL", "https://res.cloudinary.com/mycloud/image/upload/")
-        assert logo_url("logos/primary/Taylorsville") == (
-            "https://res.cloudinary.com/mycloud/image/upload/logos/primary/Taylorsville"
-        )
-
-    def test_missing_base_url_env_var(self, monkeypatch):
-        """Missing CLOUDINARY_BASE_URL produces a leading-slash URL rather than raising."""
-        monkeypatch.delenv("CLOUDINARY_BASE_URL", raising=False)
-        assert logo_url("logos/primary/Taylorsville") == "/logos/primary/Taylorsville"
+    def test_a_path_not_on_r2_is_not_shown(self, caplog):
+        """A path that isn't on R2 gives no URL, and a warning in the log."""
+        assert logo_url("logos/primary/Taylorsville") == ""
+        assert "isn't on R2" in caplog.text
 
 
 class TestLogoUrlR2:

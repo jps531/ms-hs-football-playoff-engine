@@ -157,13 +157,11 @@ def helmet(shell: str, stripe: str, size: int, pale_edge: str) -> Image.Image:
 # ------------------------------------------------------------- helmet artwork
 # A team's uploaded helmet (``/teams``'s ``helmet_url``, an image facing right) drawn in place of the
 # generic one. The uploads are large (2000+ px), so a copy no bigger than ART_WIDTH is downloaded (R2's
-# 512.webp, or one Cloudinary makes), kept on disk (HELMET_ART_DIR) for ART_MAX_AGE so a run's many
-# images, in several worker processes, download each helmet once. An image's job carries the URL, so a
-# new design redraws it.
+# 512.webp), kept on disk (HELMET_ART_DIR) for ART_MAX_AGE so a run's many images, in several worker
+# processes, download each helmet once. An image's job carries the URL, so a new design redraws it.
 
 ART_WIDTH = 512
 ART_MAX_AGE = 6 * 3600  # seconds: a design re-uploaded at the same URL shows within a day's runs
-_UPLOAD = "/image/upload/"
 
 
 def art_dir() -> Path:
@@ -172,15 +170,11 @@ def art_dir() -> Path:
 
 
 def sized_url(url: str, width: int = ART_WIDTH) -> str:
-    """*url* at most *width* px across: on R2 (a URL ending in ``/original.png``), the smallest copy made that's
-    at least that big (512.webp, lossless, for ART_WIDTH); on Cloudinary, a PNG it makes at that width; any
-    other URL as it is."""
+    """*url* at most *width* px across: an R2 image (a URL ending in ``/original.png``) as the smallest copy
+    made that's at least that big (512.webp, lossless, for ART_WIDTH); any other URL as it is."""
     if url.endswith("/original.png"):
         return url.removesuffix("original.png") + sized_file(width)
-    if _UPLOAD not in url:
-        return url
-    head, tail = url.split(_UPLOAD, 1)
-    return f"{head}{_UPLOAD}c_limit,w_{width},f_png/{tail}"
+    return url
 
 
 def _art_file(url: str) -> Path:
