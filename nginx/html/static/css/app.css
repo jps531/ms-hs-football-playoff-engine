@@ -575,6 +575,12 @@ button { font: inherit; color: inherit; }
 .mark--generic .helmet__shell { stroke: #FFFFFF; }
 .mark--generic.mark--pale .helmet__shell { stroke: var(--neutral-400); }
 .dark .mark--generic.mark--pale .helmet__shell { stroke: #FFFFFF; }
+/* Helmet artwork in dark mode: a white outline traced around the drawing (its transparent edge), as the
+   generic helmet has, so a black or maroon helmet doesn't disappear into the page. */
+.dark img.mark--helmet { filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff); }
+.dark img.matchup__helmet, .dark img.champs__helmet, .dark .mod-art img {
+  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff);
+}
 /* No team colors on record: initials in a neutral squircle. */
 .mark--initials {
   display: inline-grid; place-items: center;
@@ -1734,6 +1740,8 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .mod-score td.is-changed span { padding: 2px 6px; margin-left: -6px; border-radius: 6px; background: var(--odds-3); color: var(--odds-text); }
 .mod-score__result { color: var(--text-secondary); font-weight: 500 !important; }
 .mod-payload { display: grid; gap: 4px; font-size: 14px; }
+.mod-art { display: flex; gap: 8px; }
+.mod-art img { width: 96px; height: 82px; object-fit: contain; }
 .mod-payload div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 12px; }
 @media (max-width: 560px) { .mod-payload div { grid-template-columns: minmax(0, 1fr); gap: 0; } .mod-payload div + div { margin-top: 6px; } }
 .mod-payload dt { color: var(--text-secondary); }

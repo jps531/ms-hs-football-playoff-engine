@@ -141,3 +141,27 @@ def test_a_helmet_facing_left_without_artwork_is_its_generic_helmet_turned_and_f
     box = right.getbbox()
     assert box[2] - box[0] >= 150 or box[3] - box[1] >= 126  # it fills the box one way or the other
     assert marks.facing_helmet({}, 160, 136, "left", "#A4A3A4") is None  # no colors: its initials instead
+
+
+def test_artwork_on_a_dark_background_is_outlined_as_the_site_does():
+    """In dark images (a pale helmet's edge is white there) the artwork gets a white outline around what's drawn;
+    in light ones it's as drawn."""
+    art = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    art.paste(Image.new("RGBA", (32, 32), (10, 10, 10, 255)), (16, 16))
+    edge = marks.outlined(art)
+    assert edge.getpixel((15, 30)) == (255, 255, 255, 255)  # just outside the drawing
+    assert edge.getpixel((30, 30)) == (10, 10, 10, 255)  # the drawing itself
+    assert edge.getpixel((2, 2))[3] == 0  # still transparent away from it
+
+
+def test_team_icon_outlines_artwork_only_in_dark_images(monkeypatch):
+    """The dark theme's pale edge (white) asks for the outline; the light theme's doesn't."""
+    art = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+    art.paste(Image.new("RGBA", (20, 20), (10, 10, 10, 255)), (10, 10))
+    monkeypatch.setattr(marks, "_art", lambda url: art)
+    marks.helmet_art.cache_clear()
+    team = {"helmet_url": "https://images.unisdatabase.com/engine/h/original.png"}
+    dark = marks.team_icon(team, 40, marks.THEMES["dark"].pale_edge)
+    light = marks.team_icon(team, 40, marks.THEMES["light"].pale_edge)
+    assert dark.getpixel((9, 20)) == (255, 255, 255, 255)
+    assert light.getpixel((9, 20))[3] == 0

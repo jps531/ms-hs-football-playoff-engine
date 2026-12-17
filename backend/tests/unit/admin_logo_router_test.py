@@ -92,6 +92,8 @@ def _logo_row(
         source_submission_id,
         datetime(2026, 1, 1),
         datetime(2026, 1, 1),
+        None,  # archive_key
+        None,  # archive_image
     )
 
 

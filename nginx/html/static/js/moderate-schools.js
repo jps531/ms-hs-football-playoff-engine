@@ -285,13 +285,37 @@ const shellName = (code) => (HELMET_SHELLS.find(([c]) => c === code) ?? [code, c
 const SHELL_RULE = "The site shows a season’s helmet in Classic through 2008, Speed from 2009 to 2018 and Speedflex from 2019, or in the nearest shell the design has.";
 
 /** One shell's two views, and the inputs to replace them. */
+/**
+ * Where a shell's drawings come from: "archive" (the uniform archive's, as it has them), "ours" (uploaded here
+ * in place of the archive's, which the archive's updates then leave alone), or "engine" (a design of our own).
+ */
+export function shellSource(shell) {
+  if (!shell.archive_left && !shell.archive_right) return "engine";
+  const same = (shown, archived) => !archived || shown === archived;
+  return same(shell.image_left, shell.archive_left) && same(shell.image_right, shell.archive_right) ? "archive" : "ours";
+}
+
 function shellRow(helmet, shell, base) {
   const thumb = (path, side) => path ? `<img class="ms-thumb" src="${esc(imageUrl(base, path))}" alt="" width="40" height="40" loading="lazy">`
     : `<span class="ms-thumb ms-thumb--none">No ${side}</span>`;
-  return `<div class="ms-look ms-wide">${thumb(shell.image_right, "right")}<span><span class="ms-when">${esc(shellName(shell.shell))}</span></span>`
+  const name = esc(shellName(shell.shell));
+  const uploads = `<label class="fb-field"><span>${name}, facing right</span><input type="file" name="shell_${esc(shell.shell)}_right" accept="image/*"></label>`
+    + `<label class="fb-field"><span>${name}, facing left</span><input type="file" name="shell_${esc(shell.shell)}_left" accept="image/*"></label>`;
+  const source = shellSource(shell);
+  // The archive's shells aren't removed here: its next update would bring them back.
+  if (source === "archive") {
+    return `<div class="ms-look ms-wide">${thumb(shell.image_right, "right")}<span><span class="ms-when">${name}</span><br><span class="ms-src">From the uniform archive</span></span></div>`
+      + `<p class="ms-src ms-wide">Uploading our own drawing replaces the archive’s for this shell, and the archive’s updates stop for it.</p>`
+      + uploads;
+  }
+  if (source === "ours") {
+    return `<div class="ms-look ms-wide">${thumb(shell.image_right, "right")}<span><span class="ms-when">${name}</span> <span class="ms-tag ms-tag--override">override</span><br><span class="ms-src">Our own upload; the archive has its own</span></span></div>`
+      + `<div class="ms-wide"><button type="button" class="mod-button" data-archive-shell="${helmet.id}/${esc(shell.shell)}">Use the archive’s again</button></div>`
+      + uploads;
+  }
+  return `<div class="ms-look ms-wide">${thumb(shell.image_right, "right")}<span><span class="ms-when">${name}</span></span>`
     + `<button type="button" class="mod-button ms-danger" data-delete-shell="${helmet.id}/${esc(shell.shell)}">Remove</button></div>`
-    + `<label class="fb-field"><span>${esc(shellName(shell.shell))}, facing right</span><input type="file" name="shell_${esc(shell.shell)}_right" accept="image/*"></label>`
-    + `<label class="fb-field"><span>${esc(shellName(shell.shell))}, facing left</span><input type="file" name="shell_${esc(shell.shell)}_left" accept="image/*"></label>`;
+    + uploads;
 }
 
 /** The inputs for a shell the design doesn't have yet (only those are offered). */
@@ -315,6 +339,7 @@ export function helmetRow(helmet, base, editing) {
   const label = `<span><span class="ms-when">${esc(spanLabel(helmet.year_first_worn, helmet.year_last_worn))}</span>`
     + `${helmet.is_primary ? `<span class="ms-tag">primary</span>` : ""}`
     + shells.map((sh) => `<span class="ms-tag">${esc(shellName(sh.shell).toLowerCase())}</span>`).join("")
+    + `${helmet.archive_key ? `<span class="ms-tag">uniform archive</span>` : ""}`
     + `${what ? `<br><span class="ms-src">${esc(what)}</span>` : ""}</span>`;
   if (editing !== `helmet-${helmet.id}`) return `<div class="ms-look">${img}${label}<button type="button" class="mod-button" data-edit="helmet-${helmet.id}">Edit</button></div>`;
   return `<div class="ms-look ms-look--open">${img}<form class="fb-form ms-form" data-form="helmet" data-id="${helmet.id}">`
@@ -571,6 +596,19 @@ export function schoolsTab(root, { api, upload, start = null, onSchool = () => {
     if (e.target.closest("[data-cancel]")) {
       editing = null;
       draw();
+      return;
+    }
+    const back = e.target.closest("[data-archive-shell]");
+    if (back) {
+      if (!window.confirm("Show the archive’s drawings on this shell again? Our own are deleted.")) return;
+      status("Saving…");
+      try {
+        await json(await api(`/admin/helmets/${back.dataset.archiveShell.replace("/", "/shells/")}/archive`, { method: "POST" }));
+        await load(data.school.school);
+        status("Saved.");
+      } catch (err) {
+        status(err.message, true);
+      }
       return;
     }
     const del = e.target.closest("[data-delete-look], [data-delete-logo], [data-delete-helmet], [data-delete-shell], [data-reset-look]");

@@ -10,7 +10,7 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 | `helmet_designs` | Per-school helmet design history. One row per distinct design; `year_first_worn`/`year_last_worn` span multiple seasons. Stores the image path of a real-life photo; its drawings are per shell, in `helmet_design_shells`. |
 | `helmet_shells` | Helmet shells (models), oldest first: `leather`, `plastic`, `double_bar`, `classic`, `speed`, `speedflex`, the uniform archive's keys. |
 | `helmet_shell_rules` | Which shell a season shows, per level. For `high_school`: Classic through 2008, Speed 2009–2018, Speedflex from 2019. `helmet_shell_for_season()` applies it: a design without a drawing in that shell shows the nearest shell it has, the earlier one on a tie. The uniform archive uses the same rule. |
-| `helmet_design_shells` | A design's drawings on one shell, facing left and right (image paths). One row per design and shell. |
+| `helmet_design_shells` | A design's drawings on one shell, facing left and right (image paths). One row per design and shell. A design from the uniform archive (`helmet_designs.archive_key`) keeps the archive's drawings beside them (`archive_left`, `archive_right`, kept current by `archive-sync`); a drawing that differs from the archive's was uploaded here, and the sync leaves it alone. |
 
 **Image paths** (helmet drawings and photos, logos, submissions' images): an R2 key prefix ending in `/` — `engine/…` for the engine's uploads, `archive/…` for the uniform archive's — under which `original.png` and WebP copies (96–512px) are stored, or a full R2 key for a submission's image. `image_helpers.logo_url` makes any of them a URL.
 | `school_seasons` | Per-season class and region assignments (can change on MHSAA's two-year cycle). FK anchor for all season-scoped data. |
@@ -22,12 +22,12 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 | `region_computation_state` | Per region and snapshot date: how many region games remained, whether every winning margin was worked through (5 or fewer left), and when it was computed. |
 | `region_seed_pairs` | Per region and snapshot date: the chance that two teams land on two given seeds together, which the bracket matchups need. |
 | `region_standings_archive` | Append-only copy of every write to `region_standings`, for measuring published odds against results (see [docs/architecture/CALIBRATION_DATA.md](CALIBRATION_DATA.md)). |
-| `team_logos` | Per-school logo asset history (primary, secondary, tertiary lines), mirroring `helmet_designs`. Each logo has a `program` (`athletics`, the school-wide mark, or one program: `football`, `baseball`, `softball`, `mens_basketball`, `womens_basketball`, `soccer`, `volleyball`) and a `treatment` (`standard`, for light backgrounds, or `inverse`, for dark ones), the uniform archive's lists as lowercase codes. The site and the `schools.logo_*` cache use athletics/standard logos only, and one logo per (school, program, treatment, type) can be marked primary. |
+| `team_logos` | Per-school logo asset history (primary, secondary, tertiary lines), mirroring `helmet_designs`. Each logo has a `program` (`athletics`, the school-wide mark, or one program: `football`, `baseball`, `softball`, `mens_basketball`, `womens_basketball`, `soccer`, `volleyball`) and a `treatment` (`standard`, for light backgrounds, or `inverse`, for dark ones), the uniform archive's lists as lowercase codes. The site and the `schools.logo_*` cache use athletics/standard logos only, and one logo per (school, program, treatment, type) can be marked primary. A logo from the uniform archive has its `archive_key` and the archive's image (`archive_image`). |
 | `playoff_formats` | Bracket template per class/season: size, number of regions, rounds. |
 | `playoff_format_slots` | First-round matchup slots. Adjacent pairs implicitly define the bracket tree for round-2 and beyond. |
 | `championship_venues` | One row per season/class recording which location hosts (or hosted) that class's championship game, and when it starts (`kickoff`, when known). Independent of `games` — can be set before that season's Championship Game rows exist; an explicit `games.location_id` wins over this table when both are present. |
 | `recompute_requests` | One row per season with approved score or date corrections not yet worked into the snapshots: the earliest date they change (`from_date`) and when the last one was approved (`requested_at`). Written on approval, read and cleared by the `recompute-after-corrections` flow. |
-| `submissions` | User-submitted corrections and new assets (logos, helmet designs, colors, GPS coordinates, scores, feedback). Rows enter the queue with `status='pending'` and are approved or rejected by a moderator via the moderation API. Approved submissions are auto-applied to the live tables (except helmet submissions, which require manual mockup creation). Has an optional `user_id` FK for linking submissions to registered users. |
+| `submissions` | User-submitted corrections and new assets (logos, helmet designs, colors, GPS coordinates, scores, feedback). Rows enter the queue with `status='pending'` and are approved or rejected by a moderator via the moderation API. Approved submissions are auto-applied to the live tables (except helmet submissions, which require manual mockup creation). The uniform archive's designs wait here too, with no user: `archive_helmet_new` (added when approved with its details) and `archive_helmet_gone` (kept with our own copy, or removed). Has an optional `user_id` FK for linking submissions to registered users. |
 | `users` | Registered user accounts with role (`user`/`moderator`/`owner`), profile fields (display name, phone, hometown), and a favorite team FK. Identity is managed by Auth0; `auth0_id` stores the Auth0 `sub` claim. Rows are lazy-provisioned on first authenticated request. |
 | `feature_flags` | Each feature flag's state (`off`/`owner`/`on`), set by the owner on `/moderate`, with when and by whom (`updated_by`). Only flags declared in `backend/helpers/feature_flags.py` count: a declared flag with no row is off, and a row for a flag no longer declared is ignored. |
 | `user_followed_teams` | Many-to-many join between users and the schools they follow. |
@@ -105,6 +105,8 @@ erDiagram
         int source_submission_id FK
         timestamptz created_at
         timestamptz updated_at
+        text archive_key
+        text archive_image
     }
     helmet_designs {
         int id PK
@@ -122,6 +124,7 @@ erDiagram
         text notes
         boolean is_primary
         timestamptz created_at
+        text archive_key
     }
     helmet_shells {
         text shell PK
@@ -140,6 +143,8 @@ erDiagram
         text image_left
         text image_right
         timestamptz created_at
+        text archive_left
+        text archive_right
     }
     school_seasons {
         text school PK,FK

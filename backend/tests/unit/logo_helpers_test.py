@@ -56,6 +56,8 @@ def _row(
         source_submission_id,
         created_at,
         updated_at,
+        None,  # archive_key
+        None,  # archive_image
     )
 
 
@@ -156,7 +158,7 @@ class TestSyncLogoCache:
 
 def test_logo_field_cols_matches_team_logo_model_field_count():
     """A guard against LOGO_FIELD_COLS drifting out of sync with TeamLogoModel."""
-    assert len(LOGO_FIELD_COLS) == 14
+    assert len(LOGO_FIELD_COLS) == 16
 
 
 def test_program_and_treatment_lists_agree_everywhere():

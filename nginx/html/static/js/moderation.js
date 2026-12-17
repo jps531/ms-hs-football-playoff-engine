@@ -2,6 +2,7 @@
 // submission's card. moderate.js does the fetching and wiring.
 
 import { escapeHtml as esc, gameDate } from "./format.js";
+import { input } from "./moderate-schools.js";
 
 export const STATUSES = [
   { value: "pending", label: "Pending" },
@@ -20,6 +21,8 @@ const TYPE_LABELS = {
   helmet: "Helmet",
   helmet_assignment: "Helmet worn",
   location: "Location",
+  archive_helmet_new: "New helmet from the uniform archive",
+  archive_helmet_gone: "Helmet gone from the uniform archive",
 };
 const CATEGORY_LABELS = { score: "Score report", odds: "Odds or scenarios", other: "Feedback" };
 
@@ -50,6 +53,8 @@ export function decisionLabels(type) {
   if (type === "score" || type === "date") return { approve: "Apply correction", reject: "Reject" };
   if (type === "feedback") return { approve: "Mark handled", reject: "Dismiss" };
   if (type === "logo") return { approve: "Accept", reject: "Reject" };
+  if (type === "archive_helmet_new") return { approve: "Add it to the site", reject: "Leave it out" };
+  if (type === "archive_helmet_gone") return { approve: "Keep it, with our own copy", reject: "Remove it from the site" };
   return { approve: "Approve", reject: "Reject" };
 }
 
@@ -197,8 +202,105 @@ function contextHtml(item) {
   return lines.map((l) => `<p class="mod-card__meta">${l}</p>`).join("");
 }
 
+// ------------------------------------------------------------ the uniform archive's designs
+
+const ARCHIVE_FINISHES = ["", "Gloss", "Matte", "Metallic", "Chrome", "Satin"];
+const SHELL_NAMES = { leather: "Leather", plastic: "Plastic", double_bar: "Double Bar", classic: "Classic", speed: "Speed", speedflex: "Speedflex" };
+
+/** "Speed, Speedflex": a design's shells by name. */
+export function shellNames(shells) {
+  return (shells ?? []).map((s) => SHELL_NAMES[s.shell] ?? s.shell).join(", ");
+}
+
+/** The date a dropped design's drawings stop loading: 90 days after the sync found it gone. */
+export function goneUntil(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  d.setUTCDate(d.getUTCDate() + 90);
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+/** The newest shell's drawings, facing right then left, from the archive (or, once kept, from the engine). */
+function archiveArt(item) {
+  const shells = item.payload?.shells ?? [];
+  const s = shells[shells.length - 1];
+  const base = item.image_base ?? "";
+  const img = (path, side) => (path && /^(engine|archive)\//.test(path)
+    ? `<img src="${esc(`${base}/${path}`)}96.webp" alt="Facing ${side}" width="96" height="82" loading="lazy">` : "");
+  return s ? `<div class="mod-art">${img(s.right, "right")}${img(s.left, "left")}</div>` : "";
+}
+
+function archiveHtml(item) {
+  const p = item.payload ?? {};
+  const what = `<p class="mod-card__about">${esc(item.school ?? "")} · ${esc(p.design ?? "")} · ${esc(shellNames(p.shells))}</p>`;
+  if (item.type === "archive_helmet_new") {
+    const note = item.status === "pending" ? `<p class="mod-card__meta muted">It isn’t on the site until you save its details.</p>` : "";
+    return `${what}${archiveArt(item)}${note}`;
+  }
+  const seasons = p.year_first_worn ? ` · on the site for ${esc(p.year_first_worn)}${p.year_last_worn === p.year_first_worn ? ""
+    : p.year_last_worn ? ` to ${esc(p.year_last_worn)}` : " on"}` : "";
+  const note = item.status === "pending"
+    ? `<p class="mod-card__meta muted">The archive no longer lists it. Its drawings stop loading once the archive deletes them, from about ${esc(goneUntil(item.submitted_at))}.</p>`
+    : "";
+  return `${what.replace("</p>", `${seasons}</p>`)}${archiveArt(item)}${note}`;
+}
+
+function archiveDecisionHtml(item) {
+  const labels = decisionLabels(item.type);
+  const p = item.payload ?? {};
+  if (item.type === "archive_helmet_gone") {
+    return `<form class="mod-decide" data-decide="${item.id}" data-archive="gone">
+      <div class="mod-decide__actions">
+        <button type="submit" class="fb-submit" name="decision" value="keep">${labels.approve}</button>
+        <button type="submit" class="mod-reject" name="decision" value="remove">${labels.reject}</button>
+      </div>
+      <p class="fb-status" role="status" aria-live="polite"></p>
+    </form>`;
+  }
+  return `<form class="mod-decide fb-form ms-form" data-decide="${item.id}" data-archive="new">
+      ${input("year_first_worn", "First season worn", "season", p.year ?? "")}${input("year_last_worn", "Last season worn", "season", "")}
+      <label class="fb-field"><span>Finish</span><select name="finish">${ARCHIVE_FINISHES.map((f) => `<option value="${f}">${f || "Not known"}</option>`).join("")}</select></label>
+      <label class="ms-check ms-wide"><input type="checkbox" name="is_primary"> Primary</label>
+      <p class="ms-src ms-wide">Leave the last season empty while it’s still worn. Saving it ends ${esc(item.school ?? "the school")}’s previous ${esc(p.color ?? "")} design the season before, if that one has no last season.</p>
+      <div class="mod-decide__actions ms-wide">
+        <button type="submit" class="fb-submit" name="decision" value="approve">${labels.approve}</button>
+        <button type="submit" class="mod-reject" name="decision" value="reject">${labels.reject}</button>
+      </div>
+      <p class="fb-status ms-wide" role="status" aria-live="polite"></p>
+    </form>`;
+}
+
+/**
+ * What a decision form sends: ``{decision: "approve"|"reject", body}``. A queue item from the uniform archive
+ * sends its details (a new design's seasons, finish and default; whether to keep a dropped one); any other
+ * sends its note. *button* is the submit button's value.
+ */
+export function decisionRequest(form, button) {
+  const kind = form.dataset.archive;
+  if (kind === "gone") return { decision: "approve", body: { keep: button === "keep" } };
+  const decision = button === "approve" ? "approve" : "reject";
+  if (kind === "new") {
+    if (decision === "reject") return { decision, body: {} };
+    const year = (name) => {
+      const v = String(form.elements[name]?.value ?? "").trim();
+      return v === "" ? null : Number(v);
+    };
+    return {
+      decision,
+      body: {
+        year_first_worn: year("year_first_worn"),
+        year_last_worn: year("year_last_worn"),
+        finish: form.elements.finish?.value || null,
+        is_primary: Boolean(form.elements.is_primary?.checked),
+      },
+    };
+  }
+  return { decision, body: { notes: form.querySelector("textarea")?.value.trim() || null } };
+}
+
 function decisionHtml(item) {
   if (!canReject(item)) return "";
+  if (item.type === "archive_helmet_new" || item.type === "archive_helmet_gone") return archiveDecisionHtml(item);
   const labels = decisionLabels(item.type);
   const approve = canApprove(item)
     ? `<button type="submit" class="fb-submit" name="decision" value="approve">${labels.approve}</button>`
@@ -226,7 +328,8 @@ function reviewedHtml(item) {
 export function itemHtml(item, now = Date.now()) {
   const body = item.type === "score" ? scoreHtml(item)
     : item.type === "date" ? dateHtml(item)
-      : item.type === "feedback" ? feedbackHtml(item) : payloadHtml(item);
+      : item.type === "feedback" ? feedbackHtml(item)
+        : item.type.startsWith("archive_helmet") ? archiveHtml(item) : payloadHtml(item);
   const submitted = new Date(item.submitted_at);
   return `<article class="mod-card" id="submission-${item.id}" data-id="${item.id}" aria-labelledby="submission-${item.id}-title">
     <header class="mod-card__head">

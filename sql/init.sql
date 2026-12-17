@@ -47,11 +47,14 @@ CREATE TABLE IF NOT EXISTS helmet_designs (
   tags            TEXT[],                    -- queryable metadata tags
   notes           TEXT,                      -- free-text catch-all
   is_primary      BOOLEAN NOT NULL DEFAULT FALSE, -- default display design for the seasons it covers
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  archive_key     TEXT                       -- the uniform archive's key, when it comes from there
 );
 
 CREATE INDEX IF NOT EXISTS idx_helmet_designs_school
   ON helmet_designs (school);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_helmet_designs_archive_key ON helmet_designs (archive_key);
 
 -- is_primary is per season: at most one primary design covers each of a school's
 -- seasons, which the admin API keeps so (it clears the school's other primaries
@@ -109,6 +112,8 @@ CREATE TABLE IF NOT EXISTS helmet_design_shells (
   image_left   TEXT,
   image_right  TEXT,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  archive_left  TEXT,                       -- the uniform archive's drawings, kept current by its sync
+  archive_right TEXT,
   PRIMARY KEY (design_id, shell)
 );
 
@@ -173,8 +178,12 @@ CREATE TABLE IF NOT EXISTS team_logos (
   source_submission_id  INTEGER,                   -- provenance, nullable; FK added below submissions
                                                      -- (submissions is defined later in this file)
   created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  archive_key           TEXT,                      -- the uniform archive's key, when it comes from there
+  archive_image         TEXT                       -- the archive's image, kept current by its sync
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_team_logos_archive_key ON team_logos (archive_key);
 
 CREATE INDEX IF NOT EXISTS idx_team_logos_school_mark
   ON team_logos (school, program, treatment, logo_type, year_start, year_end);
@@ -808,7 +817,8 @@ CREATE TABLE IF NOT EXISTS recompute_requests (
 -- ---------------------------------------------------------------------------
 
 CREATE TYPE submission_type AS ENUM (
-    'logo', 'helmet', 'colors', 'location', 'score', 'feedback', 'helmet_assignment', 'date'
+    'logo', 'helmet', 'colors', 'location', 'score', 'feedback', 'helmet_assignment', 'date',
+    'archive_helmet_new', 'archive_helmet_gone'
 );
 
 -- 'accepted_pending_asset' is a terminal-ish state between pending and
@@ -972,6 +982,15 @@ COMMENT ON COLUMN helmet_design_shells.image_left IS
   'The drawing facing left: an R2 prefix (engine/... or archive/...).';
 COMMENT ON COLUMN helmet_design_shells.image_right IS
   'The drawing facing right: an R2 prefix (engine/... or archive/...).';
+COMMENT ON COLUMN helmet_designs.archive_key IS
+  'The uniform archive''s key for this design (e.g. Raleigh/2017 Maroon), when it comes from the archive; '
+  'NULL for the engine''s own. backend.helpers.uniform_archive keeps its shells'' archive paths current.';
+COMMENT ON COLUMN helmet_design_shells.archive_left IS
+  'The uniform archive''s drawing facing left (an archive/... prefix), kept current by the archive sync; '
+  'NULL when the archive has none. image_left shows it unless a moderator uploaded our own.';
+COMMENT ON COLUMN helmet_design_shells.archive_right IS
+  'The uniform archive''s drawing facing right (an archive/... prefix), kept current by the archive sync; '
+  'NULL when the archive has none. image_right shows it unless a moderator uploaded our own.';
 
 
 -- team_logos
@@ -1021,6 +1040,12 @@ COMMENT ON COLUMN team_logos.has_keyline IS
   'is on the re-cut backlog (GET /admin/logos/needs-recut); an inverse logo often has none on purpose.';
 COMMENT ON COLUMN team_logos.notes IS
   'Free-text catch-all (e.g. "wordmark variant", "pre-consolidation").';
+COMMENT ON COLUMN team_logos.archive_key IS
+  'The uniform archive''s key for this logo (e.g. Raleigh/Athletics Primary/standard), when it comes from '
+  'the archive; NULL for the engine''s own.';
+COMMENT ON COLUMN team_logos.archive_image IS
+  'The uniform archive''s image for this logo (an archive/... prefix), kept current by the archive sync. '
+  'image_url shows it unless a moderator uploaded our own.';
 COMMENT ON COLUMN team_logos.source_submission_id IS
   'FK to submissions(id). Set when this row was created from an accepted logo '
   'submission via POST /admin/logos with from_submission_id — closes the loop from '
@@ -1433,8 +1458,9 @@ COMMENT ON TABLE submissions IS
 COMMENT ON COLUMN submissions.id IS
   'Auto-incrementing surrogate key.';
 COMMENT ON COLUMN submissions.type IS
-  'Discriminator. One of: logo, helmet, colors, location, score, feedback, helmet_assignment. '
-  'Determines the shape of the payload column and the apply-on-approve logic.';
+  'Discriminator. One of: logo, helmet, colors, location, score, feedback, helmet_assignment, date, '
+  'archive_helmet_new, archive_helmet_gone. Determines the shape of the payload column and the '
+  'apply-on-approve logic.';
 COMMENT ON COLUMN submissions.status IS
   'Moderation state. Starts as pending; transitions via '
   'POST /api/v1/moderation/submissions/{id}/approve|reject. approve() sets status via '
@@ -1458,7 +1484,11 @@ COMMENT ON COLUMN submissions.payload IS
   'score: {date, points_for, points_against}. '
   'feedback: {subject, message}. '
   'helmet_assignment: {date, helmet_design_id} — which design the school (school column) wore '
-  '                    in the game on date.';
+  '                    in the game on date. '
+  'archive_helmet_new: {archive_key, design, year, color, shells: [{shell, left, right}]} — a design the '
+  '                    uniform archive added (left/right are its archive/... prefixes). '
+  'archive_helmet_gone: {archive_key, helmet_design_id, design, year_first_worn, year_last_worn, shells} — '
+  '                     a linked design the archive no longer lists, as it was then.';
 COMMENT ON COLUMN submissions.moderator_notes IS
   'Optional annotation written by the moderator at review time. '
   'Used for rejection reasons or internal notes on approved submissions.';

@@ -84,6 +84,8 @@ def _logo_row(
         None,
         datetime(2026, 1, 1),
         datetime(2026, 1, 1),
+        None,  # archive_key
+        None,  # archive_image
     )
 
 

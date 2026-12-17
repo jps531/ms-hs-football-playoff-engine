@@ -21,11 +21,13 @@ from __future__ import annotations
 from PIL import Image
 
 from backend.helpers.marks import (  # noqa: F401 (re-exported: the images import them from here too)
+    ON_DARK,
     THEMES,
     Theme,
     _curve,
     helmet,
     helmet_art,
+    outlined,
     team_icon,
     trophy,
 )
@@ -502,6 +504,8 @@ def _under_final(
     if champion:
         cup = trophy(TROPHY_H)
         art = _champion_art(results, paint.teams)
+        if art is not None and t.pale_edge == ON_DARK:
+            art = outlined(art)
         card_top = cy - paint.h / 2
         cup_top = card_top - 32 - cup.height
         if art is not None:  # the champion's helmet over the card, the trophy over the helmet

@@ -64,6 +64,7 @@ from backend.helpers.api_helpers import (
     current_season,
     default_classes_for_season,
 )
+from backend.helpers.archive_moderation import CLEAR_OVERLAPPING_PRIMARY, use_archive_again
 from backend.helpers.color_variants import _build_blob, recompute_color_variants
 from backend.helpers.image_helpers import HelmetShell, delete_r2, image_base_url
 from backend.helpers.logo_helpers import TEAM_LOGOS_SELECT, build_logo_from_row, sync_logo_cache
@@ -824,19 +825,9 @@ async def clear_location_override(location_id: int, field: str) -> None:
 # Helmet design CRUD
 # ---------------------------------------------------------------------------
 
-# "Primary" is per season: when design %s is primary, every other primary design of its school
-# that covers any of the same seasons stops being primary. Designs for other seasons keep theirs.
-CLEAR_OVERLAPPING_PRIMARY_HELMETS = """
-UPDATE helmet_designs o SET is_primary = FALSE
-FROM helmet_designs d
-WHERE d.id = %s AND d.is_primary
-  AND o.school = d.school AND o.id != d.id AND o.is_primary
-  AND EXISTS (
-    SELECT 1 FROM generate_series(1900, 2200) AS s(season)
-    WHERE helmet_covers_season(o.years_worn, o.year_first_worn, o.year_last_worn, s.season)
-      AND helmet_covers_season(d.years_worn, d.year_first_worn, d.year_last_worn, s.season)
-  )
-"""
+# "Primary" is per season: when a design is primary, every other primary design of its school that covers any
+# of the same seasons stops being primary (shared with the moderation queue's archive designs).
+CLEAR_OVERLAPPING_PRIMARY_HELMETS = CLEAR_OVERLAPPING_PRIMARY
 
 
 @router.post(
@@ -969,6 +960,20 @@ async def delete_helmet_design_shell(design_id: int, shell: HelmetShell) -> None
         raise HTTPException(status_code=404, detail=f"Helmet design {design_id} has no {shell} shell")
     await _delete_engine_images([p for p in row if p])
     _log.info("admin: removed shell %s from helmet_design id=%s", shell, design_id)
+
+
+@router.post("/helmets/{design_id}/shells/{shell}/archive", responses=_404)
+async def use_archive_shell(design_id: int, shell: HelmetShell) -> HelmetDesignModel:
+    """Show the uniform archive's drawings on *design_id*'s *shell* again, in place of the ones uploaded here
+    (which are deleted). 404 when the shell has no drawing from the archive."""
+    async with get_conn() as conn:
+        await require_helmet_design_exists(conn, design_id)
+        ours = await use_archive_again(conn, design_id, shell)
+        detail_row = await (await conn.execute(_HELMET_SELECT, (design_id,))).fetchone()
+    assert detail_row is not None
+    await _delete_engine_images(ours)
+    _log.info("admin: helmet_design id=%s shell %s back on the archive's drawings", design_id, shell)
+    return build_helmet_from_row(detail_row)
 
 
 # ---------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 import { clientConfig } from "./config.js";
 import { completeSignIn, forgetToken, logoutUrl, signIn, storedToken } from "./auth.js";
 import { escapeHtml as esc } from "./format.js";
-import { STATUSES, flagsHtml, flagsSummary, itemHtml, typeFilters } from "./moderation.js";
+import { STATUSES, decisionRequest, flagsHtml, flagsSummary, itemHtml, typeFilters } from "./moderation.js";
 import { schoolsTab } from "./moderate-schools.js";
 import { gamesTab, overridesTab, venuesTab } from "./moderate-tabs.js";
 
@@ -284,16 +284,16 @@ async function setFlag(input) {
   }
 }
 
-async function decide(form, decision) {
+async function decide(form, button) {
   const id = Number(form.dataset.decide);
   const status = form.querySelector(".fb-status");
   const buttons = form.querySelectorAll("button");
-  const notes = form.querySelector("textarea").value.trim() || null;
+  const { decision, body } = decisionRequest(form, button);
   buttons.forEach((b) => (b.disabled = true));
   status.classList.remove("is-error");
   status.textContent = decision === "approve" ? "Applying…" : "Saving…";
   try {
-    const res = await api(`/moderation/submissions/${id}/${decision}`, { method: "POST", body: { notes } });
+    const res = await api(`/moderation/submissions/${id}/${decision}`, { method: "POST", body });
     if (!res.ok) {
       const detail = (await res.json().catch(() => null))?.detail;
       // The API says what went wrong ("Submission 7 has already been approved", "Oxford already has
@@ -355,7 +355,7 @@ root.addEventListener("submit", (e) => {
   const form = e.target.closest("[data-decide]");
   if (!form) return;
   e.preventDefault();
-  decide(form, e.submitter?.value === "approve" ? "approve" : "reject");
+  decide(form, e.submitter?.value ?? "reject");
 });
 
 // ------------------------------------------------------------ boot

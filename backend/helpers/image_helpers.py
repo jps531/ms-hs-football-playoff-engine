@@ -250,6 +250,25 @@ def store_image(local_path: str, key_base: str) -> str:
     return prefix
 
 
+def copy_r2(prefix: str, key_base: str) -> str:
+    """Copy the image under R2 *prefix* (its original and sizes, as the uniform archive stores them too) to
+    ``{key_base}/{hash}/``, server side, and return the new prefix. *hash* is the first 8 hex characters of the
+    one in *prefix*, as a new upload's would be. Used to keep our own copy of a drawing the archive dropped."""
+    hash8 = prefix.rstrip("/").rsplit("/", 1)[-1][:8]
+    new = f"{key_base}/{hash8}/"
+    client, bucket = _r2()
+    for name in ("original.png", *(f"{n}.webp" for n in IMAGE_SIZES)):
+        client.copy_object(
+            Bucket=bucket,
+            Key=new + name,
+            CopySource={"Bucket": bucket, "Key": prefix + name},
+            CacheControl=_IMMUTABLE,
+            ContentType="image/png" if name.endswith(".png") else "image/webp",
+            MetadataDirective="REPLACE",
+        )
+    return new
+
+
 def store_original(local_path: str, key_base: str) -> str:
     """Store the file at *local_path* as it is, at ``{key_base}/original{ext}``, and return that key."""
     ext = os.path.splitext(local_path)[1].lower() or ".png"
