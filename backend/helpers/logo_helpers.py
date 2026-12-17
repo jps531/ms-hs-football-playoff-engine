@@ -40,6 +40,8 @@ LOGO_FIELD_COLS = (
     "source_submission_id",
     "created_at",
     "updated_at",
+    "archive_key",
+    "archive_image",
 )
 
 TEAM_LOGOS_SELECT = f"SELECT {', '.join(LOGO_FIELD_COLS)} FROM team_logos"

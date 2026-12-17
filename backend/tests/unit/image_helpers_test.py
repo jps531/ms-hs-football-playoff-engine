@@ -76,6 +76,11 @@ class FakeS3:
             raise RuntimeError("r2 down")
         self.objects[Key] = {"Bucket": Bucket, "Body": Body, "ContentType": ContentType, "CacheControl": CacheControl}
 
+    def copy_object(self, Bucket, Key, CopySource, CacheControl, ContentType, MetadataDirective):  # noqa: N803
+        """Copy one object within the bucket, with new headers."""
+        body = self.objects[CopySource["Key"]]["Body"]
+        self.objects[Key] = {"Bucket": Bucket, "Body": body, "ContentType": ContentType, "CacheControl": CacheControl}
+
     def list_objects_v2(self, Bucket, Prefix):  # noqa: N803
         """The objects under *Prefix*."""
         if self.fail:
@@ -548,3 +553,17 @@ class TestCheckUpload:
         with pytest.raises(HTTPException) as err:
             asyncio.run(check_upload(self._file(contents, content_type)))
         assert err.value.status_code == 422
+
+
+def test_copy_r2_copies_every_size_to_an_engine_prefix_with_the_same_hash(s3):
+    """A dropped archive drawing is kept by copying its files, server side, to engine/; the hash carries over."""
+    src = "archive/marks/football/raleigh/helmets_left/2017_maroon/852b9527/"
+    names = ("original.png", "96.webp", "160.webp", "192.webp", "320.webp", "512.webp")
+    for name in names:
+        s3.objects[src + name] = {"Body": name.encode()}
+    new = image_helpers.copy_r2(src, "engine/helmets/33/speed/left")
+    assert new == "engine/helmets/33/speed/left/852b9527/"
+    assert all(s3.objects[new + n]["Body"] == n.encode() for n in names)
+    assert s3.objects[new + "original.png"]["ContentType"] == "image/png"
+    assert s3.objects[new + "96.webp"]["ContentType"] == "image/webp"
+    assert "immutable" in s3.objects[new + "96.webp"]["CacheControl"]

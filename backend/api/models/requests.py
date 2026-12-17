@@ -501,9 +501,16 @@ class SubmitFeedbackRequest(BaseModel):
 
 
 class ModerationDecisionRequest(BaseModel):
-    """Optional body for a moderator approve/reject action."""
+    """Optional body for a moderator approve/reject action. Approving a design from the uniform archive takes
+    more: an ``archive_helmet_new`` the seasons it was worn (``years_worn``, required), the seasons it's the
+    default (``primary_years``) and its finish; an ``archive_helmet_gone`` whether to keep it with our own copy of
+    its drawings (``keep: true``) or remove it."""
 
     notes: str | None = None
+    years_worn: list[YearsWornRangeInput] | None = None
+    primary_years: list[YearsWornRangeInput] | None = None
+    finish: str | None = Field(default=None, max_length=40)
+    keep: bool | None = None
 
 
 class SetFeatureFlagRequest(BaseModel):

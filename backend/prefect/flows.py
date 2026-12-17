@@ -7,6 +7,7 @@ from prefect.client.schemas.schedules import CronSchedule
 
 from backend.prefect.ahsfhs_schedule_pipeline import ahsfhs_schedule_data_flow
 from backend.prefect.ahsfhs_score_probe_pipeline import ahsfhs_score_probe_flow
+from backend.prefect.archive_sync_pipeline import archive_sync_flow
 from backend.prefect.daily_update_pipeline import daily_update_flow
 from backend.prefect.misshsaa_school_pipeline import misshsaa_school_data_flow
 from backend.prefect.nces_school_pipeline import nces_school_data_flow
@@ -25,6 +26,8 @@ from backend.prefect.submission_digest_pipeline import submission_digest_flow
 _SCHEDULE_TIMEZONE = "America/Chicago"
 # The daily update's start (the pages say "each morning at 9:00 Central"; copy_settings_test checks them).
 DAILY_UPDATE_HOUR = 9
+# The uniform archive's helmets and logos: before the daily update, whose share images then draw them.
+ARCHIVE_SYNC_HOUR = 8
 # The moderators' email: after the daily update (submission_digest_pipeline waits for it if it's running).
 DIGEST_HOUR = 10
 
@@ -72,6 +75,12 @@ async def main():
         await submission_digest_flow.to_deployment(
             "submission-digest",
             schedule=CronSchedule(cron=f"0 {DIGEST_HOUR} * * *", timezone=_SCHEDULE_TIMEZONE),
+        ),
+        # The uniform archive's designs and logos: the drawings it updated, and what it added or dropped
+        # (waiting in the moderation queue). Also by hand: python -m backend.tools.archive_sync --dry-run.
+        await archive_sync_flow.to_deployment(
+            "archive-sync",
+            schedule=CronSchedule(cron=f"0 {ARCHIVE_SYNC_HOUR} * * *", timezone=_SCHEDULE_TIMEZONE),
         ),
     )
 

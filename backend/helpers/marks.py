@@ -20,7 +20,7 @@ from functools import cache
 from pathlib import Path
 
 import requests
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from backend.helpers.color_contrast import contrast_ratio
 from backend.helpers.image_helpers import ENGINE_USER_AGENT, sized_file
@@ -238,13 +238,27 @@ def helmet_art(url: str, size: int, height: int | None = None) -> Image.Image | 
     return out
 
 
+# A pale helmet's edge on a dark background (the dark theme's pale_edge): there, helmet artwork is outlined in
+# it too, as the site does in dark mode (app.css), so a black or maroon helmet doesn't disappear.
+ON_DARK = "#FFFFFF"
+
+
+def outlined(art: Image.Image, color: str = ON_DARK) -> Image.Image:
+    """*art* with a *color* outline traced around what's drawn (its transparent edge), about 1px in 64."""
+    width = max(1, round(min(art.size) / 64))
+    edge = Image.new("RGBA", art.size, color)
+    edge.putalpha(art.getchannel("A").filter(ImageFilter.MaxFilter(2 * width + 1)))
+    edge.alpha_composite(art)
+    return edge
+
+
 def facing_helmet(team: dict | None, width: int, height: int, facing: str, pale_edge: str) -> Image.Image | None:
     """*team*'s helmet facing *facing* ("right" or "left"), fit inside *width* by *height* (RGBA), as a game's
     pop-up draws its two teams (components.js's ``matchupHelmets``): its artwork for that side, else a
     helmet in its colors turned that way; None when it has neither (draw its initials)."""
     url = (team or {}).get(f"helmet_{facing}_url")
     if url and (art := helmet_art(url, width, height)) is not None:
-        return art
+        return outlined(art) if pale_edge == ON_DARK else art
     colors = team_colors(team)
     if not colors:
         return None
@@ -265,7 +279,7 @@ def team_icon(team: dict | None, size: int, pale_edge: str) -> Image.Image | Non
     it has neither (draw its initials)."""
     url = (team or {}).get("helmet_url")
     if url and (art := helmet_art(url, size)) is not None:
-        return art
+        return outlined(art) if pale_edge == ON_DARK else art
     colors = team_colors(team)
     return helmet(colors[0], colors[1], size, pale_edge) if colors else None
 

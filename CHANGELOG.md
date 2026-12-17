@@ -5,6 +5,21 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.61.0
+
+- **Helmets from the uniform archive:** the site's helmet drawings and logos now come from the uniform archive
+  and are kept up to date from it each morning. Its first run adds 199 helmet designs for 82 schools that had
+  none, with the seasons, finishes and defaults the owner reviewed; the 54 designs already on the site become the
+  archive's own drawings, which look the same. The archive's 55 logos for schools here are added to the API.
+- **New and dropped designs wait on /moderate:** a design the archive adds waits in the queue until a moderator
+  gives it its seasons, finish and default; one it drops waits there to be kept with our own copy or removed, and
+  the owner is emailed the day it's found. On a school's page, the archive's designs are marked, and a moderator
+  can upload our own drawing for a shell, or go back to the archive's.
+- **Helmets stand out in dark mode:** helmet drawings get a thin white outline in dark mode, on the site and in
+  the dark share images, so a black or maroon helmet no longer disappears into the page.
+- **API:** helmet designs and logos carry `archive_key`, a design's shells `archive_left` and `archive_right`, and
+  a logo `archive_image`.
+
 ## 1.60.0
 
 - **A helmet's seasons, worn and as the default, on /moderate:** a helmet design can now be worn in separate

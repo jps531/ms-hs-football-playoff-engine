@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  shellSource,
   defaultTag, parseSeasons, seasonsBody, seasonsLabel, seasonsWorn,
   HELMET_SHELLS, LOGO_PROGRAMS, LOOK_FIELDS, SCHOOL_FIELDS, effectiveLook, finderMeta, helmetRow, imageUrl, invalid, logoRow, lookRow, newHelmetForm, newLogoForm, overrideChanges,
   programName, schoolHtml, spanLabel, withOverride,
@@ -166,6 +167,28 @@ test("a new helmet starts on Speedflex; a design with every shell offers none to
   const all = { ...RALEIGH_2017, shells: HELMET_SHELLS.map(([shell]) => ({ shell, image_left: null, image_right: "r" })) };
   assert.doesNotMatch(helmetRow(all, "", "helmet-33"), /name="new_shell"/);
   assert.deepEqual(HELMET_SHELLS.map(([c]) => c), ["leather", "plastic", "double_bar", "classic", "speed", "speedflex"]);
+});
+
+test("a design from the uniform archive is tagged; its shells say where their drawings come from", () => {
+  const archive = { shell: "speed", image_left: "archive/l/", image_right: "archive/r/", archive_left: "archive/l/", archive_right: "archive/r/" };
+  const ours = { shell: "speedflex", image_left: "archive/l2/", image_right: "engine/helmets/33/speedflex/right/aaaa0004/", archive_left: "archive/l2/", archive_right: "archive/r2/" };
+  const own = { shell: "classic", image_left: "engine/l/", image_right: "engine/r/" };
+  assert.equal(shellSource(archive), "archive");
+  assert.equal(shellSource(ours), "ours");
+  assert.equal(shellSource(own), "engine");
+  assert.equal(shellSource({ shell: "speed", image_left: null, image_right: "archive/r/", archive_left: null, archive_right: "archive/r/" }), "archive");
+  const design = { ...RALEIGH_2017, archive_key: "Raleigh/2017 Maroon", shells: [archive, ours] };
+  assert.match(helmetRow(design, "https://images.unisdatabase.com", null), /<span class="ms-tag">uniform archive<\/span>/);
+  assert.doesNotMatch(helmetRow(RALEIGH_2017, "https://images.unisdatabase.com", null), /uniform archive/);
+  const form = helmetRow(design, "https://images.unisdatabase.com", "helmet-33");
+  assert.match(form, /Speed<\/span><br><span class="ms-src">From the uniform archive<\/span>/);
+  assert.match(form, /Uploading our own drawing replaces the archive’s for this shell/);
+  assert.doesNotMatch(form, /data-delete-shell="33\/speed"/); // the archive's next update would bring it back
+  assert.match(form, /Speedflex<\/span> <span class="ms-tag ms-tag--override">override<\/span>/);
+  assert.match(form, /data-archive-shell="33\/speedflex">Use the archive’s again<\/button>/);
+  assert.match(form, /name="shell_speed_right"/);
+  assert.match(form, /name="shell_speedflex_left"/);
+  assert.match(helmetRow({ ...RALEIGH_2017, shells: [own] }, "", "helmet-33"), /data-delete-shell="33\/classic"/);
 });
 
 test("seasons are read and written as spans", () => {

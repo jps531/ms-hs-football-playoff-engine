@@ -209,6 +209,9 @@ class HelmetShellImagesModel(BaseModel):
     shell: str
     image_left: str | None = None
     image_right: str | None = None
+    # The uniform archive's drawings, for a design from it: the image is ours where it differs.
+    archive_left: str | None = None
+    archive_right: str | None = None
 
 
 class HelmetShellModel(BaseModel):
@@ -242,6 +245,7 @@ class HelmetDesignModel(BaseModel):
     # The seasons it's the school's default helmet (spans, as years_worn); a secondary in its other seasons.
     primary_years: list[YearsWornRange] | None = None
     created_at: datetime
+    archive_key: str | None = None  # the uniform archive's key, for a design from it
 
 
 class HelmetStatsModel(BaseModel):
@@ -302,6 +306,9 @@ class TeamLogoModel(BaseModel):
     source_submission_id: int | None = None
     created_at: datetime
     updated_at: datetime
+    # The uniform archive's key and image, for a logo from it: the image is ours where image_url differs.
+    archive_key: str | None = None
+    archive_image: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1362,6 +1369,8 @@ class ModerationQueueItem(SubmissionDetail):
     """A submission as the moderation page shows it: the full payload, plus the game a score would change."""
 
     current_game: CurrentGameScore | None = None
+    # For a design from the uniform archive: where its drawings' paths are served from.
+    image_base: str | None = None
 
 
 class ModerationQueue(BaseModel):

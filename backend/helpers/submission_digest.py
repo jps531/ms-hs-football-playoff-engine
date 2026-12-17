@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 CATEGORY_LABELS = {"score": "Score report", "odds": "Odds or scenarios", "other": "Feedback"}
@@ -22,7 +22,15 @@ TYPE_LABELS = {
     "helmet": "Helmet",
     "helmet_assignment": "Helmet worn",
     "location": "Location",
+    "archive_helmet_new": "New helmet from the uniform archive",
+    "archive_helmet_gone": "Helmet gone from the uniform archive",
 }
+# Plurals that aren't the label plus "s".
+PLURALS = {
+    "archive_helmet_new": "new helmets from the uniform archive",
+    "archive_helmet_gone": "helmets gone from the uniform archive",
+}
+SHELL_NAMES = {"double_bar": "Double Bar"}
 MESSAGE_PREVIEW = 280
 MAX_LISTED = 50  # a long backlog lists this many; the page has the rest
 
@@ -126,6 +134,20 @@ def summary(item: DigestItem) -> str:
         return line + (f". Source: {_clip(p['note'], 160)}" if p.get("note") else "")
     if item.type == "feedback":
         return f"{about(item)}: {_clip(p.get('message') or '')}".removeprefix(": ")
+    if item.type in ("archive_helmet_new", "archive_helmet_gone"):
+        shells = ", ".join(
+            SHELL_NAMES.get(s.get("shell"), str(s.get("shell")).capitalize()) for s in p.get("shells") or []
+        )
+        line = f"{item.school}, {p.get('design')}" + (f" ({shells})" if shells else "")
+        if item.type == "archive_helmet_new":
+            return line + ": not on the site until its details are added"
+        first, last = p.get("year_first_worn"), p.get("year_last_worn")
+        if first:
+            line += f", on the site for {first}" + ("" if last == first else f" to {last}" if last else " on")
+        if item.submitted_at is not None:
+            until = item.submitted_at + timedelta(days=90)
+            line += f": its drawings stop loading from about {until:%b} {until.day}, {until.year}"
+        return line
     return f"{item.school or 'No school'}"
 
 
@@ -151,11 +173,12 @@ def _breakdown(items: list[DigestItem]) -> str:
     """'3 score corrections, 1 feedback, 1 logo needing an asset'."""
     counts: dict[tuple[str, bool], int] = {}
     for item in items:
-        key = (TYPE_LABELS.get(item.type, item.type).lower(), item.status == "accepted_pending_asset")
+        key = (item.type, item.status == "accepted_pending_asset")
         counts[key] = counts.get(key, 0) + 1
     parts = []
-    for (label, needs_asset), n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
-        noun = label if n == 1 or label == "feedback" else f"{label}s"
+    for (stype, needs_asset), n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        label = TYPE_LABELS.get(stype, stype).lower()
+        noun = label if n == 1 or label == "feedback" else PLURALS.get(stype, f"{label}s")
         parts.append(f"{n} {noun}{' needing an asset' if needs_asset else ''}")
     return ", ".join(parts)
 

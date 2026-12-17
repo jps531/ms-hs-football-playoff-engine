@@ -58,14 +58,15 @@ from backend.api.routers.meta import (
     _SEASON_LOOK_JOIN,
     _row_to_team_model,
 )
-from backend.helpers import helmet_seasons
 from backend.helpers.api_helpers import (
     HELMET_DESIGNS_SELECT,
     build_helmet_from_row,
     current_season,
     default_classes_for_season,
 )
+from backend.helpers.archive_moderation import use_archive_again
 from backend.helpers.color_variants import _build_blob, recompute_color_variants
+from backend.helpers.helmet_defaults import checked_seasons, take_default_seasons
 from backend.helpers.image_helpers import HelmetShell, delete_r2, image_base_url
 from backend.helpers.logo_helpers import TEAM_LOGOS_SELECT, build_logo_from_row, sync_logo_cache
 from backend.helpers.query_helpers import (
@@ -825,48 +826,6 @@ async def clear_location_override(location_id: int, field: str) -> None:
 # Helmet design CRUD
 # ---------------------------------------------------------------------------
 
-def checked_seasons(
-    year_first_worn: int, year_last_worn: int | None, years_worn: list | None, primary_years: list | None
-) -> tuple[int, int | None, list | None, list | None]:
-    """A design's seasons as stored: ``(year_first_worn, year_last_worn, years_worn, primary_years)``. Spans set
-    the first and last season; one span is stored as those alone. 422 when spans are out of order or overlap,
-    the last season is before the first, or a default season isn't a season it's worn."""
-    for spans, what in ((years_worn, "Seasons worn"), (primary_years, "Default in")):
-        problem = helmet_seasons.span_problem(spans)
-        if problem:
-            raise HTTPException(status_code=422, detail=f"{what}: {problem}")
-    if years_worn:
-        year_first_worn, year_last_worn = helmet_seasons.bounds(years_worn)
-    elif year_last_worn is not None and year_last_worn < year_first_worn:
-        raise HTTPException(status_code=422, detail="The last season worn is before the first")
-    worn = helmet_seasons.worn_spans(year_first_worn, year_last_worn, years_worn)
-    if not helmet_seasons.within(primary_years, worn):
-        raise HTTPException(status_code=422, detail="Default in has seasons it isn't worn")
-    spans = worn if len(worn) > 1 else None
-    default = helmet_seasons.subtract(primary_years, []) if primary_years else None
-    return year_first_worn, year_last_worn, spans, default
-
-
-async def take_default_seasons(conn, design_id: int) -> None:
-    """One default per season: the seasons *design_id* is the default in stop being any of its school's other
-    designs' default seasons. Their other default seasons stay."""
-    row = await (
-        await conn.execute("SELECT school, primary_years FROM helmet_designs WHERE id = %s", (design_id,))
-    ).fetchone()
-    if row is None or not row[1]:
-        return
-    others = await conn.execute(
-        "SELECT id, primary_years FROM helmet_designs WHERE school = %s AND id != %s AND primary_years IS NOT NULL",
-        (row[0], design_id),
-    )
-    for other_id, spans in [r async for r in others]:
-        if helmet_seasons.overlaps(spans, row[1]):
-            left = helmet_seasons.subtract(spans, row[1])
-            await conn.execute(
-                "UPDATE helmet_designs SET primary_years = %s WHERE id = %s",
-                (Json(left) if left else None, other_id),
-            )
-
 
 @router.post(
     "/helmets",
@@ -1019,6 +978,20 @@ async def delete_helmet_design_shell(design_id: int, shell: HelmetShell) -> None
         raise HTTPException(status_code=404, detail=f"Helmet design {design_id} has no {shell} shell")
     await _delete_engine_images([p for p in row if p])
     _log.info("admin: removed shell %s from helmet_design id=%s", shell, design_id)
+
+
+@router.post("/helmets/{design_id}/shells/{shell}/archive", responses=_404)
+async def use_archive_shell(design_id: int, shell: HelmetShell) -> HelmetDesignModel:
+    """Show the uniform archive's drawings on *design_id*'s *shell* again, in place of the ones uploaded here
+    (which are deleted). 404 when the shell has no drawing from the archive."""
+    async with get_conn() as conn:
+        await require_helmet_design_exists(conn, design_id)
+        ours = await use_archive_again(conn, design_id, shell)
+        detail_row = await (await conn.execute(_HELMET_SELECT, (design_id,))).fetchone()
+    assert detail_row is not None
+    await _delete_engine_images(ours)
+    _log.info("admin: helmet_design id=%s shell %s back on the archive's drawings", design_id, shell)
+    return build_helmet_from_row(detail_row)
 
 
 # ---------------------------------------------------------------------------

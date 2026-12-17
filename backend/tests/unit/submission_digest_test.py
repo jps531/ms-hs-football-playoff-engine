@@ -444,3 +444,26 @@ class TestClosingReports:
         assert "SET status = 'rejected', reviewed_at = NOW(), moderator_notes = %s" in sql
         assert "WHERE id = %s AND status = 'pending'" in sql
         assert params == (pipeline.closing_note(rows[0]), 7)
+
+
+def test_the_uniform_archives_designs_read_plainly():
+    """A new design says it isn't on the site yet; a dropped one when its drawings stop loading; both count in the
+    breakdown in their own plural."""
+    shells = [{"shell": "speed"}, {"shell": "speedflex"}]
+    new = DigestItem(1, "archive_helmet_new", "pending", "Taylorsville", {"design": "2027 Gold", "shells": shells[1:]})
+    gone = DigestItem(2, "archive_helmet_gone", "pending", "Raleigh",
+                      {"design": "2017 Maroon", "shells": shells, "year_first_worn": 2017, "year_last_worn": 2019},
+                      submitted_at=datetime(2026, 12, 17, 13, tzinfo=UTC))  # fmt: skip
+    assert type_label(new) == "New helmet from the uniform archive"
+    assert summary(new) == "Taylorsville, 2027 Gold (Speedflex): not on the site until its details are added"
+    assert summary(gone) == (
+        "Raleigh, 2017 Maroon (Speed, Speedflex), on the site for 2017 to 2019: its drawings stop loading from about"
+        " Mar 17, 2027"
+    )
+    open_ended = DigestItem(
+        3, "archive_helmet_gone", "pending", "Raleigh", {"design": "2026 White", "year_first_worn": 2026}
+    )
+    assert summary(open_ended) == "Raleigh, 2026 White, on the site for 2026 on"
+    digest = build_digest([new, DigestItem(4, "archive_helmet_new", "pending", "Bay", {"design": "2027 Gold"}), gone],
+                          "https://mshsfootball.com", datetime(2026, 12, 18, tzinfo=UTC))  # fmt: skip
+    assert "2 new helmets from the uniform archive, 1 helmet gone from the uniform archive" in digest.text

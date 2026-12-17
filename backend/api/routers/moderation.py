@@ -21,9 +21,17 @@ from backend.api.models.responses import (
     SubmissionDetail,
     SubmissionSummary,
 )
+from backend.helpers.archive_moderation import (
+    add_new_design,
+    check_new_seasons,
+    delete_engine_images,
+    keep_with_own_copy,
+    payload_json,
+    remove_design,
+)
 from backend.helpers.color_contrast import compute_color_variants
 from backend.helpers.color_variants import split_secondary_hexes
-from backend.helpers.image_helpers import delete_images
+from backend.helpers.image_helpers import delete_images, image_base_url
 from backend.helpers.submission_helpers import (
     apply_submission,
     build_submission_summary,
@@ -119,7 +127,8 @@ def _row_to_queue_item(row: tuple) -> ModerationQueueItem:
         game = CurrentGameScore(
             opponent=row[10], location=row[11], points_for=row[12], points_against=row[13], result=row[14], date=row[15]
         )
-    return ModerationQueueItem(**detail.model_dump(), current_game=game)
+    image_base = image_base_url() if detail.type.startswith("archive_") else None
+    return ModerationQueueItem(**detail.model_dump(), current_game=game, image_base=image_base)
 
 
 @router.get("/queue")
@@ -238,7 +247,12 @@ async def approve_submission(
     ``resolve_approval_status`` — logo submissions move to
     ``accepted_pending_asset`` rather than ``approved``, since approving a
     reference doesn't publish an asset.
+
+    A design from the uniform archive is applied here: ``archive_helmet_new`` adds it with the body's seasons
+    worn (``years_worn``, required), default seasons and finish; ``archive_helmet_gone`` keeps it with our own copy of its
+    drawings (``keep: true``) or removes it (``keep: false``).
     """
+    removed_images: list[str] = []  # a removed design's images, deleted once committed
     async with get_conn() as conn:
         row = await (
             await conn.execute(
@@ -254,21 +268,49 @@ async def approve_submission(
         if row[2] != "pending":
             raise HTTPException(status_code=409, detail=f"Submission {submission_id} has already been {row[2]}")
 
-        await apply_submission(conn, row)
+        design_id = row[8]
+        if row[1] == "archive_helmet_new":
+            check_new_seasons(body.years_worn)
+            design_id = await add_new_design(
+                conn,
+                row[3],
+                payload_json(row[6]),
+                [s.model_dump() for s in body.years_worn],
+                [s.model_dump() for s in body.primary_years] if body.primary_years else None,
+                body.finish,
+            )
+        elif row[1] == "archive_helmet_gone":
+            if body.keep is None:
+                raise HTTPException(status_code=422, detail="Say whether to keep the design (keep) or remove it")
+            gone_id = payload_json(row[6]).get("helmet_design_id")
+            exists = (
+                gone_id is not None
+                and await (await conn.execute("SELECT 1 FROM helmet_designs WHERE id = %s", (gone_id,))).fetchone()
+            )
+            if exists and body.keep:
+                await keep_with_own_copy(conn, gone_id)
+            elif exists:
+                removed_images = await remove_design(conn, gone_id)
+                design_id = None
+        else:
+            await apply_submission(conn, row)
 
         new_status = resolve_approval_status(row[1])
         updated = await (
             await conn.execute(
                 """
                 UPDATE submissions
-                   SET status = %s, reviewed_at = NOW(), moderator_notes = %s, updated_at = NOW()
+                   SET status = %s, reviewed_at = NOW(), moderator_notes = %s, updated_at = NOW(),
+                       helmet_design_id = %s
                  WHERE id = %s
                 RETURNING id, type, status, school, submitted_at, reviewed_at, payload, moderator_notes, helmet_design_id
                 """,
-                (new_status, body.notes, submission_id),
+                (new_status, body.notes, design_id, submission_id),
             )
         ).fetchone()
     assert updated is not None
+    if removed_images:
+        await delete_engine_images(removed_images)
     _log.info("moderation: user %s approved submission %s type=%s", moderator["db_id"], submission_id, row[1])
     return _row_to_detail(updated)
 

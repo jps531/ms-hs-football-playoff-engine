@@ -272,15 +272,18 @@ HELMET_FIELD_COLS = (
     "notes",
     "primary_years",
     "created_at",
+    "archive_key",
 )
 
 
 def helmet_shells_sql(alias: str) -> str:
-    """The SQL for design *alias*'s drawings, a JSON list ``[{shell, image_left, image_right}]``
+    """The SQL for design *alias*'s drawings, a JSON list ``[{shell, image_left, image_right, archive_left,
+    archive_right}]``
     oldest shell first (``[]`` when it has none): the ``shells`` column of HELMET_FIELD_COLS."""
     return (
         "(SELECT COALESCE(jsonb_agg(jsonb_build_object('shell', ds.shell, 'image_left', ds.image_left,"
-        " 'image_right', ds.image_right) ORDER BY hs.sort_order), '[]'::jsonb)"
+        " 'image_right', ds.image_right, 'archive_left', ds.archive_left, 'archive_right', ds.archive_right)"
+        " ORDER BY hs.sort_order), '[]'::jsonb)"
         " FROM helmet_design_shells ds JOIN helmet_shells hs ON hs.shell = ds.shell"
         f" WHERE ds.design_id = {alias}.id)"
     )

@@ -1235,6 +1235,7 @@ class TestBuildHelmetFromFields:
             "note",
             [{"start": 2020, "end": None}],
             _HELMET_CREATED_AT,
+            None,  # archive_key
         )
         result = build_helmet_from_fields(*fields)
         assert result is not None
@@ -1263,6 +1264,7 @@ class TestBuildHelmetFromFields:
             None,
             None,
             _HELMET_CREATED_AT,
+            None,  # archive_key
         )
         result = build_helmet_from_fields(*fields)
         assert result is not None
@@ -1308,7 +1310,7 @@ class TestHelmetShells:
         cols = helmet_select_columns("hd")
         assert "image_left," not in cols.replace("'image_left', ds.image_left", "")
         assert cols.startswith("hd.id, hd.school, hd.year_first_worn, hd.year_last_worn, hd.years_worn, (SELECT")
-        assert cols.endswith("hd.notes, hd.primary_years, hd.created_at")
+        assert cols.endswith("hd.notes, hd.primary_years, hd.created_at, hd.archive_key")
 
 
 class TestBuildHelmetFromRow:
@@ -1333,6 +1335,7 @@ class TestBuildHelmetFromRow:
             None,
             None,
             _HELMET_CREATED_AT,
+            None,  # archive_key
         )
         result = build_helmet_from_row(row)
         assert result.id == 3
@@ -1366,6 +1369,7 @@ class TestBuildHelmetStatsFields:
             None,
             None,
             _HELMET_CREATED_AT,
+            None,  # archive_key
         )
         result = build_helmet_stats_fields(*helmet_fields, 7, 6, 1, 0, 11)
         assert result["id"] == 7
@@ -1394,6 +1398,7 @@ class TestBuildHelmetStatsFields:
             None,
             None,
             _HELMET_CREATED_AT,
+            None,  # archive_key
         )
         result = build_helmet_stats_fields(*helmet_fields, 0, 0, 0, 0, 0)
         stats = result["stats"]
@@ -1518,6 +1523,7 @@ class TestBuildGameModels:
             None,
             None,
             _HELMET_CREATED_AT,
+            None,  # archive_key
         )
         row = _game_row("Alpha", "Beta", helmet_a=helmet_a)
         result = build_game_models([row], team_filter=None)
@@ -1545,6 +1551,7 @@ class TestBuildGameModels:
             None,
             None,
             _HELMET_CREATED_AT,
+            None,  # archive_key
         )
         helmet_alpha = (
             2,
@@ -1563,6 +1570,7 @@ class TestBuildGameModels:
             None,
             [{"start": 2020, "end": None}],
             _HELMET_CREATED_AT,
+            None,  # archive_key
         )
         row = _game_row("Zeta", "Alpha", helmet_a=helmet_zeta, helmet_b=helmet_alpha)
         result = build_game_models([row], team_filter=None)
