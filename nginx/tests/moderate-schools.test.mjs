@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  defaultTag, parseSeasons, seasonsBody, seasonsLabel, seasonsWorn,
   HELMET_SHELLS, LOGO_PROGRAMS, LOOK_FIELDS, SCHOOL_FIELDS, effectiveLook, finderMeta, helmetRow, imageUrl, invalid, logoRow, lookRow, newHelmetForm, newLogoForm, overrideChanges,
   programName, schoolHtml, spanLabel, withOverride,
 } from "../html/static/js/moderate-schools.js";
@@ -136,7 +137,7 @@ test("finderMeta: the region in the newest season, else the last season played",
 });
 
 const RALEIGH_2017 = {
-  id: 33, year_first_worn: 2017, year_last_worn: null, is_primary: true, color: "Maroon", finish: "Gloss", photo: null,
+  id: 33, year_first_worn: 2017, year_last_worn: null, primary_years: [{ start: 2017, end: null }], color: "Maroon", finish: "Gloss", photo: null,
   shells: [{ shell: "speed", image_left: "engine/helmets/33/speed/left/aaaa0001/", image_right: "engine/helmets/33/speed/right/aaaa0002/" },
     { shell: "speedflex", image_left: "engine/helmets/33/speedflex/left/aaaa0003/", image_right: "engine/helmets/33/speedflex/right/aaaa0004/" }],
 };
@@ -165,4 +166,45 @@ test("a new helmet starts on Speedflex; a design with every shell offers none to
   const all = { ...RALEIGH_2017, shells: HELMET_SHELLS.map(([shell]) => ({ shell, image_left: null, image_right: "r" })) };
   assert.doesNotMatch(helmetRow(all, "", "helmet-33"), /name="new_shell"/);
   assert.deepEqual(HELMET_SHELLS.map(([c]) => c), ["leather", "plastic", "double_bar", "classic", "speed", "speedflex"]);
+});
+
+test("seasons are read and written as spans", () => {
+  assert.deepEqual(parseSeasons("2009–2013, 2022–"), [{ start: 2009, end: 2013 }, { start: 2022, end: null }]);
+  assert.deepEqual(parseSeasons("2010, 2024"), [{ start: 2010, end: 2010 }, { start: 2024, end: 2024 }]);
+  assert.deepEqual(parseSeasons("2009-2013,2022 - 2026"), [{ start: 2009, end: 2013 }, { start: 2022, end: 2026 }]);
+  assert.deepEqual(parseSeasons(" "), []);
+  for (const bad of ["2013–2009", "2022–, 2024", "2010–2015, 2012", "2024, 2010", "twenty"]) assert.equal(parseSeasons(bad), null, bad);
+  assert.equal(seasonsLabel([{ start: 2009, end: 2013 }, { start: 2022, end: null }, ]), "2009–2013, 2022–");
+  assert.equal(seasonsLabel([{ start: 2010, end: 2010 }]), "2010");
+  assert.equal(invalid("seasons", ""), "Seasons like 2009–2013, 2022–");
+  assert.equal(invalid("seasons", "2009–2013"), "");
+  assert.equal(invalid("seasons-or-none", ""), "");
+  assert.equal(invalid("seasons-or-none", "2013–2009"), "Seasons like 2010, 2024, or empty");
+});
+
+test("a helmet design shows the seasons it's worn and the ones it's the default", () => {
+  const twice = { ...RALEIGH_2017, year_first_worn: 2009, year_last_worn: 2026,
+    years_worn: [{ start: 2009, end: 2013 }, { start: 2022, end: 2026 }], primary_years: [{ start: 2010, end: 2010 }, { start: 2024, end: 2024 }] };
+  assert.deepEqual(seasonsWorn(RALEIGH_2017), [{ start: 2017, end: null }]);
+  const row = helmetRow(twice, "", null);
+  assert.match(row, /<span class="ms-when">2009–2013, 2022–2026<\/span><span class="ms-tag">default 2010, 2024<\/span>/);
+  assert.match(defaultTag(RALEIGH_2017), />default</);
+  assert.equal(defaultTag({ ...RALEIGH_2017, primary_years: null }), "");
+  assert.doesNotMatch(row, /primary/);
+  const form = helmetRow(twice, "", "helmet-33");
+  assert.match(form, /<span>Seasons worn<\/span><input name="seasons_worn" type="text" value="2009–2013, 2022–2026" data-kind="seasons"/);
+  assert.match(form, /<span>Default in<\/span><input name="default_in" type="text" value="2010, 2024" data-kind="seasons-or-none" placeholder="Never"/);
+  assert.match(form, /a secondary in the rest/);
+  assert.doesNotMatch(form, /name="is_primary"|First season worn/);
+  assert.match(newHelmetForm(), /name="seasons_worn" type="text" value=""/);
+});
+
+test("what a helmet form sends for its seasons", () => {
+  const form = (worn, dflt) => ({ elements: { seasons_worn: { value: worn }, default_in: { value: dflt } } });
+  assert.deepEqual(seasonsBody(form("2009–2013, 2022–", "2010")), {
+    year_first_worn: 2009, year_last_worn: null, years_worn: [{ start: 2009, end: 2013 }, { start: 2022, end: null }],
+    primary_years: [{ start: 2010, end: 2010 }],
+  });
+  assert.equal(seasonsBody(form("2017–2019", "")).primary_years, null);
+  assert.equal(seasonsBody(form("2017–2019", "")).year_last_worn, 2019);
 });

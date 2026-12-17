@@ -5,6 +5,15 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.60.0
+
+- **A helmet's seasons, worn and as the default, on /moderate:** a helmet design can now be worn in separate
+  spans of seasons (2009–2013 and 2022–2026), and be the team's default helmet in some of them and a secondary in
+  the rest. /moderate's helmet form has "Seasons worn" and "Default in" in place of the first and last season and
+  the "Primary" box. Every helmet on the site keeps the seasons and default it had, so nothing looks different.
+- **API:** a helmet design's `is_primary` is replaced by `primary_years`, the seasons it's the default, as spans
+  like `years_worn`; `years_worn`'s last span can be open (`"end": null`).
+
 ## 1.59.3
 
 - **Images come only from Cloudflare R2:** the site no longer uses Cloudinary. Uploaded helmet and logo

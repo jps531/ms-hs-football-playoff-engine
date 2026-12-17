@@ -314,14 +314,18 @@ class PatchLocationRequest(BaseModel):
 
 
 class YearsWornRangeInput(BaseModel):
-    """A contiguous span of seasons a helmet design was worn."""
+    """A contiguous span of seasons: ``end`` None means still worn (only the last span)."""
 
-    start: int
-    end: int
+    start: int = Field(ge=1880, le=2100)
+    end: int | None = Field(default=None, ge=1880, le=2100)
 
 
 class CreateHelmetDesignRequest(BaseModel):
-    """Create a new helmet design record. Upload images separately via /images/helmets/{id}/{type}."""
+    """Create a new helmet design record. Upload images separately via /images/helmets/{id}/{type}.
+
+    The seasons it was worn are ``year_first_worn`` to ``year_last_worn``, or ``years_worn``'s spans (which then
+    set both). ``primary_years``: the seasons it's the school's default, within those; taken from the school's
+    other designs."""
 
     school: str
     year_first_worn: int
@@ -334,7 +338,7 @@ class CreateHelmetDesignRequest(BaseModel):
     stripe: str | None = None
     tags: list[str] = []
     notes: str | None = None
-    is_primary: bool = False
+    primary_years: list[YearsWornRangeInput] | None = None
     from_submission_id: int | None = None
 
 
@@ -351,7 +355,7 @@ class PatchHelmetDesignRequest(BaseModel):
     stripe: str | None = None
     tags: list[str] | None = None
     notes: str | None = None
-    is_primary: bool | None = None
+    primary_years: list[YearsWornRangeInput] | None = None
 
 
 class CreateTeamLogoRequest(BaseModel):

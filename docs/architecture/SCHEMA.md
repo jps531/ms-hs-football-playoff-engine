@@ -7,7 +7,7 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 | Table | Description |
 |-------|-------------|
 | `schools` | Static school identity: location (city, zip, lat/lon), mascot, colors, and logo image paths (`logo_primary`, `logo_secondary`, `logo_tertiary`, cached from `team_logos`). Never duplicated across seasons. |
-| `helmet_designs` | Per-school helmet design history. One row per distinct design; `year_first_worn`/`year_last_worn` span multiple seasons. Stores the image path of a real-life photo; its drawings are per shell, in `helmet_design_shells`. |
+| `helmet_designs` | Per-school helmet design history. One row per distinct design; `year_first_worn`/`year_last_worn` span multiple seasons, and `years_worn` lists its spans when it was worn in more than one (2009–2013, 2022–). `primary_years` lists the seasons it's the school's default, in the same form (a secondary in its other seasons); at most one design is the default in each of a school's seasons. Stores the image path of a real-life photo; its drawings are per shell, in `helmet_design_shells`. |
 | `helmet_shells` | Helmet shells (models), oldest first: `leather`, `plastic`, `double_bar`, `classic`, `speed`, `speedflex`, the uniform archive's keys. |
 | `helmet_shell_rules` | Which shell a season shows, per level. For `high_school`: Classic through 2008, Speed 2009–2018, Speedflex from 2019. `helmet_shell_for_season()` applies it: a design without a drawing in that shell shows the nearest shell it has, the earlier one on a tie. The uniform archive uses the same rule. |
 | `helmet_design_shells` | A design's drawings on one shell, facing left and right (image paths). One row per design and shell. |
@@ -120,8 +120,8 @@ erDiagram
         text stripe
         text tags
         text notes
-        boolean is_primary
         timestamptz created_at
+        jsonb primary_years
     }
     helmet_shells {
         text shell PK

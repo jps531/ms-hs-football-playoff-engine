@@ -45,7 +45,7 @@ def test_both_views_of_the_design_are_full_urls(monkeypatch):
 def test_resolved_helmet_join_matches_resolution_order():
     """The join resolves helmets in the documented order and prefers the right-side view."""
     join = meta._RESOLVED_HELMET_JOIN
-    assert "ORDER BY hd.is_primary DESC, hd.year_first_worn DESC" in join
+    assert "ORDER BY helmet_primary_in_season(hd.primary_years, ss.season) DESC, hd.year_first_worn DESC" in join
     assert "helmet_covers_season(" in join
     assert "COALESCE(sh.image_right, sh.image_left)" in join
     assert "sh.image_left AS helmet_left, sh.image_right AS helmet_right" in join

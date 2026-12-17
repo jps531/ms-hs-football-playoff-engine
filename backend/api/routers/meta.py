@@ -75,7 +75,7 @@ def _row_to_team_model(r) -> TeamModel:
 
 
 # The team's default helmet image for its season, resolved in the same order as
-# GET /teams/{team}/helmets/resolved (primary design covering the season, else
+# GET /teams/{team}/helmets/resolved (the design that's the default in the season, else
 # the most recently introduced one), drawn on the shell that season shows
 # (helmet_shell_for_season: the year rule, else the nearest shell the design has). Prefers the
 # right-side view, which faces toward a team name set to its right; falls back to the left-side
@@ -90,7 +90,7 @@ _RESOLVED_HELMET_JOIN: LiteralString = """
           ON sh.design_id = hd.id AND sh.shell = helmet_shell_for_season(hd.id, ss.season)
         WHERE hd.school = s.school
           AND helmet_covers_season(hd.years_worn, hd.year_first_worn, hd.year_last_worn, ss.season)
-        ORDER BY hd.is_primary DESC, hd.year_first_worn DESC
+        ORDER BY helmet_primary_in_season(hd.primary_years, ss.season) DESC, hd.year_first_worn DESC
         LIMIT 1
     ) h ON TRUE
 """
@@ -339,8 +339,8 @@ async def resolve_team_helmet(
 ) -> HelmetDesignModel | None:
     """Resolve the default helmet design to display for *team* in *season*.
 
-    Fallback order: the school's primary design covering *season*, else the
-    most recently introduced design covering *season*, else ``null``. "Covering
+    Fallback order: the school's default design in *season* (``primary_years``), else
+    the most recently introduced design covering *season*, else ``null``. "Covering
     *season*" respects non-contiguous wear (``years_worn``) via
     ``helmet_covers_season()`` when set, not just the year_first_worn/
     year_last_worn outer bound. Does not consider per-game assignments —
@@ -355,9 +355,9 @@ async def resolve_team_helmet(
         query = sql.SQL(
             HELMET_DESIGNS_SELECT
             + " WHERE school = %s AND helmet_covers_season(years_worn, year_first_worn, year_last_worn, %s)"
-            + " ORDER BY is_primary DESC, year_first_worn DESC LIMIT 1"
+            + " ORDER BY helmet_primary_in_season(primary_years, %s) DESC, year_first_worn DESC LIMIT 1"
         )
-        row = await (await conn.execute(query, (team, season))).fetchone()
+        row = await (await conn.execute(query, (team, season, season))).fetchone()
 
     return build_helmet_from_fields(*row) if row is not None else None
 

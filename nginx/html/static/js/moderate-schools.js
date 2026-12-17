@@ -51,6 +51,71 @@ export async function schoolFinder(form, api, onPick) {
 }
 
 /** "2015–2019", "Through 2019", "2020 on", "Every season": a span of seasons (null: open). */
+/**
+ * Seasons as people write them, as spans: "2009–2013, 2022–" → [{start: 2009, end: 2013}, {start: 2022, end: null}]
+ * (an end of null: still worn). A season alone is a one-season span. [] for nothing; null when it can't be read
+ * (a span ending before it starts, spans out of order or overlapping, or an open span that isn't the last).
+ */
+export function parseSeasons(text) {
+  const s = String(text ?? "").trim();
+  if (!s) return [];
+  const spans = [];
+  for (const part of s.split(/\s*,\s*/)) {
+    const m = part.match(/^(\d{4})\s*(?:([-–—])\s*(\d{4})?)?$/);
+    if (!m) return null;
+    const start = Number(m[1]);
+    const end = m[3] ? Number(m[3]) : m[2] ? null : start;
+    if (end != null && end < start) return null;
+    spans.push({ start, end });
+  }
+  for (let i = 1; i < spans.length; i++) {
+    if (spans[i - 1].end == null || spans[i - 1].end >= spans[i].start) return null;
+  }
+  return spans;
+}
+
+/** Spans as people write them: "2009–2013, 2022–"; a one-season span is its year. */
+export function seasonsLabel(spans) {
+  return (spans ?? []).map((s) => (s.end === s.start ? `${s.start}` : `${s.start}–${s.end ?? ""}`)).join(", ");
+}
+
+/** The seasons a helmet design was worn: its spans, else its first to last season. */
+export function seasonsWorn(helmet) {
+  return helmet.years_worn?.length ? helmet.years_worn : [{ start: helmet.year_first_worn, end: helmet.year_last_worn ?? null }];
+}
+
+/** A design's default-seasons tag: "default" when it's the default in every season it's worn, else which. */
+export function defaultTag(helmet) {
+  const dflt = seasonsLabel(helmet.primary_years);
+  if (!dflt) return "";
+  return `<span class="ms-tag">${dflt === seasonsLabel(seasonsWorn(helmet)) ? "default" : `default ${esc(dflt)}`}</span>`;
+}
+
+const SEASONS_HELP = "Seasons and spans, separated by commas: 2009–2013, 2022–2026, or 2025– while it’s still worn. "
+  + "Default in: the seasons it’s the team’s default helmet, which must be seasons it’s worn; a secondary in the rest. "
+  + "Empty when it’s never the default.";
+
+/** The Seasons worn and Default in fields (and their help), for a helmet form or the queue's archive card. */
+export function seasonsFields(worn, dflt) {
+  const field = (name, label, kind, value, placeholder) => `<label class="fb-field ms-wide"><span>${label}</span>`
+    + `<input name="${name}" type="text" value="${esc(value)}" data-kind="${kind}" placeholder="${placeholder}" autocomplete="off"></label>`;
+  return field("seasons_worn", "Seasons worn", "seasons", worn, "2009–2013, 2022–")
+    + field("default_in", "Default in", "seasons-or-none", dflt, "Never")
+    + `<p class="ms-src ms-wide">${SEASONS_HELP}</p>`;
+}
+
+/** What a helmet form's Seasons worn and Default in send: years_worn and its first and last season, primary_years. */
+export function seasonsBody(form) {
+  const worn = parseSeasons(form.elements.seasons_worn.value) ?? [];
+  const dflt = parseSeasons(form.elements.default_in.value) ?? [];
+  return {
+    year_first_worn: worn[0]?.start ?? null,
+    year_last_worn: worn.length ? worn[worn.length - 1].end : null,
+    years_worn: worn,
+    primary_years: dflt.length ? dflt : null,
+  };
+}
+
 export function spanLabel(first, last) {
   if (first == null && last == null) return "Every season";
   if (first == null) return `Through ${last}`;
@@ -123,6 +188,8 @@ export function invalid(kind, value) {
   if (kind === "region") return /^[1-8]$/.test(v) ? "" : "A region, 1 to 8";
   if (kind === "count") return v === "" || /^\d{1,3}$/.test(v) ? "" : "A whole number";
   if (kind === "required") return v ? "" : "Required";
+  if (kind === "seasons") return v && parseSeasons(v)?.length ? "" : "Seasons like 2009–2013, 2022–";
+  if (kind === "seasons-or-none") return parseSeasons(v) ? "" : "Seasons like 2010, 2024, or empty";
   return "";
 }
 
@@ -312,17 +379,16 @@ export function helmetRow(helmet, base, editing) {
   const path = newest?.image_right || newest?.image_left || helmet.photo;
   const img = path ? `<img class="ms-thumb" src="${esc(imageUrl(base, path))}" alt="" width="40" height="40" loading="lazy">` : `<span class="ms-thumb ms-thumb--none">No image</span>`;
   const what = [helmet.color, helmet.finish, helmet.logo, helmet.stripe].filter(Boolean).join(" · ");
-  const label = `<span><span class="ms-when">${esc(spanLabel(helmet.year_first_worn, helmet.year_last_worn))}</span>`
-    + `${helmet.is_primary ? `<span class="ms-tag">primary</span>` : ""}`
+  const label = `<span><span class="ms-when">${esc(seasonsLabel(seasonsWorn(helmet)))}</span>`
+    + defaultTag(helmet)
     + shells.map((sh) => `<span class="ms-tag">${esc(shellName(sh.shell).toLowerCase())}</span>`).join("")
     + `${what ? `<br><span class="ms-src">${esc(what)}</span>` : ""}</span>`;
   if (editing !== `helmet-${helmet.id}`) return `<div class="ms-look">${img}${label}<button type="button" class="mod-button" data-edit="helmet-${helmet.id}">Edit</button></div>`;
   return `<div class="ms-look ms-look--open">${img}<form class="fb-form ms-form" data-form="helmet" data-id="${helmet.id}">`
-    + input("year_first_worn", "First season worn", "year", helmet.year_first_worn ?? "") + input("year_last_worn", "Last season worn", "season", helmet.year_last_worn ?? "")
+    + seasonsFields(seasonsLabel(seasonsWorn(helmet)), seasonsLabel(helmet.primary_years))
     + input("color", "Color", "text", helmet.color ?? "") + input("finish", "Finish", "text", helmet.finish ?? "")
     + input("facemask_color", "Facemask", "text", helmet.facemask_color ?? "") + input("logo", "Logo", "text", helmet.logo ?? "")
     + input("stripe", "Stripe", "text", helmet.stripe ?? "") + input("notes", "Notes", "text", helmet.notes ?? "")
-    + `<label class="ms-check ms-wide"><input type="checkbox" name="is_primary"${helmet.is_primary ? " checked" : ""}> Primary</label>`
     + `<p class="ms-when ms-wide">Shells</p><p class="ms-src ms-wide">${SHELL_RULE}</p>`
     + shells.map((sh) => shellRow(helmet, sh, base)).join("")
     + addShellFields(shells.map((sh) => sh.shell), "Add a shell")
@@ -333,9 +399,8 @@ export function helmetRow(helmet, base, editing) {
 /** The form for a new helmet design. */
 export function newHelmetForm() {
   return `<div class="ms-look ms-look--open"><form class="fb-form ms-form" data-form="new-helmet">`
-    + input("year_first_worn", "First season worn", "year", "") + input("year_last_worn", "Last season worn", "season", "")
+    + seasonsFields("", "")
     + input("color", "Color", "text", "") + input("finish", "Finish", "text", "")
-    + `<label class="ms-check ms-wide"><input type="checkbox" name="is_primary"> Primary</label>`
     + `<p class="ms-src ms-wide">${SHELL_RULE}</p>`
     + addShellFields([], "Shell")
     + `<label class="fb-field ms-wide"><span>Photo</span><input type="file" name="image_photo" accept="image/*"></label>`
@@ -505,8 +570,7 @@ export function schoolsTab(root, { api, upload, start = null, onSchool = () => {
       const file = form.elements.image?.files?.[0];
       if (file) await json(await upload(`/images/team-logos/${logo.id}`, file));
     } else if (kind === "helmet" || kind === "new-helmet") {
-      const body = { year_first_worn: Number(v.year_first_worn), year_last_worn: year(v.year_last_worn), color: nullable(v.color),
-        finish: nullable(v.finish), is_primary: checked(form, "is_primary") };
+      const body = { ...seasonsBody(form), color: nullable(v.color), finish: nullable(v.finish) };
       if (kind === "helmet") Object.assign(body, { facemask_color: nullable(v.facemask_color), logo: nullable(v.logo), stripe: nullable(v.stripe), notes: nullable(v.notes) });
       const helmet = kind === "helmet"
         ? await json(await api(`/admin/helmets/${id}`, { method: "PATCH", body }))
