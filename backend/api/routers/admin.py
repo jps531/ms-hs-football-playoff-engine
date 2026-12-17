@@ -58,6 +58,7 @@ from backend.api.routers.meta import (
     _SEASON_LOOK_JOIN,
     _row_to_team_model,
 )
+from backend.helpers import helmet_seasons
 from backend.helpers.api_helpers import (
     HELMET_DESIGNS_SELECT,
     build_helmet_from_row,
@@ -824,19 +825,47 @@ async def clear_location_override(location_id: int, field: str) -> None:
 # Helmet design CRUD
 # ---------------------------------------------------------------------------
 
-# "Primary" is per season: when design %s is primary, every other primary design of its school
-# that covers any of the same seasons stops being primary. Designs for other seasons keep theirs.
-CLEAR_OVERLAPPING_PRIMARY_HELMETS = """
-UPDATE helmet_designs o SET is_primary = FALSE
-FROM helmet_designs d
-WHERE d.id = %s AND d.is_primary
-  AND o.school = d.school AND o.id != d.id AND o.is_primary
-  AND EXISTS (
-    SELECT 1 FROM generate_series(1900, 2200) AS s(season)
-    WHERE helmet_covers_season(o.years_worn, o.year_first_worn, o.year_last_worn, s.season)
-      AND helmet_covers_season(d.years_worn, d.year_first_worn, d.year_last_worn, s.season)
-  )
-"""
+def checked_seasons(
+    year_first_worn: int, year_last_worn: int | None, years_worn: list | None, primary_years: list | None
+) -> tuple[int, int | None, list | None, list | None]:
+    """A design's seasons as stored: ``(year_first_worn, year_last_worn, years_worn, primary_years)``. Spans set
+    the first and last season; one span is stored as those alone. 422 when spans are out of order or overlap,
+    the last season is before the first, or a default season isn't a season it's worn."""
+    for spans, what in ((years_worn, "Seasons worn"), (primary_years, "Default in")):
+        problem = helmet_seasons.span_problem(spans)
+        if problem:
+            raise HTTPException(status_code=422, detail=f"{what}: {problem}")
+    if years_worn:
+        year_first_worn, year_last_worn = helmet_seasons.bounds(years_worn)
+    elif year_last_worn is not None and year_last_worn < year_first_worn:
+        raise HTTPException(status_code=422, detail="The last season worn is before the first")
+    worn = helmet_seasons.worn_spans(year_first_worn, year_last_worn, years_worn)
+    if not helmet_seasons.within(primary_years, worn):
+        raise HTTPException(status_code=422, detail="Default in has seasons it isn't worn")
+    spans = worn if len(worn) > 1 else None
+    default = helmet_seasons.subtract(primary_years, []) if primary_years else None
+    return year_first_worn, year_last_worn, spans, default
+
+
+async def take_default_seasons(conn, design_id: int) -> None:
+    """One default per season: the seasons *design_id* is the default in stop being any of its school's other
+    designs' default seasons. Their other default seasons stay."""
+    row = await (
+        await conn.execute("SELECT school, primary_years FROM helmet_designs WHERE id = %s", (design_id,))
+    ).fetchone()
+    if row is None or not row[1]:
+        return
+    others = await conn.execute(
+        "SELECT id, primary_years FROM helmet_designs WHERE school = %s AND id != %s AND primary_years IS NOT NULL",
+        (row[0], design_id),
+    )
+    for other_id, spans in [r async for r in others]:
+        if helmet_seasons.overlaps(spans, row[1]):
+            left = helmet_seasons.subtract(spans, row[1])
+            await conn.execute(
+                "UPDATE helmet_designs SET primary_years = %s WHERE id = %s",
+                (Json(left) if left else None, other_id),
+            )
 
 
 @router.post(
@@ -867,23 +896,23 @@ async def create_helmet_design(body: CreateHelmetDesignRequest) -> HelmetDesignM
             ).fetchone()
             validate_submission_for_helmet_link(sub_row, body.from_submission_id)
 
-        years_worn_json = (
-            [{"start": r.start, "end": r.end} for r in body.years_worn] if body.years_worn is not None else None
+        first, last, years_worn, primary_years = checked_seasons(
+            body.year_first_worn, body.year_last_worn, body.years_worn, body.primary_years
         )
         id_row = await (
             await conn.execute(
                 """
             INSERT INTO helmet_designs
                 (school, year_first_worn, year_last_worn, years_worn,
-                 color, finish, facemask_color, logo, stripe, tags, notes, is_primary)
+                 color, finish, facemask_color, logo, stripe, tags, notes, primary_years)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
                 (
                     body.school,
-                    body.year_first_worn,
-                    body.year_last_worn,
-                    years_worn_json,
+                    first,
+                    last,
+                    Json(years_worn) if years_worn else None,
                     body.color,
                     body.finish,
                     body.facemask_color,
@@ -891,13 +920,12 @@ async def create_helmet_design(body: CreateHelmetDesignRequest) -> HelmetDesignM
                     body.stripe,
                     body.tags,
                     body.notes,
-                    body.is_primary,
+                    Json(primary_years) if primary_years else None,
                 ),
             )
         ).fetchone()
         assert id_row is not None
-        if body.is_primary:
-            await conn.execute(CLEAR_OVERLAPPING_PRIMARY_HELMETS, (id_row[0],))
+        await take_default_seasons(conn, id_row[0])
         if body.from_submission_id is not None:
             await conn.execute(
                 "UPDATE submissions SET helmet_design_id = %s, updated_at = NOW() WHERE id = %s",
@@ -919,12 +947,34 @@ async def patch_helmet_design(design_id: int, body: PatchHelmetDesignRequest) ->
     async with get_conn() as conn:
         await require_helmet_design_exists(conn, design_id)
 
+        seasons = {"year_first_worn", "year_last_worn", "years_worn", "primary_years"}
+        if update_data.keys() & seasons:
+            # The seasons are checked as a whole: what's sent, over what's stored.
+            current = await (
+                await conn.execute(
+                    "SELECT year_first_worn, year_last_worn, years_worn, primary_years FROM helmet_designs WHERE id = %s",
+                    (design_id,),
+                )
+            ).fetchone()
+            merged = dict(zip(("year_first_worn", "year_last_worn", "years_worn", "primary_years"), current))
+            if "years_worn" not in update_data and update_data.keys() & {"year_first_worn", "year_last_worn"}:
+                merged["years_worn"] = None  # a first or last season alone replaces the spans
+            merged.update({k: v for k, v in update_data.items() if k in seasons})
+            first, last, years_worn, primary_years = checked_seasons(
+                merged["year_first_worn"], merged["year_last_worn"], merged["years_worn"], merged["primary_years"]
+            )
+            update_data.update(
+                year_first_worn=first,
+                year_last_worn=last,
+                years_worn=Json(years_worn) if years_worn else None,
+                primary_years=Json(primary_years) if primary_years else None,
+            )
+
         set_clause = build_set_clause(update_data)
         update_query = sql.SQL("UPDATE helmet_designs SET {} WHERE id = %s").format(set_clause)
         await conn.execute(update_query, list(update_data.values()) + [design_id])
-        # A primary design (made one, or one whose seasons changed) is the only primary in its seasons.
-        if update_data.keys() & {"is_primary", "year_first_worn", "year_last_worn", "years_worn"}:
-            await conn.execute(CLEAR_OVERLAPPING_PRIMARY_HELMETS, (design_id,))
+        if update_data.keys() & seasons:
+            await take_default_seasons(conn, design_id)
         detail_row = await (await conn.execute(_HELMET_SELECT, (design_id,))).fetchone()
     assert detail_row is not None
     return build_helmet_from_row(detail_row)
