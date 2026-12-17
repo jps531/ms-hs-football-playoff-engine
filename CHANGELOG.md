@@ -5,6 +5,13 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.61.1
+
+- **Helmet records from the uniform archive load again:** the designs 1.61.0 added were stored without tags,
+  and the API's helmet records failed on them (`GET /helmets`, a school's helmets, and the helmet list on
+  /moderate for those schools). They now have no tags rather than a missing value, and a new design gets none by
+  default. The helmets on the site's pages weren't affected.
+
 ## 1.61.0
 
 - **Helmets from the uniform archive:** the site's helmet drawings and logos now come from the uniform archive

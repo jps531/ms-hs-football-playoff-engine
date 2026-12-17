@@ -4053,3 +4053,21 @@ class TestScenarioAlternativesAndOpenGroups:
 
         atoms = atoms_from_complete_scenarios([{**self._scenario(), "open_places": {"Seminary": [3]}}])
         assert set(atoms["Seminary"]) == {3} and set(atoms["Magee"]) == {2, 3}
+
+
+def test_a_helmet_design_stored_without_tags_has_none():
+    """NULL tags (the uniform archive's sync added designs without them) read as no tags, not an error."""
+    fields = dict.fromkeys(HELMET_FIELD_COLS)
+    fields.update(id=9, school="Amory", year_first_worn=1995, tags=None, shells=[], created_at=_HELMET_CREATED_AT)
+    assert build_helmet_from_fields(*(fields[c] for c in HELMET_FIELD_COLS)).tags == []
+
+
+def test_helmet_tags_default_to_none_in_the_schema():
+    """init.sql and the migration give tags an empty-list default, and the migration fills the NULLs."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    assert "tags            TEXT[] DEFAULT '{}'," in (root / "sql" / "init.sql").read_text()
+    migration = (root / "sql" / "migrations" / "0018_helmet_tags_default.sql").read_text()
+    assert "UPDATE helmet_designs SET tags = '{}' WHERE tags IS NULL;" in migration
+    assert "ALTER TABLE helmet_designs ALTER COLUMN tags SET DEFAULT '{}';" in migration
