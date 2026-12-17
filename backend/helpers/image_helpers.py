@@ -4,7 +4,7 @@ Uploads go to the R2 bucket shared with the uniform archive (jps531/uniform-data
 the archive writes ``archive/``, and the engine never writes or deletes there. A stored image is a key
 prefix ending in ``/`` (a moderator's drawing, photo or logo: ``original.png`` and smaller WebP copies under
 it) or a full key (a submission's reference image, kept as uploaded). Paths that start otherwise are older
-Cloudinary uploads, still served from Cloudinary until they're moved (scripts/move_images_to_r2.py).
+Cloudinary uploads, still served from Cloudinary until they're moved (backend.tools.move_images_to_r2).
 """
 
 import asyncio
