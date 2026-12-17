@@ -63,7 +63,11 @@ Key values to set:
   `archive/`; the engine writes and deletes only under `engine/`. Uploads answer 503 until these are set. After
   setting them and deploying, check them with
   `docker compose --env-file .env.local exec -T api python -m backend.tools.check_r2`, which writes a test
-  image, reads it back from `IMAGE_BASE_URL` and deletes it.
+  image, reads it back from `IMAGE_BASE_URL` and deletes it. Images uploaded before R2 are moved there with
+  `docker compose --env-file .env.local exec -T api python -m backend.tools.move_images_to_r2 --dry-run`
+  (lists them by table and changes nothing), then the same without `--dry-run`. It moves each one the way
+  a new upload is stored, one row at a time; a run that stops can be run again, and it moves only what's
+  left. It deletes nothing from Cloudinary. Run `share-assets` afterwards.
 - `AUTH0_DOMAIN` and `AUTH0_AUDIENCE` — from your Auth0 dashboard (same tenant as local dev)
 - `FRONTEND_ORIGIN=https://mshsfootball.com`
 
