@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS helmet_designs (
   facemask_color  TEXT,
   logo            TEXT,                      -- description, e.g. 'outlined script W'
   stripe          TEXT,                      -- description, e.g. 'single center stripe'
-  tags            TEXT[],                    -- queryable metadata tags
+  tags            TEXT[] DEFAULT '{}',       -- queryable metadata tags
   notes           TEXT,                      -- free-text catch-all
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   primary_years   JSONB,                     -- the seasons it's the school's default: [{start, end}]

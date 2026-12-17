@@ -4,7 +4,7 @@ from datetime import date, datetime
 from datetime import date as date_type
 from typing import Any, Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from backend.helpers.certainty import settle_pair
 
@@ -246,6 +246,12 @@ class HelmetDesignModel(BaseModel):
     primary_years: list[YearsWornRange] | None = None
     created_at: datetime
     archive_key: str | None = None  # the uniform archive's key, for a design from it
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _no_tags_is_empty(cls, v):
+        """A design stored without tags (NULL) has none."""
+        return [] if v is None else v
 
 
 class HelmetStatsModel(BaseModel):
