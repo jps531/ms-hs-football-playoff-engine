@@ -1233,7 +1233,7 @@ class TestBuildHelmetFromFields:
             None,
             [],
             "note",
-            True,
+            [{"start": 2020, "end": None}],
             _HELMET_CREATED_AT,
             None,  # archive_key
         )
@@ -1242,7 +1242,7 @@ class TestBuildHelmetFromFields:
         assert (result.id, result.school, result.year_first_worn) == (7, "Taylorsville", 2020)
         assert result.color == "Red"
         assert result.notes == "note"
-        assert result.is_primary is True
+        assert result.primary_years[0].start == 2020 and result.primary_years[0].end is None
         assert result.created_at == _HELMET_CREATED_AT
 
     def test_years_worn_coerced_from_dicts(self):
@@ -1262,7 +1262,7 @@ class TestBuildHelmetFromFields:
             None,
             [],
             None,
-            False,
+            None,
             _HELMET_CREATED_AT,
             None,  # archive_key
         )
@@ -1283,7 +1283,7 @@ class TestHelmetShells:
             school="Raleigh",
             year_first_worn=2017,
             tags=[],
-            is_primary=True,
+            primary_years=[{"start": 2017, "end": None}],
             created_at=_HELMET_CREATED_AT,
             shells=[
                 {"shell": "speed", "image_left": "l1", "image_right": "r1"},
@@ -1310,7 +1310,7 @@ class TestHelmetShells:
         cols = helmet_select_columns("hd")
         assert "image_left," not in cols.replace("'image_left', ds.image_left", "")
         assert cols.startswith("hd.id, hd.school, hd.year_first_worn, hd.year_last_worn, hd.years_worn, (SELECT")
-        assert cols.endswith("hd.notes, hd.is_primary, hd.created_at, hd.archive_key")
+        assert cols.endswith("hd.notes, hd.primary_years, hd.created_at, hd.archive_key")
 
 
 class TestBuildHelmetFromRow:
@@ -1333,7 +1333,7 @@ class TestBuildHelmetFromRow:
             None,
             [],
             None,
-            False,
+            None,
             _HELMET_CREATED_AT,
             None,  # archive_key
         )
@@ -1367,7 +1367,7 @@ class TestBuildHelmetStatsFields:
             None,
             [],
             None,
-            False,
+            None,
             _HELMET_CREATED_AT,
             None,  # archive_key
         )
@@ -1396,7 +1396,7 @@ class TestBuildHelmetStatsFields:
             None,
             [],
             None,
-            False,
+            None,
             _HELMET_CREATED_AT,
             None,  # archive_key
         )
@@ -1521,7 +1521,7 @@ class TestBuildGameModels:
             None,
             [],
             None,
-            False,
+            None,
             _HELMET_CREATED_AT,
             None,  # archive_key
         )
@@ -1530,7 +1530,7 @@ class TestBuildGameModels:
         assert result[0].helmet_a is not None
         assert result[0].helmet_a.id == 7
         assert result[0].helmet_a.color == "Red"
-        assert result[0].helmet_a.is_primary is False
+        assert result[0].helmet_a.primary_years is None
 
     def test_helmets_swapped_with_school_order(self):
         """When school/opponent are swapped for canonical order, helmets swap with them."""
@@ -1549,7 +1549,7 @@ class TestBuildGameModels:
             None,
             [],
             None,
-            False,
+            None,
             _HELMET_CREATED_AT,
             None,  # archive_key
         )
@@ -1568,7 +1568,7 @@ class TestBuildGameModels:
             None,
             [],
             None,
-            True,
+            [{"start": 2020, "end": None}],
             _HELMET_CREATED_AT,
             None,  # archive_key
         )
@@ -1579,8 +1579,8 @@ class TestBuildGameModels:
         # team_a is now Alpha, so helmet_a should be Alpha's helmet
         assert g.helmet_a.color == "Green"
         assert g.helmet_b.color == "Blue"
-        assert g.helmet_a.is_primary is True
-        assert g.helmet_b.is_primary is False
+        assert g.helmet_a.primary_years is not None
+        assert g.helmet_b.primary_years is None
 
 
 class TestBuildGameModelsProbabilities:

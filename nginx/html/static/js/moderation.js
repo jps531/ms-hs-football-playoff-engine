@@ -2,7 +2,7 @@
 // submission's card. moderate.js does the fetching and wiring.
 
 import { escapeHtml as esc, gameDate } from "./format.js";
-import { input } from "./moderate-schools.js";
+import { parseSeasons, seasonsFields } from "./moderate-schools.js";
 
 export const STATUSES = [
   { value: "pending", label: "Pending" },
@@ -258,10 +258,9 @@ function archiveDecisionHtml(item) {
     </form>`;
   }
   return `<form class="mod-decide fb-form ms-form" data-decide="${item.id}" data-archive="new">
-      ${input("year_first_worn", "First season worn", "season", p.year ?? "")}${input("year_last_worn", "Last season worn", "season", "")}
+      ${seasonsFields(p.year ? `${p.year}–` : "", "")}
       <label class="fb-field"><span>Finish</span><select name="finish">${ARCHIVE_FINISHES.map((f) => `<option value="${f}">${f || "Not known"}</option>`).join("")}</select></label>
-      <label class="ms-check ms-wide"><input type="checkbox" name="is_primary"> Primary</label>
-      <p class="ms-src ms-wide">Leave the last season empty while it’s still worn. Saving it ends ${esc(item.school ?? "the school")}’s previous ${esc(p.color ?? "")} design the season before, if that one has no last season.</p>
+      <p class="ms-src ms-wide">Saving it ends ${esc(item.school ?? "the school")}’s previous ${esc(p.color ?? "")} design the season before, if that one is still worn.</p>
       <div class="mod-decide__actions ms-wide">
         <button type="submit" class="fb-submit" name="decision" value="approve">${labels.approve}</button>
         <button type="submit" class="mod-reject" name="decision" value="reject">${labels.reject}</button>
@@ -271,9 +270,10 @@ function archiveDecisionHtml(item) {
 }
 
 /**
- * What a decision form sends: ``{decision: "approve"|"reject", body}``. A queue item from the uniform archive
- * sends its details (a new design's seasons, finish and default; whether to keep a dropped one); any other
- * sends its note. *button* is the submit button's value.
+ * What a decision form sends: ``{decision: "approve"|"reject", body}``, or ``{decision, error}`` when a new
+ * design's seasons can't be read. A queue item from the uniform archive sends its details (a new design's
+ * seasons worn, default seasons and finish; whether to keep a dropped one); any other sends its note.
+ * *button* is the submit button's value.
  */
 export function decisionRequest(form, button) {
   const kind = form.dataset.archive;
@@ -281,18 +281,13 @@ export function decisionRequest(form, button) {
   const decision = button === "approve" ? "approve" : "reject";
   if (kind === "new") {
     if (decision === "reject") return { decision, body: {} };
-    const year = (name) => {
-      const v = String(form.elements[name]?.value ?? "").trim();
-      return v === "" ? null : Number(v);
-    };
+    const worn = parseSeasons(form.elements.seasons_worn?.value);
+    const dflt = parseSeasons(form.elements.default_in?.value);
+    if (!worn?.length) return { decision, error: "Seasons worn: seasons like 2009–2013, 2022–" };
+    if (!dflt) return { decision, error: "Default in: seasons like 2010, 2024, or empty" };
     return {
       decision,
-      body: {
-        year_first_worn: year("year_first_worn"),
-        year_last_worn: year("year_last_worn"),
-        finish: form.elements.finish?.value || null,
-        is_primary: Boolean(form.elements.is_primary?.checked),
-      },
+      body: { years_worn: worn, primary_years: dflt.length ? dflt : null, finish: form.elements.finish?.value || null },
     };
   }
   return { decision, body: { notes: form.querySelector("textarea")?.value.trim() || null } };

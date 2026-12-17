@@ -31,6 +31,7 @@ from typing import Any
 
 import requests
 
+from backend.helpers.helmet_defaults import checked_seasons
 from backend.helpers.image_helpers import ENGINE_USER_AGENT, SITE_LOGO_PROGRAM, SITE_LOGO_TREATMENT, image_base_url
 
 EXPORT_PATH = "archive/export/v1/football.json"
@@ -175,8 +176,16 @@ def parse_logos(export: dict[str, Any]) -> list[ArchiveLogo]:
 
 
 def load_reviewed(path: Path = REVIEWED) -> dict[str, dict[str, Any]]:
-    """The owner's reviewed answers, by archive key: ``{first, last, finish, primary, omit}``."""
+    """The owner's reviewed answers, by archive key: ``{years_worn, primary_years, finish, omit}``, the seasons as
+    spans (``[{start, end}]``, an end of None: still worn)."""
     return json.loads(path.read_text()) if path.exists() else {}
+
+
+def answer_seasons(answer: dict) -> tuple[int, int | None, str | None, str | None]:
+    """A reviewed answer's seasons as stored: ``(year_first_worn, year_last_worn, years_worn, primary_years)``,
+    the spans as JSON (None when one span says it, or there are none). Checked as the admin API checks them."""
+    first, last, spans, dflt = checked_seasons(0, None, answer["years_worn"], answer.get("primary_years"))
+    return first, last, json.dumps(spans) if spans else None, json.dumps(dflt) if dflt else None
 
 
 def path_hash(path: str | None) -> str | None:
@@ -314,15 +323,9 @@ def _link_design(cur, d: ArchiveDesign, answer: dict | None, report: SyncReport)
             cur.execute("UPDATE helmet_designs SET archive_key = %s WHERE id = %s", (d.key, design_id))
             if answer and not answer.get("omit"):
                 cur.execute(
-                    "UPDATE helmet_designs SET year_first_worn = %s, year_last_worn = %s, finish = %s,"
-                    " is_primary = %s WHERE id = %s",
-                    (
-                        answer["first"],
-                        answer["last"],
-                        answer.get("finish") or None,
-                        bool(answer.get("primary")),
-                        design_id,
-                    ),
+                    "UPDATE helmet_designs SET year_first_worn = %s, year_last_worn = %s, years_worn = %s,"
+                    " primary_years = %s, finish = %s WHERE id = %s",
+                    (*answer_seasons(answer), answer.get("finish") or None, design_id),
                 )
             report.linked.append(d.key)
             return design_id
@@ -330,21 +333,14 @@ def _link_design(cur, d: ArchiveDesign, answer: dict | None, report: SyncReport)
 
 
 def add_design(cur, school: str, key: str, color: str, shells, answer: dict) -> int:
-    """Add the archive's design *key* for *school* with the seasons, finish and default in *answer*
-    (``first``, ``last``, ``finish``, ``primary``), and its *shells* (ArchiveShell, or the queue payload's
-    ``{shell, left, right}`` dicts). Returns its id."""
+    """Add the archive's design *key* for *school* with the seasons worn, default seasons and finish in *answer*
+    (a reviewed answer), and its *shells* (ArchiveShell, or the queue payload's ``{shell, left, right}`` dicts).
+    Returns its id."""
+    first, last, spans, dflt = answer_seasons(answer)
     cur.execute(
-        "INSERT INTO helmet_designs (school, year_first_worn, year_last_worn, color, finish, is_primary, archive_key)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
-        (
-            school,
-            answer["first"],
-            answer["last"],
-            color,
-            answer.get("finish") or None,
-            bool(answer.get("primary")),
-            key,
-        ),
+        "INSERT INTO helmet_designs (school, year_first_worn, year_last_worn, years_worn, primary_years, color, finish,"
+        " archive_key) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        (school, first, last, spans, dflt, color, answer.get("finish") or None, key),
     )
     design_id = cur.fetchone()[0]
     for s in shells:

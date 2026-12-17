@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from backend.helpers import helmet_seasons as hs
 from backend.helpers import uniform_archive as ua
 
 A = "archive/marks/football/raleigh"
@@ -43,6 +44,17 @@ def _export(designs=(), logos=()):
     return {"version": 1, "helmet_designs": list(designs), "logos": list(logos)}
 
 
+def _load(value):
+    """A JSON parameter as the database would store it (None stays None)."""
+    return json.loads(value) if value is not None else None
+
+
+def _answer(worn, dflt=None, finish="Gloss", omit=False):
+    """A reviewed answer: *worn* and *dflt* as (start, end) pairs."""
+    sp = lambda pairs: [{"start": a, "end": b} for a, b in pairs]  # noqa: E731
+    return {"years_worn": sp(worn), "primary_years": sp(dflt) if dflt else None, "finish": finish, "omit": omit}
+
+
 class FakeDB:
     """The tables the sync touches, and a DB-API connection over them that answers the sync's own queries."""
 
@@ -58,7 +70,13 @@ class FakeDB:
         """A helmet_designs row (and its shells: ``shells={shell: (left, right)}``)."""
         shells = row.pop("shells", {})
         design_id = row.setdefault("id", len(self.designs) + 1)
-        self.designs[design_id] = {"archive_key": None, "is_primary": False, "year_last_worn": None, **row}
+        self.designs[design_id] = {
+            "archive_key": None,
+            "primary_years": None,
+            "years_worn": None,
+            "year_last_worn": None,
+            **row,
+        }
         for shell, (left, right) in shells.items():
             self.shells[(design_id, shell)] = {"image_left": left, "image_right": right,
                                                "archive_left": None, "archive_right": None}  # fmt: skip
@@ -103,8 +121,14 @@ class FakeDB:
             self.designs[p[1]]["archive_key"] = p[0]
             return None
         if q.startswith("UPDATE helmet_designs SET year_first_worn"):
-            d = self.designs[p[4]]
-            d.update(year_first_worn=p[0], year_last_worn=p[1], finish=p[2], is_primary=p[3])
+            d = self.designs[p[5]]
+            d.update(
+                year_first_worn=p[0],
+                year_last_worn=p[1],
+                years_worn=_load(p[2]),
+                primary_years=_load(p[3]),
+                finish=p[4],
+            )
             return None
         if q.startswith("INSERT INTO submissions"):
             sid = len(self.submissions) + 1
@@ -118,9 +142,9 @@ class FakeDB:
             self.submissions[p[1]].update(status="rejected", notes=p[0])
             return None
         if q.startswith("INSERT INTO helmet_designs"):
-            school, first, last, color, finish, primary, key = p
-            return [(self.add_design(school=school, year_first_worn=first, year_last_worn=last, color=color,
-                                     finish=finish, is_primary=primary, archive_key=key),)]  # fmt: skip
+            school, first, last, spans, dflt, color, finish, key = p
+            return [(self.add_design(school=school, year_first_worn=first, year_last_worn=last, years_worn=_load(spans),
+                                     primary_years=_load(dflt), color=color, finish=finish, archive_key=key),)]  # fmt: skip
         if q.startswith("INSERT INTO helmet_design_shells"):
             self.shells[(p[0], p[1])] = dict(zip(("image_left", "image_right", "archive_left", "archive_right"), p[2:]))
             return None
@@ -232,12 +256,25 @@ def test_path_hash_reads_engine_and_archive_prefixes():
 
 
 def test_the_reviewed_answers_ship_with_the_engine():
-    """The owner's answers for the archive's designs: seasons in order, a known finish, all 253 of them."""
+    """The owner's answers for the archive's designs: all 253, each one's seasons usable as stored (in order, the
+    default seasons among the seasons worn), a known finish, and one default per season for each school."""
     reviewed = ua.load_reviewed()
     assert len(reviewed) == 253
-    assert all(a["last"] is None or a["last"] >= a["first"] for a in reviewed.values())
+    for answer in reviewed.values():
+        ua.answer_seasons(answer)  # raises when they don't make sense
     assert {a["finish"] for a in reviewed.values()} <= {None, "Gloss", "Matte", "Metallic", "Chrome", "Satin"}
-    assert reviewed["Hazlehurst/2014 Maroon B"]["primary"] and not reviewed["Hazlehurst/2014 Maroon A"]["primary"]
+    assert (
+        reviewed["Hazlehurst/2014 Maroon B"]["primary_years"]
+        and not reviewed["Hazlehurst/2014 Maroon A"]["primary_years"]
+    )
+    assert reviewed["Raleigh/2025 Maroon"]["primary_years"] == [{"start": 2025, "end": 2025}]
+    by_school: dict[str, list] = {}
+    for key, a in reviewed.items():
+        if not a["omit"] and a["primary_years"]:
+            by_school.setdefault(key.split("/")[0], []).append(a["primary_years"])
+    for school, defaults in by_school.items():
+        for i, a in enumerate(defaults):
+            assert not any(hs.overlaps(a, b) for b in defaults[i + 1 :]), school
     assert ua.load_reviewed(ua.REVIEWED.with_name("nothing-here.json")) == {}
 
 
@@ -249,16 +286,12 @@ def test_the_engines_copy_of_a_design_is_linked_and_its_drawings_become_the_arch
     db = FakeDB()
     db.add_design(school="Raleigh", year_first_worn=2017, color="maroon", finish="Gloss",
                   shells={"speedflex": ("engine/helmets/1/speedflex/left/aaaa1111/", "engine/helmets/1/speedflex/right/bbbb2222/")})  # fmt: skip
-    answer = {"first": 2017, "last": 2019, "finish": "Matte", "primary": True, "omit": False}
+    answer = _answer([(2017, 2019)], [(2017, 2019)], finish="Matte")
     report = ua.sync(db, _export([_design()]), {"Raleigh/2017 Maroon": answer}, 2026)
     assert report.linked == ["Raleigh/2017 Maroon"]
     d = db.designs[1]
-    assert (d["archive_key"], d["year_last_worn"], d["finish"], d["is_primary"]) == (
-        "Raleigh/2017 Maroon",
-        2019,
-        "Matte",
-        True,
-    )
+    assert (d["archive_key"], d["year_last_worn"], d["finish"]) == ("Raleigh/2017 Maroon", 2019, "Matte")
+    assert d["primary_years"] == [{"start": 2017, "end": 2019}] and d["years_worn"] is None
     shell = db.shells[(1, "speedflex")]
     assert shell["image_left"] == shell["archive_left"] == f"{A}/helmets_left/speedflex/aaaa1111/"
     assert sorted(report.to_delete) == [
@@ -293,16 +326,20 @@ def test_reviewed_designs_are_added_or_left_out_with_a_record():
     """A reviewed design is added with its answers (an approved queue item says so); one left out isn't."""
     db = FakeDB()
     reviewed = {
-        "Raleigh/2017 Maroon": {"first": 2017, "last": None, "finish": "Gloss", "primary": True, "omit": False},
-        "Raleigh/2026 Blue America": {"first": 2026, "last": 2026, "finish": None, "primary": False, "omit": True},
+        "Raleigh/2017 Maroon": _answer([(2009, 2013), (2017, None)], [(2010, 2010), (2024, 2024)]),
+        "Raleigh/2026 Blue America": _answer([(2026, 2026)], finish=None, omit=True),
     }
     report = ua.sync(db, _export([_design(), _design("Raleigh/2026 Blue America", 2026, "Blue")]), reviewed, 2026)
     assert report.added == ["Raleigh/2017 Maroon"] and report.left_out == ["Raleigh/2026 Blue America"]
     ((design_id, d),) = db.designs.items()
-    assert (d["archive_key"], d["finish"], d["is_primary"], d["year_last_worn"]) == (
+    assert (d["year_first_worn"], d["years_worn"]) == (
+        2009,
+        [{"start": 2009, "end": 2013}, {"start": 2017, "end": None}],
+    )
+    assert d["primary_years"] == [{"start": 2010, "end": 2010}, {"start": 2024, "end": 2024}]
+    assert (d["archive_key"], d["finish"], d["year_last_worn"]) == (
         "Raleigh/2017 Maroon",
         "Gloss",
-        True,
         None,
     )
     assert db.shells[(design_id, "speedflex")]["image_right"] == f"{A}/helmets_right/speedflex/bbbb2222/"
@@ -392,7 +429,10 @@ def test_logos_are_linked_added_refreshed_and_dropped():
 
 def test_the_report_reads_as_lines():
     report = ua.SyncReport(linked=["A/1"], skipped_teams=["MRA"])
-    assert report.lines() == ["Designs linked to the archive (1): A/1", "Teams skipped (not schools here, or left out for now) (1): MRA"]
+    assert report.lines() == [
+        "Designs linked to the archive (1): A/1",
+        "Teams skipped (not schools here, or left out for now) (1): MRA",
+    ]
 
 
 def test_refresh_logo_cache_names_only_known_slots():

@@ -196,10 +196,10 @@ class RoadmapResponse(BaseModel):
 
 
 class YearsWornRange(BaseModel):
-    """A contiguous span of seasons a helmet design was worn."""
+    """A contiguous span of seasons: ``end`` None means still worn (only the last span)."""
 
     start: int
-    end: int
+    end: int | None = None
 
 
 class HelmetShellImagesModel(BaseModel):
@@ -242,7 +242,8 @@ class HelmetDesignModel(BaseModel):
     stripe: str | None = None
     tags: list[str] = []
     notes: str | None = None
-    is_primary: bool = False
+    # The seasons it's the school's default helmet (spans, as years_worn); a secondary in its other seasons.
+    primary_years: list[YearsWornRange] | None = None
     created_at: datetime
     archive_key: str | None = None  # the uniform archive's key, for a design from it
 

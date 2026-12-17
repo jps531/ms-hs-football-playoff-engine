@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS helmet_designs (
   school          TEXT    NOT NULL REFERENCES schools(school),
   year_first_worn INTEGER NOT NULL,
   year_last_worn  INTEGER,                   -- NULL = currently in use
-  years_worn      JSONB,                     -- [{start: 2001, end: 2005}, {start: 2007, end: 2007}]
+  years_worn      JSONB,                     -- [{start: 2001, end: 2005}, {start: 2022, end: null}]
   photo           TEXT,                      -- URL to real-life photo
   color           TEXT,
   finish          TEXT,                      -- e.g. 'matte', 'gloss', 'chrome', 'satin'
@@ -46,8 +46,8 @@ CREATE TABLE IF NOT EXISTS helmet_designs (
   stripe          TEXT,                      -- description, e.g. 'single center stripe'
   tags            TEXT[],                    -- queryable metadata tags
   notes           TEXT,                      -- free-text catch-all
-  is_primary      BOOLEAN NOT NULL DEFAULT FALSE, -- default display design for the seasons it covers
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  primary_years   JSONB,                     -- the seasons it's the school's default: [{start, end}]
   archive_key     TEXT                       -- the uniform archive's key, when it comes from there
 );
 
@@ -56,24 +56,33 @@ CREATE INDEX IF NOT EXISTS idx_helmet_designs_school
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_helmet_designs_archive_key ON helmet_designs (archive_key);
 
--- is_primary is per season: at most one primary design covers each of a school's
--- seasons, which the admin API keeps so (it clears the school's other primaries
--- that share a season); a school has a primary for each era it wore one.
+-- A design is the school's default helmet in the seasons of its primary_years (spans, as years_worn), and a
+-- secondary in the other seasons it's worn: at most one design is the default in each of a school's seasons,
+-- which the admin API keeps so (making a design the default for some seasons takes them from the others).
 
 -- Whether a design (by its years_worn/year_first_worn/year_last_worn columns)
 -- was worn during p_season. Prefers the precise non-contiguous years_worn
--- spans when set; falls back to the year_first_worn-year_last_worn outer
--- bound (open-ended when year_last_worn is NULL) only when years_worn is NULL.
+-- spans when set (an end of null: still worn); falls back to the
+-- year_first_worn-year_last_worn outer bound (open-ended when year_last_worn
+-- is NULL) only when years_worn is NULL.
 CREATE OR REPLACE FUNCTION helmet_covers_season(
   p_years_worn JSONB, p_year_first_worn INT, p_year_last_worn INT, p_season INT
 ) RETURNS BOOLEAN AS $$
   SELECT CASE
     WHEN p_years_worn IS NOT NULL THEN EXISTS (
       SELECT 1 FROM jsonb_array_elements(p_years_worn) elem
-      WHERE (elem->>'start')::int <= p_season AND (elem->>'end')::int >= p_season
+      WHERE (elem->>'start')::int <= p_season AND (elem->>'end' IS NULL OR (elem->>'end')::int >= p_season)
     )
     ELSE p_year_first_worn <= p_season AND (p_year_last_worn IS NULL OR p_year_last_worn >= p_season)
   END;
+$$ LANGUAGE sql IMMUTABLE;
+
+-- Whether a design is the school's default helmet in p_season (one of its primary_years spans).
+CREATE OR REPLACE FUNCTION helmet_primary_in_season(p_primary_years JSONB, p_season INT) RETURNS BOOLEAN AS $$
+  SELECT p_primary_years IS NOT NULL AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_primary_years) elem
+    WHERE (elem->>'start')::int <= p_season AND (elem->>'end' IS NULL OR (elem->>'end')::int >= p_season)
+  );
 $$ LANGUAGE sql IMMUTABLE;
 
 -- ---------------------------------------------------------------------------
@@ -949,8 +958,12 @@ COMMENT ON COLUMN helmet_designs.year_last_worn IS
   'Last season this design was worn. NULL means the design is still in current use.';
 COMMENT ON COLUMN helmet_designs.years_worn IS
   'JSONB array of {start, end} range objects encoding non-contiguous wear spans '
-  '(e.g. [{"start": 2001, "end": 2005}, {"start": 2007, "end": 2007}]). '
+  '(e.g. [{"start": 2009, "end": 2013}, {"start": 2022, "end": null}]; an end of null: still worn). '
   'NULL if the school wore the design continuously from year_first_worn to year_last_worn.';
+COMMENT ON COLUMN helmet_designs.primary_years IS
+  'The seasons this design is the school''s default helmet: {start, end} spans as years_worn, within the '
+  'seasons it''s worn; a secondary in the others. NULL when it''s never the default. At most one design is the '
+  'default in each of a school''s seasons (the admin API takes a season from the others); helmet_primary_in_season().';
 COMMENT ON COLUMN helmet_designs.photo IS
   'A real-life photograph of the helmet: an R2 prefix (engine/helmets/{id}/photo/{hash}/).';
 COMMENT ON COLUMN helmet_designs.color IS

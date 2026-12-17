@@ -10,55 +10,44 @@ import json
 from typing import Any
 
 from fastapi import HTTPException
+from psycopg.types.json import Json
 
+from backend.helpers import helmet_seasons
+from backend.helpers.helmet_defaults import checked_seasons, take_default_seasons
 from backend.helpers.image_helpers import copy_r2, delete_r2
 
-# "Primary" is per season (as admin.CLEAR_OVERLAPPING_PRIMARY_HELMETS): when design %s is primary, every other
-# primary design of its school that covers any of the same seasons stops being primary.
-CLEAR_OVERLAPPING_PRIMARY = """
-UPDATE helmet_designs o SET is_primary = FALSE
-FROM helmet_designs d
-WHERE d.id = %s AND d.is_primary
-  AND o.school = d.school AND o.id != d.id AND o.is_primary
-  AND EXISTS (
-    SELECT 1 FROM generate_series(1900, 2200) AS s(season)
-    WHERE helmet_covers_season(o.years_worn, o.year_first_worn, o.year_last_worn, s.season)
-      AND helmet_covers_season(d.years_worn, d.year_first_worn, d.year_last_worn, s.season)
-  )
-"""
 
-
-def check_new_details(year_first_worn: int | None, year_last_worn: int | None) -> None:
-    """422 unless the seasons a moderator gave a new design make sense."""
-    if year_first_worn is None:
-        raise HTTPException(status_code=422, detail="Give the design's first season worn")
-    if year_last_worn is not None and year_last_worn < year_first_worn:
-        raise HTTPException(status_code=422, detail="The last season worn is before the first")
+def check_new_seasons(years_worn: list | None) -> None:
+    """422 unless a moderator gave a new design the seasons it was worn."""
+    if not years_worn:
+        raise HTTPException(status_code=422, detail="Give the seasons it was worn")
 
 
 async def add_new_design(
     conn: Any,
     school: str,
     payload: dict,
-    year_first_worn: int,
-    year_last_worn: int | None,
+    years_worn: list,
+    primary_years: list | None,
     finish: str | None,
-    is_primary: bool,
 ) -> int:
-    """Add the archive's design in an ``archive_helmet_new`` *payload* for *school*, with the moderator's details.
-    The school's previous design in the same color, if it has no last season, ends the season before this one's
-    first. Returns the new design's id; 409 if the archive's key is already on a design."""
+    """Add the archive's design in an ``archive_helmet_new`` *payload* for *school*, with the moderator's seasons
+    worn, default seasons and finish (checked as the admin API checks them). The school's previous design in the
+    same color, if it's still worn, ends the season before this one's first; this one's default seasons are taken
+    from the school's other designs. Returns the new design's id; 409 if the archive's key is already on a design."""
     key = payload["archive_key"]
     taken = await (await conn.execute("SELECT id FROM helmet_designs WHERE archive_key = %s", (key,))).fetchone()
     if taken is not None:
         raise HTTPException(status_code=409, detail=f"{key} is already helmet design {taken[0]}")
+    first, last, spans, dflt = checked_seasons(0, None, years_worn, primary_years)
     row = await (
         await conn.execute(
-            "INSERT INTO helmet_designs (school, year_first_worn, year_last_worn, color, finish, is_primary, archive_key)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
-            (school, year_first_worn, year_last_worn, payload.get("color"), finish or None, is_primary, key),
+            "INSERT INTO helmet_designs (school, year_first_worn, year_last_worn, years_worn, color, finish,"
+            " primary_years, archive_key) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            (school, first, last, Json(spans) if spans else None, payload.get("color"), finish or None,
+             Json(dflt) if dflt else None, key),
         )
-    ).fetchone()
+    ).fetchone()  # fmt: skip
     design_id = row[0]
     for s in payload.get("shells") or []:
         await conn.execute(
@@ -66,15 +55,29 @@ async def add_new_design(
             " VALUES (%s, %s, %s, %s, %s, %s)",
             (design_id, s["shell"], s["left"], s["right"], s["left"], s["right"]),
         )
-    await conn.execute(
-        "UPDATE helmet_designs SET year_last_worn = %s"
-        " WHERE school = %s AND id != %s AND lower(color) = lower(%s) AND year_last_worn IS NULL"
-        " AND years_worn IS NULL AND year_first_worn < %s",
-        (year_first_worn - 1, school, design_id, payload.get("color") or "", year_first_worn),
-    )
-    if is_primary:
-        await conn.execute(CLEAR_OVERLAPPING_PRIMARY, (design_id,))
+    await end_previous_in_color(conn, school, design_id, payload.get("color") or "", first)
+    await take_default_seasons(conn, design_id)
     return design_id
+
+
+async def end_previous_in_color(conn: Any, school: str, design_id: int, color: str, first: int) -> None:
+    """End *school*'s other designs in *color* that are still worn (an open last season) the season before
+    *first*, their default seasons with them. A design first worn that season or later is left alone."""
+    rows = await conn.execute(
+        "SELECT id, year_first_worn, year_last_worn, years_worn, primary_years FROM helmet_designs"
+        " WHERE school = %s AND id != %s AND lower(color) = lower(%s)",
+        (school, design_id, color),
+    )
+    for other_id, o_first, o_last, o_spans, o_dflt in [r async for r in rows]:
+        worn = helmet_seasons.worn_spans(o_first, o_last, o_spans)
+        if worn[-1]["end"] is not None or worn[-1]["start"] >= first:
+            continue
+        worn = helmet_seasons.subtract(worn, [{"start": first, "end": None}]) or []
+        dflt = helmet_seasons.subtract(o_dflt, [{"start": first, "end": None}]) if o_dflt else None
+        await conn.execute(
+            "UPDATE helmet_designs SET year_last_worn = %s, years_worn = %s, primary_years = %s WHERE id = %s",
+            (first - 1, Json(worn) if len(worn) > 1 else None, Json(dflt) if dflt else None, other_id),
+        )
 
 
 async def _shells(conn: Any, design_id: int) -> list[tuple]:

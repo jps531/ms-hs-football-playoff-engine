@@ -69,22 +69,35 @@ PAYLOAD = {
 # ------------------------------------------------------------------- helpers
 
 
-def test_new_details_need_a_first_season_and_seasons_in_order():
-    am.check_new_details(2027, None)
-    am.check_new_details(2027, 2027)
-    with pytest.raises(HTTPException) as e:
-        am.check_new_details(None, None)
-    assert e.value.status_code == 422 and "first season" in e.value.detail
-    with pytest.raises(HTTPException, match=None) as e:
-        am.check_new_details(2027, 2026)
-    assert "before the first" in e.value.detail
+def test_a_new_design_needs_its_seasons_worn():
+    am.check_new_seasons([{"start": 2027, "end": None}])
+    for missing in (None, []):
+        with pytest.raises(HTTPException) as e:
+            am.check_new_seasons(missing)
+        assert e.value.status_code == 422 and e.value.detail == "Give the seasons it was worn"
 
 
-def test_a_new_design_is_added_with_its_shells_and_ends_the_last_one_in_its_color():
-    conn = FakeConn({"RETURNING id": [(91,)]})
-    assert run(am.add_new_design(conn, "Taylorsville", PAYLOAD, 2027, None, "Gloss", True)) == 91
+def _j(v):
+    """A psycopg Json wrapper's value (or the value)."""
+    return getattr(v, "obj", v)
+
+
+WORN = [{"start": 2027, "end": None}]
+
+
+def test_a_new_design_is_added_with_its_seasons_and_shells_ends_the_last_in_its_color_and_takes_its_defaults():
+    """The previous Gold design, still worn, ends in 2026 (its default seasons with it); an earlier one already
+    ended, and a later one, are left alone; the new design's default seasons are taken from the others."""
+    conn = FakeConn({
+        "RETURNING id": [(91,)],
+        "lower(color) = lower(%s)": [(80, 2024, None, None, [{"start": 2024, "end": None}]), (70, 2020, 2023, None, None),
+                                     (95, 2028, None, None, None)],
+        "SELECT school, primary_years": [("Taylorsville", [{"start": 2027, "end": None}])],
+    })  # fmt: skip
+    assert run(am.add_new_design(conn, "Taylorsville", PAYLOAD, WORN, WORN, "Gloss")) == 91
     insert = conn.sql("INSERT INTO helmet_designs")[0][1]
-    assert insert == ("Taylorsville", 2027, None, "Gold", "Gloss", True, "Taylorsville/2027 Gold")
+    assert insert[:3] == ("Taylorsville", 2027, None) and insert[3] is None  # one span: first and last only
+    assert insert[4:6] == ("Gold", "Gloss") and _j(insert[6]) == WORN and insert[7] == "Taylorsville/2027 Gold"
     shell = conn.sql("INSERT INTO helmet_design_shells")[0][1]
     assert shell == (
         91,
@@ -94,18 +107,29 @@ def test_a_new_design_is_added_with_its_shells_and_ends_the_last_one_in_its_colo
         "archive/l/aaaa1111/",
         "archive/r/bbbb2222/",
     )
-    assert conn.sql("SET year_last_worn")[0][1] == (2026, "Taylorsville", 91, "Gold", 2027)
-    assert conn.sql("SET is_primary = FALSE")[0][1] == (91,)
+    ended = conn.sql("SET year_last_worn = %s, years_worn = %s, primary_years = %s")
+    assert len(ended) == 1 and ended[0][1][0] == 2026 and ended[0][1][1] is None and ended[0][1][3] == 80
+    assert _j(ended[0][1][2]) == [{"start": 2024, "end": 2026}]
+    assert conn.sql("SELECT id, primary_years")  # its default seasons taken from the others
 
 
-def test_a_new_design_not_primary_clears_no_others_and_an_added_one_isnt_added_twice():
-    conn = FakeConn({"RETURNING id": [(92,)]})
-    run(am.add_new_design(conn, "Taylorsville", PAYLOAD, 2027, 2027, "", False))
-    assert conn.sql("INSERT INTO helmet_designs")[0][1][4] is None  # "" finish is none
-    assert not conn.sql("SET is_primary = FALSE")
+def test_a_new_design_never_the_default_takes_nothing_and_isnt_added_twice():
+    conn = FakeConn({"RETURNING id": [(92,)], "SELECT school, primary_years": [("Taylorsville", None)]})
+    run(
+        am.add_new_design(
+            conn, "Taylorsville", PAYLOAD, [{"start": 2009, "end": 2013}, {"start": 2027, "end": None}], None, ""
+        )
+    )
+    insert = conn.sql("INSERT INTO helmet_designs")[0][1]
+    assert insert[1:3] == (2009, None) and _j(insert[3]) == [{"start": 2009, "end": 2013}, {"start": 2027, "end": None}]
+    assert insert[5] is None and insert[6] is None  # no finish, never the default
+    assert not conn.sql("SELECT id, primary_years")
+    with pytest.raises(HTTPException) as e:
+        run(am.add_new_design(conn, "Taylorsville", PAYLOAD, WORN, [{"start": 2020, "end": 2020}], None))
+    assert e.value.status_code == 422  # a default season it isn't worn
     taken = FakeConn({"WHERE archive_key = %s": [(7,)]})
     with pytest.raises(HTTPException) as e:
-        run(am.add_new_design(taken, "Taylorsville", PAYLOAD, 2027, None, None, False))
+        run(am.add_new_design(taken, "Taylorsville", PAYLOAD, WORN, None, None))
     assert e.value.status_code == 409 and "helmet design 7" in e.value.detail
 
 
@@ -182,16 +206,14 @@ def _approve(stype, payload, body, exists=True):
 
 def test_approving_a_new_archive_design_adds_it_with_the_moderators_details():
     with patch.object(moderation, "add_new_design", AsyncMock(return_value=91)) as add:
-        out, conn = _approve(
-            "archive_helmet_new", PAYLOAD, ModerationDecisionRequest(year_first_worn=2027, finish="Matte")
-        )
+        out, conn = _approve("archive_helmet_new", PAYLOAD, ModerationDecisionRequest(years_worn=WORN, finish="Matte"))
     add.assert_awaited_once()
-    assert add.await_args.args[1:] == ("Taylorsville", PAYLOAD, 2027, None, "Matte", False)
+    assert add.await_args.args[1:] == ("Taylorsville", PAYLOAD, WORN, None, "Matte")
     assert conn.sql("UPDATE submissions")[0][1] == ("approved", None, 91, 1)
     assert out.status == "approved"
 
 
-def test_a_new_archive_design_needs_its_first_season():
+def test_a_new_archive_design_needs_its_seasons_worn():
     with pytest.raises(HTTPException) as e:
         _approve("archive_helmet_new", PAYLOAD, ModerationDecisionRequest())
     assert e.value.status_code == 422
@@ -232,7 +254,7 @@ def test_archive_queue_items_say_where_their_drawings_are(monkeypatch):
 
 def test_use_the_archives_drawing_again_endpoint():
     conn = FakeConn()
-    detail = tuple([33, "Raleigh", 2017, 2019, None, [], None, "Maroon", "Gloss", None, None, None, [], None, False,
+    detail = tuple([33, "Raleigh", 2017, 2019, None, [], None, "Maroon", "Gloss", None, None, None, [], None, None,
                     datetime(2026, 1, 1), "Raleigh/2017 Maroon"])  # fmt: skip
     conn.answers = {"FROM helmet_designs WHERE id": [detail]}
     with (

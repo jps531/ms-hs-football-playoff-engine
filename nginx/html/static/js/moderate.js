@@ -288,7 +288,12 @@ async function decide(form, button) {
   const id = Number(form.dataset.decide);
   const status = form.querySelector(".fb-status");
   const buttons = form.querySelectorAll("button");
-  const { decision, body } = decisionRequest(form, button);
+  const { decision, body, error } = decisionRequest(form, button);
+  if (error) {
+    status.classList.add("is-error");
+    status.textContent = error;
+    return;
+  }
   buttons.forEach((b) => (b.disabled = true));
   status.classList.remove("is-error");
   status.textContent = decision === "approve" ? "Applying…" : "Saving…";

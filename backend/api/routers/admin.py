@@ -64,8 +64,9 @@ from backend.helpers.api_helpers import (
     current_season,
     default_classes_for_season,
 )
-from backend.helpers.archive_moderation import CLEAR_OVERLAPPING_PRIMARY, use_archive_again
+from backend.helpers.archive_moderation import use_archive_again
 from backend.helpers.color_variants import _build_blob, recompute_color_variants
+from backend.helpers.helmet_defaults import checked_seasons, take_default_seasons
 from backend.helpers.image_helpers import HelmetShell, delete_r2, image_base_url
 from backend.helpers.logo_helpers import TEAM_LOGOS_SELECT, build_logo_from_row, sync_logo_cache
 from backend.helpers.query_helpers import (
@@ -825,10 +826,6 @@ async def clear_location_override(location_id: int, field: str) -> None:
 # Helmet design CRUD
 # ---------------------------------------------------------------------------
 
-# "Primary" is per season: when a design is primary, every other primary design of its school that covers any
-# of the same seasons stops being primary (shared with the moderation queue's archive designs).
-CLEAR_OVERLAPPING_PRIMARY_HELMETS = CLEAR_OVERLAPPING_PRIMARY
-
 
 @router.post(
     "/helmets",
@@ -858,23 +855,23 @@ async def create_helmet_design(body: CreateHelmetDesignRequest) -> HelmetDesignM
             ).fetchone()
             validate_submission_for_helmet_link(sub_row, body.from_submission_id)
 
-        years_worn_json = (
-            [{"start": r.start, "end": r.end} for r in body.years_worn] if body.years_worn is not None else None
+        first, last, years_worn, primary_years = checked_seasons(
+            body.year_first_worn, body.year_last_worn, body.years_worn, body.primary_years
         )
         id_row = await (
             await conn.execute(
                 """
             INSERT INTO helmet_designs
                 (school, year_first_worn, year_last_worn, years_worn,
-                 color, finish, facemask_color, logo, stripe, tags, notes, is_primary)
+                 color, finish, facemask_color, logo, stripe, tags, notes, primary_years)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
                 (
                     body.school,
-                    body.year_first_worn,
-                    body.year_last_worn,
-                    years_worn_json,
+                    first,
+                    last,
+                    Json(years_worn) if years_worn else None,
                     body.color,
                     body.finish,
                     body.facemask_color,
@@ -882,13 +879,12 @@ async def create_helmet_design(body: CreateHelmetDesignRequest) -> HelmetDesignM
                     body.stripe,
                     body.tags,
                     body.notes,
-                    body.is_primary,
+                    Json(primary_years) if primary_years else None,
                 ),
             )
         ).fetchone()
         assert id_row is not None
-        if body.is_primary:
-            await conn.execute(CLEAR_OVERLAPPING_PRIMARY_HELMETS, (id_row[0],))
+        await take_default_seasons(conn, id_row[0])
         if body.from_submission_id is not None:
             await conn.execute(
                 "UPDATE submissions SET helmet_design_id = %s, updated_at = NOW() WHERE id = %s",
@@ -910,12 +906,34 @@ async def patch_helmet_design(design_id: int, body: PatchHelmetDesignRequest) ->
     async with get_conn() as conn:
         await require_helmet_design_exists(conn, design_id)
 
+        seasons = {"year_first_worn", "year_last_worn", "years_worn", "primary_years"}
+        if update_data.keys() & seasons:
+            # The seasons are checked as a whole: what's sent, over what's stored.
+            current = await (
+                await conn.execute(
+                    "SELECT year_first_worn, year_last_worn, years_worn, primary_years FROM helmet_designs WHERE id = %s",
+                    (design_id,),
+                )
+            ).fetchone()
+            merged = dict(zip(("year_first_worn", "year_last_worn", "years_worn", "primary_years"), current))
+            if "years_worn" not in update_data and update_data.keys() & {"year_first_worn", "year_last_worn"}:
+                merged["years_worn"] = None  # a first or last season alone replaces the spans
+            merged.update({k: v for k, v in update_data.items() if k in seasons})
+            first, last, years_worn, primary_years = checked_seasons(
+                merged["year_first_worn"], merged["year_last_worn"], merged["years_worn"], merged["primary_years"]
+            )
+            update_data.update(
+                year_first_worn=first,
+                year_last_worn=last,
+                years_worn=Json(years_worn) if years_worn else None,
+                primary_years=Json(primary_years) if primary_years else None,
+            )
+
         set_clause = build_set_clause(update_data)
         update_query = sql.SQL("UPDATE helmet_designs SET {} WHERE id = %s").format(set_clause)
         await conn.execute(update_query, list(update_data.values()) + [design_id])
-        # A primary design (made one, or one whose seasons changed) is the only primary in its seasons.
-        if update_data.keys() & {"is_primary", "year_first_worn", "year_last_worn", "years_worn"}:
-            await conn.execute(CLEAR_OVERLAPPING_PRIMARY_HELMETS, (design_id,))
+        if update_data.keys() & seasons:
+            await take_default_seasons(conn, design_id)
         detail_row = await (await conn.execute(_HELMET_SELECT, (design_id,))).fetchone()
     assert detail_row is not None
     return build_helmet_from_row(detail_row)

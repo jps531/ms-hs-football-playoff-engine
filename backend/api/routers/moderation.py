@@ -23,7 +23,7 @@ from backend.api.models.responses import (
 )
 from backend.helpers.archive_moderation import (
     add_new_design,
-    check_new_details,
+    check_new_seasons,
     delete_engine_images,
     keep_with_own_copy,
     payload_json,
@@ -248,8 +248,8 @@ async def approve_submission(
     ``accepted_pending_asset`` rather than ``approved``, since approving a
     reference doesn't publish an asset.
 
-    A design from the uniform archive is applied here: ``archive_helmet_new`` adds it with the body's seasons,
-    finish and default (``year_first_worn`` required); ``archive_helmet_gone`` keeps it with our own copy of its
+    A design from the uniform archive is applied here: ``archive_helmet_new`` adds it with the body's seasons
+    worn (``years_worn``, required), default seasons and finish; ``archive_helmet_gone`` keeps it with our own copy of its
     drawings (``keep: true``) or removes it (``keep: false``).
     """
     removed_images: list[str] = []  # a removed design's images, deleted once committed
@@ -270,11 +270,15 @@ async def approve_submission(
 
         design_id = row[8]
         if row[1] == "archive_helmet_new":
-            check_new_details(body.year_first_worn, body.year_last_worn)
+            check_new_seasons(body.years_worn)
             design_id = await add_new_design(
-                conn, row[3], payload_json(row[6]), body.year_first_worn, body.year_last_worn, body.finish,
-                body.is_primary,
-            )  # fmt: skip
+                conn,
+                row[3],
+                payload_json(row[6]),
+                [s.model_dump() for s in body.years_worn],
+                [s.model_dump() for s in body.primary_years] if body.primary_years else None,
+                body.finish,
+            )
         elif row[1] == "archive_helmet_gone":
             if body.keep is None:
                 raise HTTPException(status_code=422, detail="Say whether to keep the design (keep) or remove it")

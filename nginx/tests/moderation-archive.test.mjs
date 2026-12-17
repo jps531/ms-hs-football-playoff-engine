@@ -24,10 +24,12 @@ test("a design the archive added shows its drawings and asks for its details", (
   assert.match(text(html), /Taylorsville · 2027 Gold · Speedflex/);
   assert.match(html, /src="https:\/\/images\.unisdatabase\.com\/archive\/marks\/football\/taylorsville\/r\/80bc5f38\/96\.webp" alt="Facing right"/);
   assert.match(text(html), /It isn’t on the site until you save its details/);
-  assert.match(html, /name="year_first_worn"[^>]*value="2027"/);
+  assert.match(html, /name="seasons_worn" type="text" value="2027–"/);
+  assert.match(html, /name="default_in" type="text" value=""/); // empty: a moderator says when it's the default
   assert.match(html, /<option value="">Not known<\/option><option value="Gloss">Gloss/);
-  assert.match(html, /name="is_primary">/); // not checked: a moderator says it's the default
-  assert.match(text(html), /ends Taylorsville’s previous Gold design the season before/);
+  assert.match(text(html), /a secondary in the rest/);
+  assert.match(text(html), /ends Taylorsville’s previous Gold design the season before, if that one is still worn/);
+  assert.doesNotMatch(html, /name="is_primary"/);
   assert.match(html, /value="approve">Add it to the site<\/button>/);
   assert.match(html, /value="reject">Leave it out<\/button>/);
   assert.doesNotMatch(html, /<textarea/);
@@ -64,11 +66,17 @@ test("what each decision sends", () => {
   });
   assert.deepEqual(decisionRequest(form("gone"), "keep"), { decision: "approve", body: { keep: true } });
   assert.deepEqual(decisionRequest(form("gone"), "remove"), { decision: "approve", body: { keep: false } });
-  const details = form("new", { year_first_worn: "2027", year_last_worn: " ", finish: "Matte", is_primary: true });
+  const details = form("new", { seasons_worn: "2027–", default_in: "2027", finish: "Matte" });
   assert.deepEqual(decisionRequest(details, "approve"), {
-    decision: "approve", body: { year_first_worn: 2027, year_last_worn: null, finish: "Matte", is_primary: true },
+    decision: "approve",
+    body: { years_worn: [{ start: 2027, end: null }], primary_years: [{ start: 2027, end: 2027 }], finish: "Matte" },
   });
-  assert.deepEqual(decisionRequest(form("new", { finish: "" }), "approve").body.finish, null);
+  assert.equal(decisionRequest(form("new", { seasons_worn: "2027", default_in: "", finish: "" }), "approve").body.primary_years, null);
+  assert.equal(decisionRequest(form("new", { seasons_worn: "2027", default_in: "", finish: "" }), "approve").body.finish, null);
+  assert.deepEqual(decisionRequest(form("new", { seasons_worn: "", default_in: "" }), "approve"),
+    { decision: "approve", error: "Seasons worn: seasons like 2009–2013, 2022–" });
+  assert.deepEqual(decisionRequest(form("new", { seasons_worn: "2027", default_in: "2030–2027" }), "approve"),
+    { decision: "approve", error: "Default in: seasons like 2010, 2024, or empty" });
   assert.deepEqual(decisionRequest(details, "reject"), { decision: "reject", body: {} });
   assert.deepEqual(decisionRequest(form(null), "approve"), { decision: "approve", body: { notes: "a note" } });
 });

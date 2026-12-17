@@ -270,7 +270,7 @@ HELMET_FIELD_COLS = (
     "stripe",
     "tags",
     "notes",
-    "is_primary",
+    "primary_years",
     "created_at",
     "archive_key",
 )
