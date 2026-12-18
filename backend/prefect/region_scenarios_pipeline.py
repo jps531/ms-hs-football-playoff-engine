@@ -585,7 +585,7 @@ def fetch_completed_pairs(teams: list[str], season: int, cutoff_date: date | Non
                      Used by the historical backfill flow to reconstruct past state.
     """
     base_query = (
-        "SELECT school, opponent, game_date, result, points_for, points_against "
+        "SELECT school, opponent, game_date, result, points_for, points_against, game_status "
         "FROM games_effective "
         "WHERE season=%s AND final=TRUE AND region_game=TRUE"
     )
@@ -608,8 +608,9 @@ def fetch_completed_pairs(teams: list[str], season: int, cutoff_date: date | Non
             "result": r,
             "points_for": pf,
             "points_against": pa,
+            "game_status": st,
         }
-        for (s, o, d, r, pf, pa) in rows
+        for (s, o, d, r, pf, pa, st) in rows
     ]
 
     logger = get_run_logger()

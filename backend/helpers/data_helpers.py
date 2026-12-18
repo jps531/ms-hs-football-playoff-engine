@@ -586,6 +586,18 @@ def normalize_pair(x: str, y: str) -> tuple[str, str, int]:
     return (x, y, +1) if x <= y else (y, x, -1)
 
 
+# The handbook: "Forfeitures will receive the same maximum points as used to determine a tiebreaker.
+# (Ex: Football – 12 points)". So a forfeit counts 12-0 for the team awarded the win in every tiebreak
+# step (the capped differentials and points allowed), whatever the score on the field was; the game's
+# stored score stays as played.
+FORFEIT_MARGIN = 12
+
+
+def is_forfeit(game_status: str | None) -> bool:
+    """Whether a game with *game_status* was decided by forfeit (counts 12-0 in the tiebreakers)."""
+    return game_status == GameStatus.FINAL_FORFEIT.value
+
+
 def get_completed_games(raw_results: list[RawCompletedGame]) -> list[CompletedGame]:
     """Convert raw game-result dicts into normalized CompletedGame instances.
 
@@ -601,9 +613,11 @@ def get_completed_games(raw_results: list[RawCompletedGame]) -> list[CompletedGa
     Returns:
         A list of CompletedGame instances, one per unique (a, b) pair, with
         all fields expressed from the perspective of the lexicographically
-        first team.
+        first team.  A forfeit (``game_status`` ``final_forfeit`` on either row) counts 12-0 for the
+        team awarded the win, whatever its stored score (``FORFEIT_MARGIN``).
     """
 
+    forfeits: set[tuple[str, str, str]] = set()
     # Deduplicate by *game* key (a,b,date) where a<b (lexicographic).
     # Prefer the row where school==a (lex-first) if it exists; otherwise use the b-row inverted.
     by_game: dict[tuple[str, str, str], dict[str, int] | tuple[str, ...]] = {}
@@ -611,6 +625,8 @@ def get_completed_games(raw_results: list[RawCompletedGame]) -> list[CompletedGa
     for result in raw_results:
         a, b, _sign = normalize_pair(result["school"], result["opponent"])  # a<b
         gkey = (a, b, result["date"])
+        if is_forfeit(result.get("game_status")):
+            forfeits.add(gkey)
 
         # Compute contributions from the perspective of team 'a' (lex-first)
         if result["school"] == a:
@@ -656,7 +672,16 @@ def get_completed_games(raw_results: list[RawCompletedGame]) -> list[CompletedGa
     # Now aggregate per pair (a,b) across dates (in case there were multiple meetings)
     pair_totals: dict[tuple[str, str], dict[str, int]] = {}
     for (a, b, _date), vals in by_game.items():
-        d = pair_totals.setdefault((a, b), {"res_a": 0, "pd_a": 0, "pa_a": 0, "pa_b": 0})
+        if (a, b, _date) in forfeits and vals["res_a"] != 0:  # type: ignore[index]
+            won = vals["res_a"] == 1  # type: ignore[index]
+            vals = {
+                "res_a": vals["res_a"],  # type: ignore[index]
+                "pd_a": FORFEIT_MARGIN if won else -FORFEIT_MARGIN,
+                "pa_a": 0 if won else FORFEIT_MARGIN,
+                "pa_b": FORFEIT_MARGIN if won else 0,
+            }
+        d = pair_totals.setdefault((a, b), {"res_a": 0, "pd_a": 0, "pa_a": 0, "pa_b": 0, "forfeit": 0})
+        d["forfeit"] |= (a, b, _date) in forfeits and vals["res_a"] != 0  # type: ignore[index]
         d["res_a"] += vals["res_a"]  # type: ignore
         d["pd_a"] += vals["pd_a"]  # type: ignore
         d["pa_a"] += vals["pa_a"]  # type: ignore
@@ -671,7 +696,7 @@ def get_completed_games(raw_results: list[RawCompletedGame]) -> list[CompletedGa
             res_a_sign = -1
         else:
             res_a_sign = 0
-        out.append(CompletedGame(a, b, res_a_sign, v["pd_a"], v["pa_a"], v["pa_b"]))
+        out.append(CompletedGame(a, b, res_a_sign, v["pd_a"], v["pa_a"], v["pa_b"], forfeit=bool(v["forfeit"])))
 
     return out
 

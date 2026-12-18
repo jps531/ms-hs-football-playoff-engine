@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 # -------------------------
 # Win probability interface
@@ -552,6 +552,8 @@ class RawCompletedGame(TypedDict):
     result: str
     points_for: int
     points_against: int
+    # "final_forfeit" counts the game 12-0 in the tiebreakers (data_helpers.FORFEIT_MARGIN).
+    game_status: NotRequired[str | None]
 
 
 # --- Data class for completed games used in tiebreakers ---
@@ -570,6 +572,7 @@ class CompletedGame:
     pd_a: int  # raw point differential for a vs b across completed meetings (will be capped when used)
     pa_a: int  # points allowed by team a in those meetings (i.e., points scored BY b against a)
     pa_b: int  # points allowed by team b in those meetings (i.e., points scored BY a against b)
+    forfeit: bool = False  # a meeting was decided by forfeit: counted 12-0 above, whatever the score was
 
 
 # --- Data class for remaining games used in tiebreakers ---
