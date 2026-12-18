@@ -493,6 +493,54 @@ def test_get_completed_games_b_row_does_not_overwrite_a_row() -> None:
     assert g.res_a == 1  # a-row result preserved; b-row discarded
 
 
+def _forfeit(school, opponent, date, result, pf, pa) -> RawCompletedGame:
+    """A RawCompletedGame decided by forfeit (game_status final_forfeit)."""
+    return {**_raw(school, opponent, date, result, pf, pa), "game_status": "final_forfeit"}
+
+
+def test_a_forfeit_counts_12_0_whatever_the_score() -> None:
+    """A game won 34-29 on the field and then forfeited by the loser counts 12-0 in the tiebreakers:
+    a 12-point margin, 0 allowed by the winner and 12 by the loser (the handbook's note on forfeits)."""
+    g = get_completed_games([_forfeit("Morton", "Raleigh", "2015-10-30", "L", 29, 34)])[0]
+    assert (g.a, g.b, g.res_a, g.pd_a, g.pa_a, g.pa_b) == ("Morton", "Raleigh", -1, -12, 12, 0)
+
+
+def test_a_forfeit_awarded_to_the_on_field_loser_follows_the_result() -> None:
+    """When the team that lost on the field is awarded the win, the 12-0 is the awarded winner's."""
+    g = get_completed_games([_forfeit("Alpha", "Beta", "2025-10-01", "W", 14, 28)])[0]
+    assert (g.res_a, g.pd_a, g.pa_a, g.pa_b) == (1, 12, 0, 12)
+
+
+def test_a_forfeit_never_played_counts_12_0_not_1_0() -> None:
+    """A forfeit AHSFHS shows as 1-0 counts 12-0, read from the loser's row too."""
+    g = get_completed_games([_forfeit("Beta", "Alpha", "2025-10-01", "L", 0, 1)])[0]
+    assert (g.res_a, g.pd_a, g.pa_a, g.pa_b) == (1, 12, 0, 12)
+
+
+def test_a_forfeit_on_either_row_counts() -> None:
+    """The game is a forfeit when either school's row says so, even when the preferred row doesn't."""
+    a_row = _raw("Alpha", "Beta", "2025-10-01", "W", 34, 29)
+    b_row = _forfeit("Beta", "Alpha", "2025-10-01", "L", 29, 34)
+    g = get_completed_games([a_row, b_row])[0]
+    assert (g.res_a, g.pd_a, g.pa_a, g.pa_b) == (1, 12, 0, 12)
+
+
+def test_a_forfeit_counts_only_in_its_own_meeting() -> None:
+    """With two meetings, the forfeit counts 12-0 and the played game at its score."""
+    raw = [
+        _forfeit("Alpha", "Beta", "2025-09-01", "W", 1, 0),
+        _raw("Alpha", "Beta", "2025-10-01", "L", 10, 30),
+    ]
+    g = get_completed_games(raw)[0]
+    assert (g.res_a, g.pd_a, g.pa_a, g.pa_b) == (0, 12 - 20, 0 + 30, 12 + 10)
+
+
+def test_a_forfeit_without_a_winner_keeps_its_score() -> None:
+    """A forfeit with no W or L (which AHSFHS doesn't write) keeps its stored score."""
+    g = get_completed_games([_forfeit("Alpha", "Beta", "2025-10-01", "T", 7, 7)])[0]
+    assert (g.res_a, g.pd_a, g.pa_a, g.pa_b) == (0, 0, 7, 7)
+
+
 # ---------------------------------------------------------------------------
 # _normalize_mascot
 # ---------------------------------------------------------------------------

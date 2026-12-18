@@ -277,6 +277,28 @@ class TestParseCompletedGames:
         result = parse_completed_games(rows)
         assert len(result) == 2
 
+    def test_a_forfeit_counts_12_0_for_the_awarded_winner(self):
+        """A forfeit counts 12-0 for the team awarded the win, whatever its stored score, even when
+        that team lost on the field."""
+        rows = [
+            ("Alpha", "Beta", 29, 34, _DATE, "W", "final_forfeit"),
+            ("Beta", "Alpha", 34, 29, _DATE, "L", "final_forfeit"),
+        ]
+        g = parse_completed_games(rows)[0]
+        assert (g.res_a, g.pd_a, g.pa_a, g.pa_b) == (1, 12, 0, 12)
+
+    def test_a_forfeit_without_scores_still_counts(self):
+        """A forfeit with no stored score isn't skipped: it counts 12-0."""
+        rows = [("Beta", "Alpha", None, None, _DATE, "L", "final_forfeit")]
+        g = parse_completed_games(rows)[0]
+        assert (g.a, g.res_a, g.pd_a, g.pa_a, g.pa_b) == ("Alpha", 1, 12, 0, 12)
+
+    def test_a_played_game_with_its_result_keeps_its_score(self):
+        """A final game counts at its score; the result and status columns change nothing."""
+        rows = [("Alpha", "Beta", 34, 29, _DATE, "W", "final")]
+        g = parse_completed_games(rows)[0]
+        assert (g.res_a, g.pd_a, g.pa_a, g.pa_b) == (1, 5, 29, 34)
+
 
 # ---------------------------------------------------------------------------
 # TestComputeRemainingGames

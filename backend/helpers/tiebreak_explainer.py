@@ -144,20 +144,38 @@ class _Region:
         """True when *team* and *opp*'s game is played (not one still to play, or none)."""
         return normalize_pair(team, opp)[:2] in self.games
 
+    def forfeited(self, team: str, opp: str) -> bool:
+        """True when *team* and *opp*'s game was decided by forfeit (counted 12-0, whatever the score)."""
+        g = self.games.get(normalize_pair(team, opp)[:2])
+        return g is not None and g.forfeit and g.res_a != 0
+
     def score(self, team: str, opp: str) -> str:
-        """' 21-14' from *team*'s side, or '' when the score isn't recorded or the game is still to play."""
+        """' 21-14' from *team*'s side, or '' when the score isn't recorded, the game is still to play or
+        it was decided by forfeit (its numbers are the 12-0 the tiebreakers count, not a score)."""
         r = self.game(team, opp)
-        if r is None or r[1] is None or (r[1] == 0 and r[2] == 0):
+        if r is None or r[1] is None or (r[1] == 0 and r[2] == 0) or self.forfeited(team, opp):
             return ""
         return f" {r[1]}-{r[2]}"
 
     def result(self, x: str, y: str) -> str:
-        """'Raleigh beat Magee 21-14' (played), 'Raleigh beats Magee' (still to play), 'X and Y tied 14-14'."""
+        """'Raleigh beat Magee 21-14' (played), 'Raleigh beats Magee' (still to play), 'X and Y tied 14-14',
+        'Magee forfeited to Raleigh'."""
         r = self.game(x, y)
         if r[0] == 0:
             return f"{x} and {y} tied{self.score(x, y)}"
         w, lo = (x, y) if r[0] == 1 else (y, x)
+        if self.forfeited(w, lo):
+            return f"{lo} forfeited to {w}"
         return f"{w} beat {lo}{self.score(w, lo)}" if self.played(w, lo) else f"{w} beats {lo}"
+
+    def forfeit_note(self, pairs) -> str:
+        """' (Magee forfeited to Raleigh, counted as 12-0)' for the forfeits among the games between
+        *pairs*, or '' when none was a forfeit."""
+        games = sorted({normalize_pair(x, y)[:2] for x, y in pairs if self.forfeited(x, y)})
+        if not games:
+            return ""
+        each = "counted as 12-0" if len(games) == 1 else "each counted as 12-0"
+        return f" ({_join([self.result(a, b) for a, b in games])}, {each})"
 
     def counted(self, x: str, y: str) -> str:
         """How the game between *x* and *y* counts in point differential (capped at 12): 'Stringer beat
@@ -335,10 +353,13 @@ def _sentence(step: TiebreakStep, region: _Region, restart: bool) -> str:
             )
     elif step.step == 3:
         values = ", ".join(f"{t} {_signed(step.values[t])}" for t in _ranked(step, step.group))
-        facts = f"Point differential in their games against each other, capped at 12 a game: {values}"
-        # Counting a game still to play, say what each game adds, so the numbers can be followed.
         g = list(step.group)
         pairs = [(x, y) for i, x in enumerate(g) for y in g[i + 1 :] if region.game(x, y) is not None]
+        facts = (
+            "Point differential in their games against each other, capped at 12 a game"
+            f"{region.forfeit_note(pairs)}: {values}"
+        )
+        # Counting a game still to play, say what each game adds, so the numbers can be followed.
         if any(not region.played(x, y) for x, y in pairs):
             facts += f" ({'; '.join(region.counted(x, y) for x, y in pairs)})"
         facts += "."
@@ -349,13 +370,17 @@ def _sentence(step: TiebreakStep, region: _Region, restart: bool) -> str:
                 "the same for each."
             )
         else:
+            stop = _stop_at(step)
+            reached = step.outside if stop is None else step.outside[: stop + 1]
+            note = region.forfeit_note([(t, o) for og in reached for o in og for t in step.group])
             facts = (
-                "Point differential against the highest-placed region teams outside the tie, capped at 12 a game, "
+                f"Point differential against the highest-placed region teams outside the tie, capped at 12 a game{note}, "
                 f"working down: {_against(step, region, _pd_vs(step))}."
             )
     elif step.step == 5:
         values = ", ".join(f"{t} {step.values[t]}" for t in sorted(step.group, key=lambda t: step.values[t]))
-        facts = f"Fewest points allowed in all region games: {values}."
+        note = region.forfeit_note([(g.a, g.b) for g in region.games.values() if {g.a, g.b} & set(step.group)])
+        facts = f"Fewest points allowed in all region games{note}: {values}."
     else:
         places = _join(_ordinal(p) for p in sorted(region.place[t] for t in step.group))
         return f"{lead}{names} are level on every tiebreaker, so a coin flip decides their order for {places}."

@@ -548,3 +548,27 @@ def test_teams_level_on_record_below_a_tie_count_as_one():
     assert together == {"A": [2], "B": [2]}
     apart, _ = step2_step4_arrays(teams, ["A", "B"], ["A", "B", "C", "D"], completed, [], 0, {})
     assert apart == {"A": [2, 0], "B": [0, 2]}  # one by one, C first: A ahead on C alone
+
+
+def test_a_forfeit_counts_12_points_in_the_capped_differential():
+    """Three teams 1-1 in a circle are separated at step 3. Alpha beat Beta 34-29 and Beta later forfeited
+    it: counted at its score, Beta leads (+2); counted 12-0, as the handbook says, Alpha does (+5)."""
+    teams = ["Alpha", "Beta", "Gamma"]
+
+    def raw(school, opponent, result, pf, pa, status="final"):
+        """One school's row for a region game."""
+        return {
+            "school": school,
+            "opponent": opponent,
+            "date": "2025-10-01",
+            "result": result,
+            "points_for": pf,
+            "points_against": pa,
+            "game_status": status,
+        }
+
+    played = [raw("Beta", "Gamma", "W", 21, 14), raw("Gamma", "Alpha", "W", 21, 14)]
+    as_scored = get_completed_games([raw("Alpha", "Beta", "W", 34, 29), *played])
+    forfeited = get_completed_games([raw("Alpha", "Beta", "W", 34, 29, "final_forfeit"), *played])
+    assert resolve_standings_for_mask(teams, as_scored, [], 0, {})[0] == "Beta"
+    assert resolve_standings_for_mask(teams, forfeited, [], 0, {}) == ["Alpha", "Gamma", "Beta"]

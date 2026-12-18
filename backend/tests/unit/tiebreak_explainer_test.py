@@ -323,3 +323,71 @@ def test_a_team_separated_by_step_4_sends_the_rest_back_to_head_to_head():
         "down: against T0 (4th): T2 +12, T4 +12, T3 +7. T2 and T4 are still tied; T3 finishes 3rd.",
         "T2 and T4 start over at head-to-head: T4 beat T2 14-7. T4 finishes 1st; T2 finishes 2nd.",
     )
+
+
+def _row(school, opponent, result, pf, pa, status="final"):
+    """One school's row for a region game."""
+    return {
+        "school": school,
+        "opponent": opponent,
+        "date": "2025-10-01",
+        "result": result,
+        "points_for": pf,
+        "points_against": pa,
+        "game_status": status,
+    }
+
+
+def test_a_forfeit_is_named_not_scored():
+    """A forfeit reads "Morton forfeited to Raleigh", never its 34-29 (or the 12-0 it counts as), and the
+    differential that counts it says it was counted as 12-0."""
+    teams = ["Magee", "Mendenhall", "Morton", "Raleigh"]
+    rows = [
+        _row("Raleigh", "Morton", "W", 34, 29, "final_forfeit"),
+        _row("Morton", "Magee", "W", 21, 14),
+        _row("Magee", "Raleigh", "W", 21, 14),
+        _row("Mendenhall", "Raleigh", "W", 35, 7),
+        _row("Mendenhall", "Morton", "W", 28, 0),
+        _row("Mendenhall", "Magee", "W", 42, 6),
+    ]
+    order, ties = explain_tiebreaks(teams, get_completed_games(rows))
+    assert order == ["Mendenhall", "Raleigh", "Magee", "Morton"]
+    steps = ties[0].steps
+    assert "(Morton beat Magee 21-14; Magee beat Raleigh 21-14; Morton forfeited to Raleigh)" in steps[0]
+    assert steps[2] == (
+        "Point differential in their games against each other, capped at 12 a game (Morton forfeited to Raleigh, "
+        "counted as 12-0): Raleigh +5, Magee 0, Morton \u22125. Raleigh finishes 2nd; Magee finishes 3rd; "
+        "Morton finishes 4th."
+    )
+    assert not any("34-29" in s or "12-0;" in s or "beat Morton" in s for s in steps)
+
+
+def test_points_allowed_says_a_forfeit_counts_12_0():
+    """Points allowed counts a forfeit 0 for the winner and 12 for the loser, and says so."""
+    teams = ["Collins", "Mize", "Raleigh", "Taylorsville"]
+    rows = [
+        _row("Taylorsville", "Collins", "W", 30, 0),
+        _row("Taylorsville", "Mize", "W", 30, 0),
+        _row("Taylorsville", "Raleigh", "W", 30, 0),
+        _row("Collins", "Mize", "W", 28, 7),
+        _row("Mize", "Raleigh", "W", 26, 6),
+        _row("Raleigh", "Collins", "W", 27, 20, "final_forfeit"),
+    ]
+    _, ties = explain_tiebreaks(teams, get_completed_games(rows))
+    assert ties[0].steps[-1] == (
+        "Fewest points allowed in all region games (Collins forfeited to Raleigh, counted as 12-0): Collins 49, "
+        "Raleigh 56, Mize 64. Collins finishes 2nd; Raleigh finishes 3rd; Mize finishes 4th."
+    )
+
+
+def test_no_forfeit_no_note():
+    """Without a forfeit, nothing about forfeits is said and scores read as before."""
+    teams = ["Magee", "Morton", "Raleigh"]
+    rows = [
+        _row("Raleigh", "Morton", "W", 34, 29),
+        _row("Morton", "Magee", "W", 21, 14),
+        _row("Magee", "Raleigh", "W", 21, 14),
+    ]
+    _, ties = explain_tiebreaks(teams, get_completed_games(rows))
+    assert not any("forfeit" in s for s in ties[0].steps)
+    assert "Raleigh beat Morton 34-29" in ties[0].steps[0]

@@ -5,6 +5,16 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.62.0
+
+- **A forfeit counts 12–0 in the tiebreakers:** following the MHSAA handbook ("Forfeitures will receive the same
+  maximum points as used to determine a tiebreaker"), a game decided by forfeit now counts as a 12–0 win for the
+  team awarded it in point differential and points allowed, whatever the score on the field. Until now a forfeit
+  counted at its recorded score. The game's score is still shown as recorded. Explanations of how ties were broken
+  say "Morton forfeited to Raleigh" for such a game, and note where a forfeit is counted as 12–0. The About page
+  says so too. No 2025 or 2026 standings change: the only region game recorded as a forfeit in those seasons,
+  Heidelberg over Bay Springs (2025), was already recorded 12–0.
+
 ## 1.61.1
 
 - **Helmet records from the uniform archive load again:** the designs 1.61.0 added were stored without tags,

@@ -93,6 +93,7 @@ from backend.helpers.data_classes import (
     StoredHostingOdds,
     TiebreakDecision,
 )
+from backend.helpers.data_helpers import FORFEIT_MARGIN, is_forfeit
 from backend.helpers.engine_settings import FULL_MARGINS_MAX_LEFT, PLAYOFF_SEEDS, classes_for_season
 from backend.helpers.home_game_scenarios import enumerate_home_game_scenarios, enumerate_reach_scenarios_for_team
 from backend.helpers.insights import _conditions_frozenset, deserialize_insights
@@ -215,15 +216,21 @@ async def _load_format_slots(conn, season: int, clazz: int) -> list[FormatSlot]:
 def parse_completed_games(rows: list[tuple]) -> list[CompletedGame]:
     """Deduplicate and normalise school-perspective game rows into CompletedGame objects.
 
-    Each row must be ``(school, opponent, points_for, points_against, game_date)``.
-    Rows with ``None`` scores are skipped.  Symmetric pairs are deduplicated so
-    each contest produces exactly one ``CompletedGame``.  Teams are stored in
+    Each row is ``(school, opponent, points_for, points_against, game_date)``, optionally followed by
+    ``result`` and ``game_status``. A forfeit (``game_status`` ``final_forfeit`` with a W or L
+    ``result``) counts 12-0 for the team awarded the win, whatever its stored score
+    (``FORFEIT_MARGIN``). Other rows with ``None`` scores are skipped.  Symmetric pairs are
+    deduplicated so each contest produces exactly one ``CompletedGame``.  Teams are stored in
     alphabetical order (``a < b``); ``res_a``, ``pd_a``, ``pa_a``, ``pa_b``
     are computed from team ``a``'s perspective.
     """
     seen: set[frozenset] = set()
     result: list[CompletedGame] = []
-    for school, opponent, pf, pa, _game_date in rows:
+    for school, opponent, pf, pa, _game_date, *extra in rows:
+        outcome, status = (extra + [None, None])[:2]
+        forfeit = is_forfeit(status) and outcome in ("W", "L")
+        if forfeit:
+            pf, pa = (FORFEIT_MARGIN, 0) if outcome == "W" else (0, FORFEIT_MARGIN)
         pair: frozenset = frozenset([school, opponent])
         if pair in seen or pf is None or pa is None:
             continue
@@ -237,7 +244,7 @@ def parse_completed_games(rows: list[tuple]) -> list[CompletedGame]:
             res_a = -1
         else:
             res_a = 0
-        result.append(CompletedGame(a=a, b=b, res_a=res_a, pd_a=sa - sb, pa_a=sb, pa_b=sa))
+        result.append(CompletedGame(a=a, b=b, res_a=res_a, pd_a=sa - sb, pa_a=sb, pa_b=sa, forfeit=forfeit))
     return result
 
 
@@ -2209,7 +2216,7 @@ async def load_completed_region_games(  # pragma: no cover
     """
     rows = await conn.execute(
         """
-        SELECT school, opponent, points_for, points_against, date
+        SELECT school, opponent, points_for, points_against, date, result, game_status
         FROM games_effective
         WHERE season = %s AND region_game = TRUE AND final = TRUE AND game_date <= %s
           AND school = ANY(%s)
