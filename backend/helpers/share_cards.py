@@ -26,7 +26,7 @@ from datetime import date
 from functools import cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from backend.helpers.certainty import CERTAIN_EPS
 
@@ -384,12 +384,30 @@ def _tracked(draw: ImageDraw.ImageDraw, xy: tuple[float, float], text: str, font
             draw.text((at, y), ch, font=font, fill=fill, anchor="l" + anchor[1])
 
 
+def outlined(art: Image.Image, color: str = "#FFFFFF") -> Image.Image:
+    """*art* with a *color* outline traced around what's drawn (its transparent edge), about 1px in 64, the
+    same size as *art*. What's drawn is shrunk just enough to leave room for the outline inside the image, so
+    artwork that fills its box (as ``helmet_art`` fits it) doesn't have its outline cut off at the edges."""
+    width = max(1, round(min(art.size) / 64))
+    scale = min((art.width - 2 * width) / art.width, (art.height - 2 * width) / art.height)
+    inner = art.resize((max(1, round(art.width * scale)), max(1, round(art.height * scale))), Image.LANCZOS)
+    drawn = Image.new("RGBA", art.size, (0, 0, 0, 0))
+    drawn.alpha_composite(inner, ((art.width - inner.width) // 2, (art.height - inner.height) // 2))
+    edge = Image.new("RGBA", art.size, color)
+    # Doubled: shrinking softens the drawing's edge, which would leave a thin outline half see-through.
+    edge.putalpha(drawn.getchannel("A").filter(ImageFilter.MaxFilter(2 * width + 1)).point(lambda a: min(255, 2 * a)))
+    edge.alpha_composite(drawn)
+    return edge
+
+
 @cache
-def _helmet_art(height: int) -> Image.Image:
-    """The site's helmet, *height* px tall."""
+def _helmet_art(height: int, outline: bool = False) -> Image.Image:
+    """The site's helmet, *height* px tall; with *outline*, white-outlined as on a dark background (the site's
+    header and front page do the same in dark mode)."""
     art = Image.open(HELMET_ART).convert("RGBA")
     art = art.crop(art.getbbox())
-    return art.resize((round(art.width * height / art.height), height), Image.LANCZOS)
+    art = art.resize((round(art.width * height / art.height), height), Image.LANCZOS)
+    return outlined(art) if outline else art
 
 
 def stamp_line(stamp: str) -> str:
@@ -416,7 +434,7 @@ def brand_lockup(
     name_base = base - round(size * 1.08)
     width = max(draw.textlength(SITE_NAME, font=name_font), draw.textlength(SITE_HOST, font=host_font))
     top = name_base - round(size * 0.78)  # the name's cap height
-    art = _helmet_art(round((base - top) * 1.12))
+    art = _helmet_art(round((base - top) * 1.12), outline=theme == "dark")
     gap = round(size * 0.45)
     x = edge - width if align == "right" else edge + art.width + gap
     left = x - gap - art.width
