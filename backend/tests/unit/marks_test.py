@@ -154,6 +154,20 @@ def test_artwork_on_a_dark_background_is_outlined_as_the_site_does():
     assert edge.getpixel((2, 2))[3] == 0  # still transparent away from it
 
 
+def test_the_outline_of_artwork_that_fills_its_box_isnt_cut_off():
+    """Artwork fit edge to edge (as helmet_art fits it) keeps its whole outline: what's drawn is shrunk to
+    leave room for it, so every edge of the image is outline, not drawing, and the size doesn't change."""
+    art = Image.new("RGBA", (128, 64), (120, 0, 30, 255))
+    edge = marks.outlined(art)
+    assert edge.size == art.size
+    maroon = [(x, y) for x in range(128) for y in range(64) if edge.getpixel((x, y))[:3] == (120, 0, 30)]
+    left, right = min(x for x, _ in maroon), max(x for x, _ in maroon)
+    top, bottom = min(y for _, y in maroon), max(y for _, y in maroon)
+    assert left > 0 and top > 0 and right < 127 and bottom < 63  # the drawing no longer reaches the edges
+    for xy in [(left - 1, 32), (right + 1, 32), (64, top - 1), (64, bottom + 1)]:
+        assert edge.getpixel(xy) == (255, 255, 255, 255)  # outline all the way round
+
+
 def test_team_icon_outlines_artwork_only_in_dark_images(monkeypatch):
     """The dark theme's pale edge (white) asks for the outline; the light theme's doesn't."""
     art = Image.new("RGBA", (40, 40), (0, 0, 0, 0))

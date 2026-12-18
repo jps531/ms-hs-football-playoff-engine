@@ -5,6 +5,14 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.62.1
+
+- **Helmet outlines aren't cut off in dark share images:** a helmet that filled its space, such as the champion's
+  over the championship game, had its white outline cut flat where it met the edge. It's now drawn just inside,
+  with room for the whole outline.
+- **The site's own helmet is outlined in dark mode too:** in the header, on the front page and next to the site's
+  name at the foot of dark share images, as team helmets already are.
+
 ## 1.62.0
 
 - **A forfeit counts 12–0 in the tiebreakers:** following the MHSAA handbook ("Forfeitures will receive the same

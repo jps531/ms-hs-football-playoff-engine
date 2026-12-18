@@ -20,11 +20,11 @@ from functools import cache
 from pathlib import Path
 
 import requests
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 from backend.helpers.color_contrast import contrast_ratio
 from backend.helpers.image_helpers import ENGINE_USER_AGENT, sized_file
-from backend.helpers.share_cards import BG, ODDS_BG, ODDS_TEXT, RULE, TEXT, TEXT_2, smooth_draw
+from backend.helpers.share_cards import BG, ODDS_BG, ODDS_TEXT, RULE, TEXT, TEXT_2, outlined, smooth_draw
 
 _log = logging.getLogger(__name__)
 DROPPED_WORDS = {"county", "high", "school", "academy"}  # as format.js's initials()
@@ -241,15 +241,6 @@ def helmet_art(url: str, size: int, height: int | None = None) -> Image.Image | 
 # A pale helmet's edge on a dark background (the dark theme's pale_edge): there, helmet artwork is outlined in
 # it too, as the site does in dark mode (app.css), so a black or maroon helmet doesn't disappear.
 ON_DARK = "#FFFFFF"
-
-
-def outlined(art: Image.Image, color: str = ON_DARK) -> Image.Image:
-    """*art* with a *color* outline traced around what's drawn (its transparent edge), about 1px in 64."""
-    width = max(1, round(min(art.size) / 64))
-    edge = Image.new("RGBA", art.size, color)
-    edge.putalpha(art.getchannel("A").filter(ImageFilter.MaxFilter(2 * width + 1)))
-    edge.alpha_composite(art)
-    return edge
 
 
 def facing_helmet(team: dict | None, width: int, height: int, facing: str, pale_edge: str) -> Image.Image | None:

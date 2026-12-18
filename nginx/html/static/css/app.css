@@ -581,6 +581,16 @@ button { font: inherit; color: inherit; }
 .dark img.matchup__helmet, .dark img.champs__helmet, .dark .mod-art img {
   filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff);
 }
+/* The site's own helmet too: in the header, and larger on the front page (thicker there, so it reads the same). */
+.dark .site-header__home img { filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff); }
+.dark .landing-helmet {
+  filter: drop-shadow(4px 0 0 #fff) drop-shadow(-4px 0 0 #fff) drop-shadow(0 4px 0 #fff) drop-shadow(0 -4px 0 #fff);
+}
+@media (max-width: 959px) {
+  .dark .landing-helmet {
+    filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff);
+  }
+}
 /* No team colors on record: initials in a neutral squircle. */
 .mark--initials {
   display: inline-grid; place-items: center;
