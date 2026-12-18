@@ -117,11 +117,37 @@ and keeps 14 days. Run it nightly from cron (`crontab -e`):
 17 3 * * * cd /home/ubuntu/ms-hs-football-playoff-engine && scripts/backup_db.sh >> /home/ubuntu/backups/backup.log 2>&1
 ```
 
-A copy on the same disk doesn't survive losing the instance, so also turn on
-Lightsail's **automatic snapshots** (instance → Snapshots → Automatic
-snapshots), or set `OFFSITE_CMD` to something that copies the file elsewhere.
-The script's header has the restore command; try a restore into a scratch
-database once, so you know it works before you need it.
+A copy on the same disk doesn't survive losing the instance, so the script also
+copies each dump to a private R2 bucket of its own when `BACKUP_R2_BUCKET` is set
+in `.env.local`. It streams the file into `backend/tools/upload_backup.py` in the
+`api` container, passing the bucket's token to that one command only, and checks
+that R2 holds every byte. Set it up once:
+
+1. In Cloudflare (R2), create a bucket for backups only, such as `mshsfootball-backups`. Leave
+   it private: no public access and no custom domain. It must not be the images bucket (`R2_BUCKET`),
+   which is public; the tool refuses that one.
+2. In the bucket's settings, add an object lifecycle rule that deletes objects after 30 days, so old copies go without the script deleting anything there.
+3. Create an R2 API token with **Object Read & Write** on that bucket only, and add to `.env.local`
+   (never to the repository or a chat):
+   ```
+   BACKUP_R2_BUCKET=mshsfootball-backups
+   BACKUP_R2_ACCESS_KEY_ID=<the token's access key ID>
+   BACKUP_R2_SECRET_ACCESS_KEY=<the token's secret access key>
+   ```
+   The account is `R2_ACCOUNT_ID`, the one the images already use.
+4. Run `scripts/backup_db.sh` once by hand from the repository's root and check for its
+   `copied … to the backup bucket` line.
+
+When a copy fails, the log says `offsite copy FAILED`, the dump stays in `~/backups`,
+and the script exits 1. `OFFSITE_CMD` (in cron's environment, not `.env.local`) still
+works for a second destination. Lightsail's **automatic snapshots** (instance →
+Snapshots → Automatic snapshots) are worth keeping on as well: they restore the
+whole server, not just the database.
+
+To restore from R2, download the file with any S3 client and that token (R2's
+endpoint is `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`), copy it to `~/backups`, and use the restore command in
+the script's header. Try a restore into a scratch database once, so you know it
+works before you need it.
 
 ## SSL with Let's Encrypt
 
