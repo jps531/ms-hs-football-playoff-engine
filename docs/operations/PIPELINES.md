@@ -82,7 +82,7 @@ Run from the repository root.
 
 | Script | What it's for |
 |---|---|
-| `scripts/backup_db.sh` | Nightly database backup from cron; see [VM_DEPLOYMENT.md](VM_DEPLOYMENT.md#backups). |
+| `scripts/backup_db.sh` | Nightly database backup from cron, copied to the private backups bucket on R2 (`backend/tools/upload_backup.py`); see [VM_DEPLOYMENT.md](VM_DEPLOYMENT.md#backups). |
 | `scripts/posthog_dashboard.py` | Builds the PostHog "Site activity" dashboard once; see [ANALYTICS.md](../reference/ANALYTICS.md#the-dashboard). |
 | `scripts/prefect_smoke.py` | CI only: checks that a real Prefect flow runs in the worker image. |
 | `backend/scripts/add_playoff_season.py` | Seeds a new season's playoff bracket format (`playoff_formats`, `playoff_format_slots`) from a YAML config into a running database, run in the worker container; see [SEASON_SETUP.md](SEASON_SETUP.md#playoff-bracket-format). |
