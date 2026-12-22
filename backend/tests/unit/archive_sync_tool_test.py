@@ -59,6 +59,7 @@ def test_a_run_commits_then_deletes_the_replaced_copies(monkeypatch, capsys):
 
 
 def test_a_saved_helmet_export_alone_leaves_the_stadiums_out(monkeypatch, tmp_path):
+    """With --export and no --stadiums, nothing is downloaded and the stadiums are left alone."""
     export, seen = tmp_path / "export.json", []
     export.write_text(json.dumps({"version": 1}))
     _setup(monkeypatch, SyncReport())

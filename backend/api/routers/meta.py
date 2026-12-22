@@ -611,7 +611,8 @@ async def list_championships(
         params.append(class_)
 
     query = """
-        SELECT cv.season, cv.class, l.id, location_name_on(l.id, championship_day(cv.season, cv.kickoff)), l.city, l.home_team, l.latitude, l.longitude,
+        SELECT cv.season, cv.class, l.id, location_name_on(l.id, championship_day(cv.season, cv.kickoff)),
+               l.city, l.home_team, l.latitude, l.longitude,
                EXISTS (
                  SELECT 1 FROM games g
                  JOIN school_seasons ss ON ss.school = g.school AND ss.season = g.season

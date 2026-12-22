@@ -84,6 +84,7 @@ def _changed(**fields):
 
 
 def test_a_venue_here_is_linked_once():
+    """A venue with the archive's name and city is linked; a second sync writes nothing."""
     db = FakeDB(("Renasant Stadium", "Hattiesburg, MS", "Southern Miss"), ("Smith Field", "Raleigh, MS", "Raleigh"))
     report = _sync(db, RENASANT)
     assert report.stadiums_linked == ["Renasant Stadium"] and report.stadiums_kept == []
@@ -95,18 +96,21 @@ def test_a_venue_here_is_linked_once():
 
 
 def test_a_venue_under_its_old_name_is_linked_and_renamed():
+    """A venue still under a former name is found by it, and gets today's."""
     db = FakeDB(("M. M. Roberts Stadium", "Hattiesburg, MS", "Southern Miss"))
     assert _sync(db, RENASANT).stadiums_linked == ["Renasant Stadium"]
     assert db.venues[1]["name"] == "Renasant Stadium"
 
 
 def test_the_same_name_in_another_city_is_another_stadium():
+    """The city must match too; a stadium with no venue here is listed, not added."""
     db = FakeDB(("Renasant Stadium", "Tupelo, MS", None))
     assert _sync(db, RENASANT).stadiums_missing == ["Renasant Stadium (Hattiesburg, MS)"]
     assert db.writes == 0
 
 
 def test_a_rename_in_the_archive_renames_it_here():
+    """A linked venue is found by its key, so its new name and former names arrive."""
     db = FakeDB(("Renasant Stadium", "Hattiesburg, MS", "Southern Miss"))
     _sync(db, RENASANT)
     names = [*RENASANT["former_names"], {"name": "Renasant Stadium", "first": "2026-01-01", "last": "2030-06-30"}]
@@ -117,6 +121,7 @@ def test_a_rename_in_the_archive_renames_it_here():
 
 
 def test_a_value_changed_here_is_kept():
+    """A moderator's name stays while the archive's other values still arrive."""
     db = FakeDB(("Renasant Stadium", "Hattiesburg, MS", "Southern Miss"))
     _sync(db, RENASANT)
     db.venues[1]["name"] = "The Rock"
@@ -127,6 +132,7 @@ def test_a_value_changed_here_is_kept():
 
 
 def test_every_row_of_a_stadium_is_linked():
+    """A stadium two teams share has a row for each, and both are linked."""
     db = FakeDB(
         ("Renasant Stadium", "Hattiesburg, MS", "Southern Miss"), ("Renasant Stadium", "Hattiesburg, MS", "Oak Grove")
     )
@@ -134,6 +140,7 @@ def test_every_row_of_a_stadium_is_linked():
 
 
 def test_a_rename_onto_another_row_is_left_for_a_moderator():
+    """Two rows for one stadium, under its old and new names, are listed rather than made the same."""
     db = FakeDB(("M. M. Roberts Stadium", "Hattiesburg, MS", None), ("Renasant Stadium", "Hattiesburg, MS", None))
     report = _sync(db, RENASANT)
     assert db.venues[1]["name"] == "M. M. Roberts Stadium" and db.venues[1]["archive_key"] is None
@@ -141,6 +148,7 @@ def test_a_rename_onto_another_row_is_left_for_a_moderator():
 
 
 def test_a_stadium_the_archive_drops_is_listed_and_kept():
+    """A linked stadium missing from the export keeps what it has."""
     db = FakeDB(("Renasant Stadium", "Hattiesburg, MS", "Southern Miss"))
     _sync(db, RENASANT)
     writes = db.writes
@@ -148,6 +156,7 @@ def test_a_stadium_the_archive_drops_is_listed_and_kept():
 
 
 def test_no_export_changes_nothing():
+    """Before the archive publishes its stadiums, the sync leaves them alone."""
     db = FakeDB(("Renasant Stadium", "Hattiesburg, MS", "Southern Miss"))
     st.sync_stadiums(db, None, SyncReport())
     assert db.writes == 0
@@ -168,10 +177,12 @@ class Response:
 
 
 def test_fetching(monkeypatch):
+    """A missing export is None; another version is refused; the address and User-Agent are ours."""
     seen = {}
     answers = iter([Response(404), Response(200, {"version": 1}), Response(200, {"version": 2})])
 
     def get(url, headers, timeout):
+        """Record the request and give the next answer."""
         seen.update(url=url, agent=headers["User-Agent"])
         return next(answers)
 
