@@ -14,6 +14,11 @@ MINOR for a new feature or a change in how the numbers are worked out, PATCH for
 - **Stadiums from the uniform archive:** the names, towns and locations of the stadiums the two sites share are now
   kept up to date from it each morning, as helmets are. A change made to one on /moderate is kept.
 
+## 1.62.2
+
+- **Winona's 2017 region:** Winona played the 2017 season in Region 2-2A and moved to Region 5-3A for 2018. The
+  2017 regions showed it in Region 5-3A in both seasons; they now have it in Region 2-2A for 2017.
+
 ## 1.62.1
 
 - **Helmet outlines aren't cut off in dark share images:** a helmet that filled its space, such as the champion's
