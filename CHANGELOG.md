@@ -5,6 +5,15 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.63.0
+
+- **API: a stadium has the name it had that day.** A past championship's stadium is given by its name at the time
+  (`GET /championships`, `/games`, a team's roadmap, the bracket and attended games): the 2018 championships were at
+  M. M. Roberts Stadium, which became Renasant Stadium in 2026. The site's pages cover 2025 and 2026, when no
+  championship stadium's name differed from today's, so they read the same.
+- **Stadiums from the uniform archive:** the names, towns and locations of the stadiums the two sites share are now
+  kept up to date from it each morning, as helmets are. A change made to one on /moderate is kept.
+
 ## 1.62.1
 
 - **Helmet outlines aren't cut off in dark share images:** a helmet that filled its space, such as the champion's

@@ -14,7 +14,8 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 
 **Image paths** (helmet drawings and photos, logos, submissions' images): an R2 key prefix ending in `/` — `engine/…` for the engine's uploads, `archive/…` for the uniform archive's — under which `original.png` and WebP copies (96–512px) are stored, or a full R2 key for a submission's image. `image_helpers.logo_url` makes any of them a URL.
 | `school_seasons` | Per-season class and region assignments (can change on MHSAA's two-year cycle). FK anchor for all season-scoped data. |
-| `locations` | Physical venues. Referenced by `games` for geocoding and home-field logic. |
+| `locations` | Physical venues. Referenced by `games` for geocoding and home-field logic. One the uniform archive also lists has its `archive_key`, and `archive_values`, what the daily sync last took from it: a column that differs was changed here and is left alone. |
+| `location_names` | The names a stadium had before its name now, each with its first and last day, from the uniform archive. `location_name_on(id, date)` gives the name on a day. |
 | `games` | School-perspective game rows — two rows per contest, so scores and results are always relative to the `school` column. Covers regular season and playoffs. |
 | `region_standings` | Dated snapshots of seeding odds (1st–4th, raw and strength-weighted), playoff odds, playoff bracket advancement odds (2nd round through champion, raw and Elo-weighted), and [home-game odds per round](PLAYOFF_HOME_RULES.md) (raw and Elo-weighted). One snapshot per school per date: a rerun on the same day replaces that day's rows, and `region_standings_archive` keeps every version written. |
 | `team_ratings` | Dated Elo and RPI snapshots. One row per school per season per `as_of_date`. |
@@ -161,6 +162,14 @@ erDiagram
         real latitude
         real longitude
         jsonb overrides
+        text archive_key
+        jsonb archive_values
+    }
+    location_names {
+        int location_id PK,FK
+        text name
+        date first_date
+        date last_date PK
     }
     games {
         text school PK,FK
@@ -373,6 +382,7 @@ erDiagram
     school_seasons ||--o{ games : "plays"
     school_seasons ||--o{ region_standings : "has odds in"
     locations ||--o{ games : "hosted at"
+    locations ||--o{ location_names : "was named"
     helmet_designs ||--o{ games : "worn in"
     helmet_designs ||--o{ helmet_design_shells : "drawn on"
     helmet_shells ||--o{ helmet_design_shells : "shell of"

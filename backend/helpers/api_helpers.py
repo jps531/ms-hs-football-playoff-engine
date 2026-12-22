@@ -2081,7 +2081,7 @@ async def _load_playoff_bracket_state(  # pragma: no cover
 
     venue_rows = await conn.execute(
         """
-        SELECT g.school, g.opponent, l.name, l.city, l.latitude, l.longitude
+        SELECT g.school, g.opponent, location_name_on(l.id, g.game_date), l.city, l.latitude, l.longitude
         FROM games_effective g
         JOIN locations l ON l.id = g.location_id
         WHERE g.season = %s AND g.round IS NOT NULL AND g.school = ANY(%s)
@@ -2124,7 +2124,7 @@ async def load_championship_venue(conn, season: int, clazz: int) -> VenueModel |
     row = await (
         await conn.execute(
             """
-            SELECT l.name, l.city, l.latitude, l.longitude
+            SELECT location_name_on(l.id, g.game_date), l.city, l.latitude, l.longitude
             FROM games_effective g
             JOIN school_seasons ss ON ss.school = g.school AND ss.season = g.season
             JOIN locations l ON l.id = g.location_id
@@ -2139,7 +2139,7 @@ async def load_championship_venue(conn, season: int, clazz: int) -> VenueModel |
         row = await (
             await conn.execute(
                 """
-                SELECT l.name, l.city, l.latitude, l.longitude
+                SELECT location_name_on(l.id, championship_day(cv.season, cv.kickoff)), l.city, l.latitude, l.longitude
                 FROM championship_venues cv
                 JOIN locations l ON l.id = cv.location_id
                 WHERE cv.season = %s AND cv.class = %s
