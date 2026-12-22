@@ -1,10 +1,11 @@
-"""Each morning: bring the site's helmets and logos in line with the uniform archive.
+"""Each morning: bring the site's helmets, logos and stadium names in line with the uniform archive.
 
 Reads the archive's export and runs ``backend.helpers.uniform_archive.sync``: linked designs and logos get the
 archive's current drawings (the archive deletes prefixes nothing references after 90 days), a design the archive
 adds waits in the moderation queue for its details, and one it drops waits there too. A dropped design or logo is
 also emailed to the owner (``send_alert``) the day it's found, since its drawings stop loading after 90 days; the
-daily digest lists the queue's items until they're decided.
+daily digest lists the queue's items until they're decided. Then ``backend.helpers.archive_stadiums.sync_stadiums``
+updates the stadiums the two sites share.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 from prefect import flow, get_run_logger, task
 
 from backend.helpers.api_helpers import current_season
+from backend.helpers.archive_stadiums import fetch_stadiums, sync_stadiums
 from backend.helpers.database_helpers import get_database_connection
 from backend.helpers.image_helpers import delete_r2
 from backend.helpers.uniform_archive import SyncReport, fetch_export, load_reviewed, sync
@@ -20,11 +22,12 @@ from backend.prefect.submission_digest_pipeline import SITE_URL, send_alert
 
 @task(task_run_name="Sync with the uniform archive", retries=2, retry_delay_seconds=60)
 def sync_with_archive() -> SyncReport:
-    """Fetch the export and sync with it in one transaction; delete the engine's replaced copies once committed."""
-    export = fetch_export()
+    """Fetch the exports and sync with them in one transaction; delete the engine's replaced copies once committed."""
+    export, stadiums = fetch_export(), fetch_stadiums()
     conn = get_database_connection()
     try:
         report = sync(conn, export, load_reviewed(), current_season())
+        sync_stadiums(conn, stadiums, report)
         conn.commit()
     except Exception:
         conn.rollback()

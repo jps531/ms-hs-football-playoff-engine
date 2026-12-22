@@ -187,7 +187,7 @@ async def list_attended_games(current_user: CurrentUser) -> list[AttendedGameMod
             await conn.execute(
                 """
                 SELECT uag.school, uag.date, g.opponent, g.result, g.location,
-                       l.name, l.city, l.latitude, l.longitude
+                       location_name_on(l.id, g.game_date), l.city, l.latitude, l.longitude
                 FROM user_attended_games uag
                 JOIN games_effective g ON g.school = uag.school AND g.date = uag.date
                 LEFT JOIN locations l ON g.location_id = l.id

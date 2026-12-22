@@ -109,6 +109,12 @@ class SyncReport:
     logos_refreshed: list[str] = field(default_factory=list)
     logos_gone: list[str] = field(default_factory=list)
     skipped_teams: list[str] = field(default_factory=list)
+    stadiums_linked: list[str] = field(default_factory=list)
+    stadiums_updated: list[str] = field(default_factory=list)
+    stadiums_kept: list[str] = field(default_factory=list)
+    stadium_names: list[str] = field(default_factory=list)
+    stadiums_missing: list[str] = field(default_factory=list)
+    stadiums_gone: list[str] = field(default_factory=list)
     to_delete: list[str] = field(default_factory=list)
 
     def lines(self) -> list[str]:
@@ -126,6 +132,12 @@ class SyncReport:
             ("Logos added", self.logos_added),
             ("Logos updated to the archive's current ones", self.logos_refreshed),
             ("Logos gone from the archive", self.logos_gone),
+            ("Stadiums linked to the archive", self.stadiums_linked),
+            ("Stadiums updated from the archive", self.stadiums_updated),
+            ("Stadiums' former names updated", self.stadium_names),
+            ("Stadium details kept as our own", self.stadiums_kept),
+            ("Stadiums only the archive has (add one on /moderate to use it)", self.stadiums_missing),
+            ("Stadiums the archive no longer lists (kept as they are)", self.stadiums_gone),
             ("Teams skipped (not schools here, or left out for now)", self.skipped_teams),
         ]
         out = [f"{label} ({len(items)}): {', '.join(items)}" for label, items in parts if items]

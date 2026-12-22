@@ -81,7 +81,7 @@ async def list_games(
     query = sql.SQL("""
         SELECT g.school, g.opponent, g.game_date, g.points_for, g.points_against,
                g.location, g.region_game, g.game_status, g.season,
-               COALESCE(l.name, cvl.name), COALESCE(l.city, cvl.city),
+               location_name_on(COALESCE(l.id, cvl.id), g.game_date), COALESCE(l.city, cvl.city),
                COALESCE(l.latitude, cvl.latitude), COALESCE(l.longitude, cvl.longitude),
                {helmets},
                g.round, g.kickoff_time, g.overtime, g.final,

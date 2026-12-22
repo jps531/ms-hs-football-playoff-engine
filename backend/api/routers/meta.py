@@ -472,7 +472,7 @@ async def get_team_roadmap(team: str, season: Annotated[int, Query(ge=1980, le=2
         game_rows = await conn.execute(
             """
             SELECT g.round, g.date, g.opponent, g.location,
-                   COALESCE(l.name, cvl.name), COALESCE(l.city, cvl.city),
+                   location_name_on(COALESCE(l.id, cvl.id), g.game_date), COALESCE(l.city, cvl.city),
                    COALESCE(l.latitude, cvl.latitude), COALESCE(l.longitude, cvl.longitude)
             FROM games_effective g
             JOIN school_seasons ss ON ss.school = g.school AND ss.season = g.season
@@ -611,7 +611,8 @@ async def list_championships(
         params.append(class_)
 
     query = """
-        SELECT cv.season, cv.class, l.id, l.name, l.city, l.home_team, l.latitude, l.longitude,
+        SELECT cv.season, cv.class, l.id, location_name_on(l.id, championship_day(cv.season, cv.kickoff)),
+               l.city, l.home_team, l.latitude, l.longitude,
                EXISTS (
                  SELECT 1 FROM games g
                  JOIN school_seasons ss ON ss.school = g.school AND ss.season = g.season
