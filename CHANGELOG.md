@@ -5,6 +5,11 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.62.2
+
+- **Winona's 2017 region:** Winona played the 2017 season in Region 2-2A and moved to Region 5-3A for 2018. The
+  2017 regions showed it in Region 5-3A in both seasons; they now have it in Region 2-2A for 2017.
+
 ## 1.62.1
 
 - **Helmet outlines aren't cut off in dark share images:** a helmet that filled its space, such as the champion's
