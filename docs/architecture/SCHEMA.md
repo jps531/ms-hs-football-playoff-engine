@@ -7,12 +7,11 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 | Table | Description |
 |-------|-------------|
 | `schools` | Static school identity: location (city, zip, lat/lon), mascot, colors, and logo image paths (`logo_primary`, `logo_secondary`, `logo_tertiary`, cached from `team_logos`). Never duplicated across seasons. |
+| `school_looks` | How a school looked before its present mascot and colors: one row per span of seasons (`first_season` empty: as far back as known; `last_season` empty: still), with its mascot, colors and their hex values. Loaded from `backend/data/school_looks.csv`; `source` says whether a row came from the file or a moderator, and `overrides` win over the file (`school_looks_effective`). |
 | `helmet_designs` | Per-school helmet design history. One row per distinct design; `year_first_worn`/`year_last_worn` span multiple seasons, and `years_worn` lists its spans when it was worn in more than one (2009–2013, 2022–). `primary_years` lists the seasons it's the school's default, in the same form (a secondary in its other seasons); at most one design is the default in each of a school's seasons. Stores the image path of a real-life photo; its drawings are per shell, in `helmet_design_shells`. |
 | `helmet_shells` | Helmet shells (models), oldest first: `leather`, `plastic`, `double_bar`, `classic`, `speed`, `speedflex`, the uniform archive's keys. |
 | `helmet_shell_rules` | Which shell a season shows, per level. For `high_school`: Classic through 2008, Speed 2009–2018, Speedflex from 2019. `helmet_shell_for_season()` applies it: a design without a drawing in that shell shows the nearest shell it has, the earlier one on a tie. The uniform archive uses the same rule. |
 | `helmet_design_shells` | A design's drawings on one shell, facing left and right (image paths). One row per design and shell. A design from the uniform archive (`helmet_designs.archive_key`) keeps the archive's drawings beside them (`archive_left`, `archive_right`, kept current by `archive-sync`); a drawing that differs from the archive's was uploaded here, and the sync leaves it alone. |
-
-**Image paths** (helmet drawings and photos, logos, submissions' images): an R2 key prefix ending in `/` — `engine/…` for the engine's uploads, `archive/…` for the uniform archive's — under which `original.png` and WebP copies (96–512px) are stored, or a full R2 key for a submission's image. `image_helpers.logo_url` makes any of them a URL.
 | `school_seasons` | Per-season class and region assignments (can change on MHSAA's two-year cycle). FK anchor for all season-scoped data. |
 | `locations` | Physical venues. Referenced by `games` for geocoding and home-field logic. One the uniform archive also lists has its `archive_key`, and `archive_values`, what the daily sync last took from it: a column that differs was changed here and is left alone. |
 | `location_names` | The names a stadium had before its name now, each with its first and last day, from the uniform archive. `location_name_on(id, date)` gives the name on a day. |
@@ -33,6 +32,8 @@ What each table holds, then the entity-relationship diagram. Column-level detail
 | `feature_flags` | Each feature flag's state (`off`/`owner`/`on`), set by the owner on `/moderate`, with when and by whom (`updated_by`). Only flags declared in `backend/helpers/feature_flags.py` count: a declared flag with no row is off, and a row for a flag no longer declared is ignored. |
 | `user_followed_teams` | Many-to-many join between users and the schools they follow. |
 | `user_attended_games` | Many-to-many join between users and games they marked as attended. References the composite PK `(school, date)` on `games`, and follows a game the schedule pipeline moves to a new date (`ON UPDATE CASCADE`). |
+
+**Image paths** (helmet drawings and photos, logos, submissions' images): an R2 key prefix ending in `/` — `engine/…` for the engine's uploads, `archive/…` for the uniform archive's — under which `original.png` and WebP copies (96–512px) are stored, or a full R2 key for a submission's image. `image_helpers.logo_url` makes any of them a URL.
 
 `schools`, `games`, and `locations` each have an `overrides` JSONB column and a matching
 `*_effective` view (`schools_effective`, `games_effective`, `locations_effective`) that merges
@@ -72,6 +73,10 @@ keeps the corrected opponent.
 
 ## Diagram
 
+**Keep it current:** a change to the schema changes this diagram in the same PR. `schema_diagram_test.py`
+compares it with `sql/init.sql` (every table, column, type, primary key and foreign key) and fails until
+they match. The words on the lines are written by hand. The `*_effective` views aren't drawn.
+
 ```mermaid
 erDiagram
     schools {
@@ -88,8 +93,24 @@ erDiagram
         text logo_primary
         text logo_secondary
         text logo_tertiary
-        jsonb color_variants
         jsonb overrides
+        jsonb color_variants
+    }
+    school_looks {
+        int id PK
+        text school FK
+        int first_season
+        int last_season
+        text mascot
+        text primary_color
+        text secondary_color
+        text primary_color_hex
+        text secondary_color_hex
+        jsonb color_variants
+        boolean approximate
+        text note
+        jsonb overrides
+        text source
     }
     team_logos {
         int id PK
@@ -321,7 +342,16 @@ erDiagram
         int location_id FK
         timestamptz kickoff
     }
-
+    recompute_requests {
+        int season PK
+        date from_date
+        timestamptz requested_at
+    }
+    schema_migrations {
+        text name PK
+        timestamptz applied_at
+        boolean baseline
+    }
     submissions {
         int id PK
         text type
@@ -362,17 +392,19 @@ erDiagram
     user_attended_games {
         int user_id PK,FK
         text school PK,FK
-        date date PK
+        date date PK,FK
         timestamptz attended_at
     }
 
     schools ||--o{ school_seasons : "plays in"
+    schools ||--o{ school_looks : "looked like"
     schools ||--o{ helmet_designs : "wears"
     schools ||--o{ team_logos : "uses"
     submissions ||--o{ team_logos : "cut from"
     region_standings ||--o{ region_standings_archive : "every write copied to"
     schools ||--o{ team_ratings : "rated in"
     schools ||--o{ submissions : "submitted for"
+    schools |o--o{ users : "favorite of"
     schools ||--o{ user_followed_teams : "followed by"
     users ||--o{ submissions : "submitted by"
     users ||--o{ user_followed_teams : "follows"
