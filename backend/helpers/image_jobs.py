@@ -109,8 +109,9 @@ def code_modules(module: str) -> tuple[str, ...]:
 @cache
 def code_fingerprint(module: str) -> str:
     """A hash of the code an image drawn by *module* depends on (``code_modules``, and this module), the
-    fonts it draws with, and the county lines when it draws the map. A change to any of them redraws
+    fonts it draws with, the default helmet's drawing, and the county lines when it draws the map. A change to any of them redraws
     that renderer's images, and only those."""
+    from backend.helpers.marks import HELMET_DRAWING
     from backend.helpers.region_map import COUNTIES_PATH
     from backend.helpers.share_cards import FONT_DIR
 
@@ -118,6 +119,8 @@ def code_fingerprint(module: str) -> str:
     for name in sorted({*code_modules(module), __name__}):
         h.update(name.encode())
         h.update(Path(importlib.util.find_spec(name).origin).read_bytes())
+    if "backend.helpers.marks" in code_modules(module):
+        h.update(HELMET_DRAWING.read_bytes())  # the default helmet
     if "backend.helpers.region_map" in code_modules(module):
         h.update(COUNTIES_PATH.read_bytes())  # the map the region maps draw
     for font in sorted(FONT_DIR.glob("*")):

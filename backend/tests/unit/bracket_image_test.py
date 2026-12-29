@@ -95,11 +95,11 @@ def test_both_themes_draw_with_helmets_in_each_teams_colors():
     dark = render_bracket_image(3, 2026, BRACKET, {}, SEEDS, "N", True, "x", teams, "dark")
     light = render_bracket_image(3, 2026, BRACKET, {}, SEEDS, "N", True, "x", teams, "light")
     assert dark.getpixel((5, 5)) == (0x16, 0x16, 0x16) and light.getpixel((5, 5)) == (0xFF, 0xFF, 0xFF)
-    icon = helmet("#800000", "#FFFFFF", 64, "#A4A3A4")
+    icon = helmet("#800000", "#FFFFFF", "Raleigh", 64)
     assert icon.size == (64, 64) and icon.mode == "RGBA"
-    assert icon.getpixel((18, 34))[:3] == (0x80, 0x00, 0x00)  # the shell, in the team's color
-    pale = helmet("#FFFFFF", "#CC0000", 64, "#A4A3A4")
-    assert any(px[:3] == (0xA4, 0xA3, 0xA4) for px in pale.getdata() if px[3] == 255)  # outlined in grey on light
+    assert icon.getpixel((18, 40))[:3] == (0x80, 0x00, 0x00)  # the shell, in the team's color
+    pale = helmet("#FFFFFF", "#CC0000", "Raleigh", 256)
+    assert any(px[:3] == (0x5C, 0x5C, 0x5C) for px in pale.getdata() if px[3] == 255)  # outlined, so it shows on white
 
 
 def test_only_the_projected_image_with_an_open_spot_has_a_subtitle():

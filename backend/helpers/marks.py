@@ -1,5 +1,5 @@
-"""What every image to share draws a team with: its helmet artwork when it has some, else a helmet in its
-colors (or its initials), in the site's two themes.
+"""What every image to share draws a team with: its helmet artwork when it has some, else the default
+helmet in its colors (or its initials), in the site's two themes.
 
 Kept apart from the pages' and images' own code (``static_pages``, ``bracket_image``), which import
 from here, so that an image is redrawn only when the code it draws with changes
@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import math
 import os
 import re
 import tempfile
@@ -20,7 +21,7 @@ from functools import cache
 from pathlib import Path
 
 import requests
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from backend.helpers.color_contrast import contrast_ratio
 from backend.helpers.image_helpers import ENGINE_USER_AGENT, sized_file
@@ -28,18 +29,23 @@ from backend.helpers.share_cards import BG, ODDS_BG, ODDS_TEXT, RULE, TEXT, TEXT
 
 _log = logging.getLogger(__name__)
 DROPPED_WORDS = {"county", "high", "school", "academy"}  # as format.js's initials()
+INITIALS = {"St. Stanislaus": "S"}  # not the rule's: "SS" has connotations no school wants (format.js's INITIALS)
 _HEX = re.compile(r"^#?[0-9a-fA-F]{6}$")
 
 
 def initials(name: str) -> str:
-    """Fallback initials, as the app makes them: first letters of up to two significant words."""
+    """A team's initials, as format.js's ``initials`` makes them: first letters of up to two significant words;
+    "Greene County", with one left, is "GC". A few are set by hand (INITIALS)."""
+    if name in INITIALS:
+        return INITIALS[name]
     words = [w for w in re.split(r"[\s\-/]+", name) if w]
     significant = [w for w in words if w.lower() not in DROPPED_WORDS]
-    return "".join(w[0].upper() for w in (significant or words)[:2])
+    letters = "".join(w[0].upper() for w in (significant or words)[:2])
+    return f"{letters}C" if len(letters) == 1 and significant and "county" in map(str.lower, words) else letters
 
 
 def team_colors(team: dict | None) -> tuple[str, str] | None:
-    """(shell, stripe) for a team's generic helmet, as format.js's ``teamRawColors``; None without a primary."""
+    """(shell, second color) for a team's default helmet, as format.js's ``teamRawColors``; None without a primary."""
     variants = (team or {}).get("color_variants") or {}
     shell = (variants.get("primary") or {}).get("raw")
     if not shell or not _HEX.match(shell):
@@ -47,7 +53,7 @@ def team_colors(team: dict | None) -> tuple[str, str] | None:
     secondary = ((variants.get("secondary") or [{}])[0] or {}).get("raw") or str(
         (team or {}).get("secondary_color_hex") or ""
     ).split(",")[0].strip()
-    return shell.upper(), (secondary.upper() if _HEX.match(secondary or "") else "#FFFFFF")
+    return tuple(f"#{c.lstrip('#').upper()}" for c in (shell, secondary if _HEX.match(secondary or "") else "#FFFFFF"))
 
 
 @dataclass(frozen=True)
@@ -63,7 +69,7 @@ class Theme:
     line: str  # --connector
     odds: dict[int, str]  # --odds-1..5
     odds_text: str  # --odds-text
-    pale_edge: str  # a pale helmet's outline (.mark--pale)
+    pale_edge: str  # ON_DARK where helmets are outlined in white (app.css)
 
 
 THEMES = {
@@ -84,8 +90,37 @@ THEMES = {
 
 
 # ------------------------------------------------------------- helmets
-# The site's generic helmet (components.js genericHelmet, static_pages.generic_helmet) in its 32x28
-# viewBox: the shell, its stripe, the facemask and the ear hole.
+# The default helmet, for a team whose own helmet hasn't been drawn (components.js's genericHelmet,
+# static_pages.generic_helmet): the same file as the site's, a copy, since the worker's image has no nginx/.
+
+HELMET_DRAWING = Path(__file__).resolve().parents[1] / "assets" / "helmet-default.svg"
+_VIEW = (-3, -2, 206, 174)  # its viewBox
+_WHITE, _BLACK, _LINE, _GREY = "#FFFFFF", "#000000", "#5C5C5C", "#8C8C8C"
+
+
+def helmet_decal(shell: str, second: str) -> tuple[str, str, str | None]:
+    """The default helmet's (oval, letters, ring) colors, ring None for none, as format.js's ``helmetDecal``.
+
+    The oval is the second color, with white or black letters (white where it reads, at 3:1) and a ring around
+    it, the letters' color where that shows on the shell. A white oval (or one the shell's own color, which
+    becomes white) has no ring, and letters in the shell's color, or near-black when that's too pale."""
+
+    def on_shell(color: str) -> bool:
+        """Whether *color* shows on the shell."""
+        return contrast_ratio(color, shell) >= 2.4
+
+    if contrast_ratio(second, _WHITE) < 1.15 or contrast_ratio(second, shell) < 1.15:
+        if on_shell(_WHITE):
+            return _WHITE, shell, None
+        return _WHITE, "#272727", _LINE if contrast_ratio(shell, _WHITE) < 1.15 else None
+    letters = _WHITE if contrast_ratio(second, _WHITE) >= 3 else _BLACK
+    return second, letters, letters if on_shell(letters) else (_WHITE if on_shell(_WHITE) else _BLACK)
+
+
+def letter_shapes(school: str) -> list[str]:
+    """The drawing's shapes for *school*'s initials: one letter's ("L"), or a pair's halves ("N1", "P2")."""
+    letters = [c for c in initials(school) if "A" <= c <= "Z"]
+    return [f"{c}{i}" for i, c in enumerate(letters, 1)] if len(letters) == 2 else letters
 
 
 def _curve(p0, p1, p2, p3, steps: int = 20) -> list[tuple[float, float]]:
@@ -103,54 +138,75 @@ def _curve(p0, p1, p2, p3, steps: int = 20) -> list[tuple[float, float]]:
     return out
 
 
-_SHELL = [
-    (2.5, 16.2),
-    *_curve((2.5, 16.2), (2.5, 8.2), (8.8, 2.6), (16.4, 2.6)),
-    *_curve((16.4, 2.6), (22.4, 2.6), (26.6, 6.2), (27.8, 11.3)),
-    (20.2, 12.2),
-    (19.2, 19.4),
-    (21.4, 22.9),
-    *_curve((21.4, 22.9), (18.8, 25.2), (14.6, 26), (10.6, 25.2)),
-    *_curve((10.6, 25.2), (5.6, 24.2), (2.5, 20.9), (2.5, 16.2)),
-]
-_STRIPE = [(5.2, 11.8), *_curve((5.2, 11.8), (7.2, 7.4), (11, 5), (15.6, 4.6))]
-_MASK = [[(20, 13), (30.2, 13), (30.2, 22.4), (21.6, 22.4)], [(19.6, 17.8), (30.2, 17.8)], [(25, 13), (25, 22.4)]]
-_GREY = "#8C8C8C"
+@cache
+def _drawing() -> dict[str, list[list[tuple[float, float]]]]:
+    """The default helmet's shapes by id, each its outlines as points. Its paths use only M, L, C and Z."""
+    shapes = {}
+    for name, d in re.findall(r'<path id="(\w+)"[^>]* d="([^"]+)"', HELMET_DRAWING.read_text(encoding="utf-8")):
+        outlines: list[list[tuple[float, float]]] = []
+        for command, numbers in re.findall(r"([MLCZ])([^MLCZ]*)", d):
+            flat = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", numbers)]
+            points = list(zip(flat[::2], flat[1::2], strict=True))
+            if command == "M":
+                outlines.append(points)
+            elif command == "L":
+                outlines[-1] += points
+            elif command == "C":
+                for i in range(0, len(points), 3):
+                    outlines[-1] += _curve(outlines[-1][-1], *points[i : i + 3], steps=8)
+        shapes[name] = outlines
+    return shapes
 
 
 @cache
-def helmet(shell: str, stripe: str, size: int, pale_edge: str) -> Image.Image:
-    """A team's helmet in its colors, *size* px square (RGBA), drawn 4x and scaled down for smooth edges.
-
-    The shell is outlined in white, or in *pale_edge* when it's too pale to show against white.
-    """
+def helmet(shell: str, second: str, school: str, size: int, facing: str = "right") -> Image.Image:
+    """*school*'s default helmet in its colors, *size* px square (RGBA), drawn 4x and scaled down for smooth
+    edges. *facing* "left" turns the helmet, not its letters."""
     big = size * 4
-    k = big / 32
-    dy = (big - 28 * k) / 2
-    pt = lambda p: (p[0] * k, p[1] * k + dy)  # noqa: E731
+    left, top, width, height = _VIEW
+    k = big / width
+    down = (big - height * k) / 2
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
+    mirrored = facing == "left"
+    tilt = math.radians(8 if mirrored else -8)
 
-    def stroke(points, color, width):
-        """A line with round ends and joints, as the SVG's stroke-linecap/linejoin round."""
-        pts = [pt(p) for p in points]
-        draw.line(pts, fill=color, width=round(width * k), joint="curve")
-        r = width * k / 2
-        for x, y in (pts[0], pts[-1]):
-            draw.ellipse((x - r, y - r, x + r, y + r), fill=color)
+    def on_helmet(p):
+        """A point of the helmet, turned with it."""
+        return (200 - p[0] if mirrored else p[0]), p[1]
 
-    for part in _MASK:
-        stroke(part, _GREY, 1.7)
-    edge = pale_edge if contrast_ratio(shell, "#FFFFFF") < 1.6 else "#FFFFFF"
-    shape = [pt(p) for p in _SHELL]
-    draw.line(
-        [*shape, shape[0]], fill=edge, width=round(1.5 * k), joint="curve"
-    )  # under the fill: its outer half shows
-    draw.polygon(shape, fill=shell)
-    stroke(_STRIPE, stripe, 1.8)
-    cx, cy = pt((12.4, 16.4))
-    r = 1.6 * k
-    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=_GREY)
+    def on_decal(p):
+        """A point of the decal: its front edge up, and on the other side of a helmet that's turned."""
+        x, y = p[0] - 62, p[1] - 58
+        cx = 138 if mirrored else 62
+        return cx + x * math.cos(tilt) - y * math.sin(tilt), 58 + x * math.sin(tilt) + y * math.cos(tilt)
+
+    def paint(names, place, color, stroke=0.0):
+        """Fill the shapes *names* with *color* (even-odd, as the site does), and *stroke* them that wide."""
+        for name in names:
+            mask = Image.new("L", img.size, 0)
+            outlines = [
+                [((x - left) * k, (y - top) * k + down) for x, y in map(place, points)] for points in _drawing()[name]
+            ]
+            for points in outlines:
+                one = Image.new("L", img.size, 0)
+                ImageDraw.Draw(one).polygon(points, fill=255)
+                mask = ImageChops.difference(mask, one)
+            if stroke:
+                pen = ImageDraw.Draw(mask)
+                for points in outlines:
+                    pen.line([*points, points[0], points[1]], fill=255, width=max(1, round(stroke * k)), joint="curve")
+            img.paste(color, (0, 0), mask)
+
+    paint(["shell", "mask"], on_helmet, _LINE, 2.6)
+    paint(["shell"], on_helmet, shell)
+    paint(["mask"], on_helmet, _GREY)
+    letters = letter_shapes(school)
+    if letters:
+        oval, ink, ring = helmet_decal(shell, second)
+        if ring:
+            paint(["oval"], on_decal, ring, 7)
+        paint(["oval"], on_decal, oval)
+        paint(letters, on_decal, ink)
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -193,7 +249,7 @@ def fetch_art(url: str) -> bool:
         Image.open(io.BytesIO(res.content)).verify()  # a picture, not an error page
     except (requests.RequestException, OSError, SyntaxError) as exc:
         _log.warning("Helmet artwork %s: %s", url, exc)
-        return path.exists()  # an older copy still beats the generic helmet
+        return path.exists()  # an older copy still beats the default helmet
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     with os.fdopen(fd, "wb") as f:
@@ -204,7 +260,7 @@ def fetch_art(url: str) -> bool:
 
 def with_art(teams: list[dict]) -> list[dict]:
     """*teams* (``/teams`` entries) after fetching their helmet artwork, each one whose artwork couldn't be
-    had without its ``helmet_url``: it's drawn with the generic helmet, and an image's content (and so its
+    had without its ``helmet_url``: it's drawn with the default helmet, and an image's content (and so its
     job's fingerprint) says so, so the image is drawn again once the artwork is back."""
     return [t if not t.get("helmet_url") or fetch_art(t["helmet_url"]) else {**t, "helmet_url": None} for t in teams]
 
@@ -238,15 +294,15 @@ def helmet_art(url: str, size: int, height: int | None = None) -> Image.Image | 
     return out
 
 
-# A pale helmet's edge on a dark background (the dark theme's pale_edge): there, helmet artwork is outlined in
-# it too, as the site does in dark mode (app.css), so a black or maroon helmet doesn't disappear.
+# The dark theme's pale_edge: on a dark background every helmet is outlined in white, as the site does in dark
+# mode (app.css), so a black or maroon one doesn't disappear.
 ON_DARK = "#FFFFFF"
 
 
 def facing_helmet(team: dict | None, width: int, height: int, facing: str, pale_edge: str) -> Image.Image | None:
     """*team*'s helmet facing *facing* ("right" or "left"), fit inside *width* by *height* (RGBA), as a game's
-    pop-up draws its two teams (components.js's ``matchupHelmets``): its artwork for that side, else a
-    helmet in its colors turned that way; None when it has neither (draw its initials)."""
+    pop-up draws its two teams (components.js's ``matchupHelmets``): its artwork for that side, else its
+    default helmet turned that way; None when it has neither (draw its initials)."""
     url = (team or {}).get(f"helmet_{facing}_url")
     if url and (art := helmet_art(url, width, height)) is not None:
         return outlined(art) if pale_edge == ON_DARK else art
@@ -254,15 +310,13 @@ def facing_helmet(team: dict | None, width: int, height: int, facing: str, pale_
     if not colors:
         return None
     # Cropped to its outline and fit to the same box as artwork, so it's drawn as large as the helmet it faces.
-    icon = helmet(colors[0], colors[1], 2 * max(width, height), pale_edge)
+    icon = helmet(*colors, (team or {}).get("school") or "", 2 * max(width, height), facing)
     icon = icon.crop(icon.getbbox() or (0, 0, icon.width, icon.height))
-    if facing == "left":
-        icon = icon.transpose(Image.FLIP_LEFT_RIGHT)
     scale = min(width / icon.width, height / icon.height)
     icon = icon.resize((max(1, round(icon.width * scale)), max(1, round(icon.height * scale))), Image.LANCZOS)
     out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     out.alpha_composite(icon, ((width - icon.width) // 2, (height - icon.height) // 2))
-    return out
+    return outlined(out) if pale_edge == ON_DARK else out
 
 
 def team_icon(team: dict | None, size: int, pale_edge: str) -> Image.Image | None:
@@ -272,7 +326,10 @@ def team_icon(team: dict | None, size: int, pale_edge: str) -> Image.Image | Non
     if url and (art := helmet_art(url, size)) is not None:
         return outlined(art) if pale_edge == ON_DARK else art
     colors = team_colors(team)
-    return helmet(colors[0], colors[1], size, pale_edge) if colors else None
+    if not colors:
+        return None
+    icon = helmet(*colors, (team or {}).get("school") or "", size)
+    return outlined(icon) if pale_edge == ON_DARK else icon
 
 
 # ------------------------------------------------------------- the trophy

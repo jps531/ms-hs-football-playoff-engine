@@ -106,6 +106,14 @@ dark theme on the same tokens. Fonts are self-hosted in `static/fonts/`: Inter
 hand because its license doesn't allow it in a public repository
 ([backend/assets/fonts/README.md](../../backend/assets/fonts/README.md)).
 
+## The default helmet
+
+A team whose own helmet hasn't been drawn gets the default one: `static/helmet-default.svg` holds its shapes and
+letters, by id, and `components.js`'s `genericHelmet()` (`static_pages.py`'s `generic_helmet()`) puts them together with
+`<use>`, so a page's many helmets share one download. `format.js`'s `helmetDecal()` (`marks.py`'s `helmet_decal()`)
+picks the oval's and letters' colors. The share images draw the same shapes from `backend/assets/helmet-default.svg`,
+a copy: change both files together (`marks_test.py` fails until they match).
+
 ## Local development
 
 The site's pages need nginx (the server-side includes, the static files, the

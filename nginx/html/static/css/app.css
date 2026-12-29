@@ -572,13 +572,10 @@ button { font: inherit; color: inherit; }
   object-fit: contain;
   vertical-align: middle;
 }
-.mark--generic .helmet__shell { stroke: #FFFFFF; }
-.mark--generic.mark--pale .helmet__shell { stroke: var(--neutral-400); }
-.dark .mark--generic.mark--pale .helmet__shell { stroke: #FFFFFF; }
-/* Helmet artwork in dark mode: a white outline traced around the drawing (its transparent edge), as the
-   generic helmet has, so a black or maroon helmet doesn't disappear into the page. */
-.dark img.mark--helmet { filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff); }
-.dark img.matchup__helmet, .dark img.champs__helmet, .dark .mod-art img {
+/* Helmet artwork in dark mode: a white outline traced around the drawing (its transparent edge), so a black or maroon helmet doesn't disappear into the page. */
+.dark img.mark--helmet, .dark .mark--generic { filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff); }
+.dark img.matchup__helmet, .dark img.champs__helmet, .dark .mod-art img,
+.dark .matchup__helmet--plain .mark--generic, .dark .champs__plain .mark--generic {
   filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff);
 }
 /* The site's own helmet too: in the header, and larger on the front page (thicker there, so it reads the same). */
@@ -1295,7 +1292,6 @@ body.is-wide .page > :not(#bracket-host), body:has(.bracket-head) .page > :not(#
 .matchup__helmet { width: 100%; max-width: 160px; height: auto; aspect-ratio: 160 / 136; object-fit: contain; }
 .matchup__helmet--plain { display: grid; place-items: center; }
 .matchup__helmet--plain .mark { width: 100%; height: auto; } /* as large as the artwork it faces */
-.matchup__helmet--plain.is-flipped .mark--generic { transform: scaleX(-1); }
 .matchup__joiner {
   align-self: start; margin-top: 56px;
   font-family: var(--font-display); font-size: 20px; font-weight: 700;
@@ -1931,7 +1927,6 @@ body { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
 .champs__helmet { display: block; width: 100%; height: auto; }
 .champs__mini { display: block; width: 50%; height: auto; }
 .champs__plain .mark { display: block; width: 100%; height: auto; }
-.champs__plain.is-flipped .mark--generic { transform: scaleX(-1); }
 .champs__team { grid-area: team; font-size: 18px; line-height: 24px; font-weight: 600; }
 .champs__mascot { font-size: 14px; font-weight: 400; color: var(--text-secondary); }
 .champs__vs {

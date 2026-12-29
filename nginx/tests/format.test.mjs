@@ -44,7 +44,10 @@ test("odds bucket follows the displayed, rounded value", () => {
 });
 
 test("initials drop County / High / School / Academy, two letters max", () => {
-  assert.equal(initials("Wilkinson County"), "W");
+  assert.equal(initials("Wilkinson County"), "WC"); // one letter left: the county's C
+  assert.equal(initials("Forrest County Agricultural"), "FA"); // two already
+  assert.equal(initials("County"), "C");
+  assert.equal(initials("St. Stanislaus"), "S"); // set by hand: not "SS"
   assert.equal(initials("Oak Grove"), "OG");
   assert.equal(initials("Enterprise Clarke"), "EC");
   assert.equal(initials("Jefferson Davis County"), "JD");
