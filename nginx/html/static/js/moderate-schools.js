@@ -253,7 +253,7 @@ export function nowSection(school, editing) {
 /** A past look's row, or its open form. */
 export function lookRow(look, editing) {
   const e = effectiveLook(look);
-  const mark = teamMark("", lookTeam(e.primary_color_hex, e.secondary_color_hex), { size: 32 });
+  const mark = teamMark(look.school ?? "", lookTeam(e.primary_color_hex, e.secondary_color_hex), { size: 32 });
   if (editing === `look-${look.id}`) {
     const fields = LOOK_FIELDS.map(([f, label, kind]) => {
       const v = withOverride(look.base, look.overrides, f);

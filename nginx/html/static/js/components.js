@@ -2,7 +2,7 @@
 // identically in the browser and under `node --test`.
 
 import {
-  escapeHtml as esc, formatPct, oddsBucket, initials, teamUiColors, teamRawColors, isPale, marginText, isCertain, kickoffText,
+  escapeHtml as esc, formatPct, oddsBucket, initials, teamUiColors, teamRawColors, helmetDecal, marginText, isCertain, kickoffText,
 } from "./format.js";
 import { playoffStatus } from "./standings.js";
 
@@ -125,22 +125,31 @@ export function infoButton(controls, label) {
 
 // ---------------------------------------------------------- team identity
 
+/** The default helmet's drawing: its shapes and letters, by id (the file's comment says which is which). */
+const HELMET_DRAWING = "/static/helmet-default.svg";
+
 /**
- * A generic side-view helmet in the team's own colors: shell in the primary,
- * crown stripe in the first secondary, grey facemask. Faces right, toward
- * the team name. Team colors are artwork here, so they're not clamped; a
- * white keyline keeps dark shells visible in dark mode, and pale shells get
- * a grey one in light mode.
+ * The default helmet, for a team whose own helmet hasn't been drawn: the
+ * shell in its primary, a grey facemask, and an oval in its first secondary
+ * with its initials (*name*'s), in colors that read on it (helmetDecal).
+ * Decorative: always beside the team name. Team colors are artwork here, so
+ * they're not clamped. *facing* "left" turns the helmet, not the letters.
+ * static_pages.py's generic_helmet() writes the same, and marks.py's helmet()
+ * draws it for the share images.
  */
-export function genericHelmet({ shell, stripe }, size = 24) {
-  const pale = isPale(shell) ? " mark--pale" : "";
-  return `<svg class="mark mark--generic${pale}" viewBox="0 0 32 28" width="${size}" height="${size}" aria-hidden="true">`
-    + '<g fill="none" stroke-linecap="round" stroke-linejoin="round">'
-    + '<path d="M20 13H30.2V22.4H21.6M19.6 17.8H30.2M25 13V22.4" stroke="#8C8C8C" stroke-width="1.7"/>'
-    + `<path class="helmet__shell" d="M2.5 16.2C2.5 8.2 8.8 2.6 16.4 2.6C22.4 2.6 26.6 6.2 27.8 11.3L20.2 12.2L19.2 19.4L21.4 22.9C18.8 25.2 14.6 26 10.6 25.2C5.6 24.2 2.5 20.9 2.5 16.2Z" fill="${esc(shell)}" stroke-width="1.5" paint-order="stroke"/>`
-    + `<path d="M5.2 11.8C7.2 7.4 11 5 15.6 4.6" stroke="${esc(stripe)}" stroke-width="1.8"/>`
-    + '<circle cx="12.4" cy="16.4" r="1.6" fill="#8C8C8C"/>'
-    + "</g></svg>";
+export function genericHelmet({ shell, second }, name, size = 24, facing = "right") {
+  const { oval, letters, ring } = helmetDecal(shell, second);
+  const left = facing === "left";
+  const part = (id, attrs = "") => `<use href="${HELMET_DRAWING}#${id}"${attrs}/>`;
+  const marks = [...initials(name)].filter((c) => /[A-Z]/.test(c));
+  const word = marks.length === 2 ? part(`${marks[0]}1`) + part(`${marks[1]}2`) : marks.map((c) => part(c)).join("");
+  const decal = word && `<g transform="${left ? "translate(76 0) rotate(8 62 58)" : "rotate(-8 62 58)"}">`
+    + (ring ? part("oval", ` stroke="${ring}" stroke-width="7" stroke-linejoin="round"`) : "")
+    + `${part("oval", ` fill="${esc(oval)}"`)}<g fill="${esc(letters)}">${word}</g></g>`;
+  return `<svg class="mark mark--generic" viewBox="-3 -2 206 174" width="${size}" height="${size}" aria-hidden="true">`
+    + `<g${left ? ' transform="matrix(-1 0 0 1 200 0)"' : ""}>`
+    + `<g stroke="#5C5C5C" stroke-width="2.6" stroke-linejoin="round">${part("shell")}${part("mask")}</g>`
+    + `${part("shell", ` fill="${esc(shell)}"`)}${part("mask", ' fill="#8C8C8C"')}</g>${decal}</svg>`;
 }
 
 /**
@@ -243,7 +252,7 @@ export function matchupHelmets(left, leftTeam, right, rightTeam, joiner, details
     const url = facing === "right" ? team?.helmet_right_url : team?.helmet_left_url;
     if (url) return `<img class="matchup__helmet" src="${esc(sizedImage(url, 320))}" alt="${esc(helmetAlt(name, team))}" width="160" height="136">`;
     const colors = teamRawColors(team);
-    if (colors) return `<span class="matchup__helmet matchup__helmet--plain${facing === "left" ? " is-flipped" : ""}" aria-hidden="true">${genericHelmet(colors, 120)}</span>`;
+    if (colors) return `<span class="matchup__helmet matchup__helmet--plain" aria-hidden="true">${genericHelmet(colors, name, 120, facing)}</span>`;
     return `<span class="matchup__helmet matchup__helmet--plain" aria-hidden="true"><span class="mark mark--initials mark--lg">${esc(initials(name))}</span></span>`;
   };
   const side = (name, team, facing, more) => `<div class="matchup__side">${helmet(name, team, facing)}${more}</div>`;
@@ -261,7 +270,7 @@ export function helmetAlt(name, team) {
 }
 
 /**
- * Helmet image when one exists (alt text naming the team: helmetAlt), else a generic helmet in the
+ * Helmet image when one exists (alt text naming the team: helmetAlt), else the default helmet in the
  * team's colors, else initials in a neutral squircle (both decorative: the team's name is beside them).
  */
 export function teamMark(name, team, { size = 24 } = {}) {
@@ -270,7 +279,7 @@ export function teamMark(name, team, { size = 24 } = {}) {
     return `<img class="mark mark--helmet${lg}" src="${esc(sizedImage(team.helmet_url, size >= 48 ? 192 : 96))}" alt="${esc(helmetAlt(name, team))}" width="${size}" height="${size}" loading="lazy">`;
   }
   const colors = teamRawColors(team);
-  if (colors) return genericHelmet(colors, size);
+  if (colors) return genericHelmet(colors, name, size);
   return `<span class="mark mark--initials${lg}" aria-hidden="true">${esc(initials(name))}</span>`;
 }
 

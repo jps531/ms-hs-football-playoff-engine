@@ -5,6 +5,17 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.64.0
+
+- **New default helmets:** a team whose own helmet hasn't been drawn now gets one shaped like the site's helmet
+  drawings, in its main color with a gray facemask, and its initials in a football-shaped oval in its second color.
+  Before, it was a plainer helmet with a stripe. Both of a game's helmets still face each other, with their letters
+  the right way round. The share images draw the same helmet.
+- **Initials:** a school named for its county has a C after its letter: Greene County is GC, not G. One that already
+  had two letters keeps them (Jefferson Davis County is JD). St. Stanislaus is S.
+- **About:** a new section, "What a default helmet is", says that a default helmet is a stand-in and not a picture of
+  what the team wore.
+
 ## 1.63.0
 
 - **API: a stadium has the name it had that day.** A past championship's stadium is given by its name at the time

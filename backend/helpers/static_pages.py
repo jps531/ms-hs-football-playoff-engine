@@ -25,10 +25,16 @@ from xml.sax.saxutils import escape as xml_escape
 from zoneinfo import ZoneInfo
 
 from backend.helpers.certainty import CERTAIN_EPS
-from backend.helpers.color_contrast import contrast_ratio
 from backend.helpers.engine_settings import CLASSES, PLAYOFF_SEEDS
 from backend.helpers.image_helpers import sized_file
-from backend.helpers.marks import _HEX, DROPPED_WORDS, initials, team_colors  # noqa: F401 (re-exported)
+from backend.helpers.marks import (  # noqa: F401 (re-exported)
+    _HEX,
+    DROPPED_WORDS,
+    helmet_decal,
+    initials,
+    letter_shapes,
+    team_colors,
+)
 from backend.helpers.share_cards import (
     display_order,
     format_pct,
@@ -207,19 +213,32 @@ BULB_ICON = (
 )
 
 
-def generic_helmet(shell: str, stripe: str, size: int = 24) -> str:
-    """A helmet drawn in the team's colors, as components.js's ``genericHelmet``."""
-    pale = " mark--pale" if contrast_ratio(shell if shell.startswith("#") else f"#{shell}", "#FFFFFF") < 1.6 else ""
+def generic_helmet(shell: str, second: str, school: str, size: int = 24, facing: str = "right") -> str:
+    """The default helmet, for a team whose own helmet hasn't been drawn, as components.js's ``genericHelmet``."""
+    oval, letters, ring = helmet_decal(shell, second)
+    left = facing == "left"
+
+    def part(name: str, attrs: str = "") -> str:
+        """One of the drawing's shapes."""
+        return f'<use href="/static/helmet-default.svg#{name}"{attrs}/>'
+
+    word = "".join(part(name) for name in letter_shapes(school))
+    decal = ""
+    if word:
+        turn = "translate(76 0) rotate(8 62 58)" if left else "rotate(-8 62 58)"
+        edge = part("oval", f' stroke="{ring}" stroke-width="7" stroke-linejoin="round"') if ring else ""
+        decal = (
+            f'<g transform="{turn}">{edge}'
+            + part("oval", f' fill="{_e(oval)}"')
+            + f'<g fill="{_e(letters)}">{word}</g></g>'
+        )
+    flip = ' transform="matrix(-1 0 0 1 200 0)"' if left else ""
     return (
-        f'<svg class="mark mark--generic{pale}" viewBox="0 0 32 28" width="{size}" height="{size}" aria-hidden="true">'
-        '<g fill="none" stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M20 13H30.2V22.4H21.6M19.6 17.8H30.2M25 13V22.4" stroke="#8C8C8C" stroke-width="1.7"/>'
-        '<path class="helmet__shell" d="M2.5 16.2C2.5 8.2 8.8 2.6 16.4 2.6C22.4 2.6 26.6 6.2 27.8 11.3L20.2 12.2'
-        'L19.2 19.4L21.4 22.9C18.8 25.2 14.6 26 10.6 25.2C5.6 24.2 2.5 20.9 2.5 16.2Z" '
-        f'fill="{_e(shell)}" stroke-width="1.5" paint-order="stroke"/>'
-        f'<path d="M5.2 11.8C7.2 7.4 11 5 15.6 4.6" stroke="{_e(stripe)}" stroke-width="1.8"/>'
-        '<circle cx="12.4" cy="16.4" r="1.6" fill="#8C8C8C"/>'
-        "</g></svg>"
+        f'<svg class="mark mark--generic" viewBox="-3 -2 206 174" width="{size}" height="{size}" aria-hidden="true">'
+        f'<g{flip}><g stroke="#5C5C5C" stroke-width="2.6" stroke-linejoin="round">{part("shell")}{part("mask")}</g>'
+        + part("shell", f' fill="{_e(shell)}"')
+        + part("mask", ' fill="#8C8C8C"')
+        + f"</g>{decal}</svg>"
     )
 
 
@@ -377,8 +396,8 @@ def _champs_helmet(school: str, team: dict | None, facing: str, width: int, cls:
     colors = team_colors(team)
     if not colors:
         return ""
-    flipped = " is-flipped" if facing == "left" else ""
-    return f'<span class="{cls} champs__plain{flipped}" aria-hidden="true">{generic_helmet(*colors, size=width)}</span>'
+    drawing = generic_helmet(*colors, school, size=width, facing=facing)
+    return f'<span class="{cls} champs__plain" aria-hidden="true">{drawing}</span>'
 
 
 def _champs_card(season: int, game: dict, teams: dict, today: date, past: bool) -> str:
@@ -506,7 +525,7 @@ def _mark(school: str, team: dict | None, size: int = 24) -> str:
         )
     colors = team_colors(team)
     if colors:
-        return generic_helmet(*colors, size=size)
+        return generic_helmet(*colors, school, size=size)
     return f'<span class="mark mark--initials" aria-hidden="true">{_e(initials(school))}</span>'
 
 

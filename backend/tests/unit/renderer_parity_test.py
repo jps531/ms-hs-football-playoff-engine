@@ -160,7 +160,10 @@ BADGE_TEAMS = [
     ],
 ]
 
-NAMES = ["St. Andrew's Academy", "D'Iberville", "Jefferson Davis County High School", "Leake"]
+NAMES = ["St. Stanislaus", "Greene County", "Forrest County Agricultural", "County", "St. Andrew's Academy", "D'Iberville", "Jefferson Davis County High School", "Leake"]
+# Each of helmet_decal()'s cases, with colors schools on the site have.
+HELMET_COLORS = [("#4169E1", "#FFD700"), ("#CC0000", "#000000"), ("#001F5B", "#CC0000"), ("#4CBB17", "#FF6600"), ("#800000", "#FFFFFF"),
+                 ("#9BDDFF", "#FFFFFF"), ("#FFFFFF", "#FFFFFF"), ("#FFFFFF", "#CC0000"), ("#000000", "#000000"), ("#4169E1", "#C0C0C0")]
 POSITIONS = [{"region": 3, "seed": 1}, {"region": 3, "seed": 4}]
 FEEDERS = [
     [{"region": 3, "seed": 1}],
@@ -386,7 +389,9 @@ CASES = [
     *[(f"statusBadges {i}", sp._badge(t, 3, True), _call("components", "statusBadges", t, {"regionComplete": True, "clazz": 3}), "words")
       for i, t in enumerate(BADGE_TEAMS)],
     *[(f"tableMode {m}", sp.table_mode(m), _call("components", "tableMode", m), "html") for m in ("projected", "tossup")],
-    ("genericHelmet", sp.generic_helmet("#112233", "#445566"), _call("components", "genericHelmet", {"shell": "#112233", "stripe": "#445566"}), "html"),
+    *[(f"genericHelmet {shell} {second} {name} {facing}", sp.generic_helmet(shell, second, name, 24, facing),
+       _call("components", "genericHelmet", {"shell": shell, "second": second}, name, 24, facing), "html")
+      for shell, second in HELMET_COLORS for name, facing in (("Oak Grove", "left"), ("Quitman", "right"))],
     ("trophyIcon", sp.trophy_icon(), _call("components", "trophyIcon"), "html"),
     *[(f"championBanner {i}", sp.champion_banner(2025, 3, r, {}),
        _call("components", "championBanner", 2025, 3,

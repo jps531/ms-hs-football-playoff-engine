@@ -7,6 +7,10 @@ the same two the site uses:
 - `Nippo-Bold.otf`: Nippo by the Indian Type Foundry, from Fontshare, under the
   ITF Free Font License. Titles. **Not in the repository** (see below).
 
+The default helmet's letters (`backend/assets/helmet-default.svg`, and the site's copy,
+`nginx/html/static/helmet-default.svg`) are Rokkitt's, bent to fit an oval and kept as
+shapes, not as a font: SIL Open Font License, see `Rokkitt-LICENSE.txt`.
+
 ## Nippo
 
 The ITF Free Font License lets this site self-host Nippo and draw images with

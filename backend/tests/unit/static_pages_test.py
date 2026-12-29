@@ -250,6 +250,8 @@ def test_initials_match_the_app():
     assert initials("Oak Grove High School") == "OG"
     assert initials("St. Andrew's Academy") == "SA"
     assert initials("Academy") == "A"
+    assert initials("Greene County") == "GC"
+    assert initials("Forrest County Agricultural") == "FA"
 
 
 def test_class_body_lists_every_region_in_order():
@@ -1503,8 +1505,11 @@ def test_a_championship_not_yet_played_shows_both_helmets_home_team_right_and_it
 def test_a_team_without_artwork_gets_a_helmet_in_its_colors_facing_the_right_way():
     from backend.helpers.static_pages import _champs_helmet
 
-    assert "champs__plain is-flipped" in _champs_helmet("East Webster", CHAMP_TEAMS["East Webster"], "left", 80, "champs__mini")
-    assert "is-flipped" not in _champs_helmet("East Webster", CHAMP_TEAMS["East Webster"], "right", 80, "champs__mini")
+    left = _champs_helmet("East Webster", CHAMP_TEAMS["East Webster"], "left", 80, "champs__mini")
+    right = _champs_helmet("East Webster", CHAMP_TEAMS["East Webster"], "right", 80, "champs__mini")
+    assert left.count("matrix(-1 0 0 1 200 0)") == 1 and "matrix(" not in right  # the helmet, not its letters
+    for html in (left, right):
+        assert "champs__plain" in html and html.index('svg#E1"') < html.index('svg#W2"')
     assert _champs_helmet("Nobody", None, "right", 80, "champs__mini") == ""
 
 

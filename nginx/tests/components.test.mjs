@@ -50,21 +50,22 @@ test("info button discloses a note instead of relying on hover", () => {
   assert.equal(text(html), "What Projected means");
 });
 
-test("team mark: helmet image, else a generic helmet in team colors, else a squircle", () => {
+test("team mark: helmet image, else the default helmet in team colors, else a squircle", () => {
   assert.match(teamMark("Oxford", { helmet_url: "h.png" }), /mark--helmet[^>]*src="h.png"[^>]*alt="Oxford helmet"/);
   assert.match(teamMark("Oxford", { helmet_url: "h.png", mascot: "Chargers" }), /alt="Oxford Chargers helmet"/);
   const colors = { color_variants: { primary: { raw: "#B22234" }, secondary: [{ raw: "#ffc72c" }] } };
   const generic = teamMark("Oxford", colors);
   assert.match(generic, /mark--generic/);
   assert.match(generic, /fill="#B22234"/); // shell is the raw primary: artwork, never clamped
-  assert.match(generic, /stroke="#FFC72C"/); // crown stripe is the first secondary
+  assert.match(generic, /#oval" fill="#FFC72C"/); // the oval is the first secondary
+  assert.match(generic, /<g fill="#000000"><use href="[^"]*helmet-default\.svg#O"\/><\/g>/); // its initial, in black on gold
   assert.match(generic, /aria-hidden="true"/);
-  assert.match(teamMark("Oxford", { color_variants: { primary: { raw: "#2A3EAD" } } }), /stroke="#FFFFFF"/);
-  assert.match(teamMark("Oxford", { color_variants: { primary: { raw: "#FFFFFF" } } }), /mark--pale/);
-  assert.doesNotMatch(generic, /mark--pale/);
+  // No second color: a white oval, with the letters in the shell's.
+  assert.match(teamMark("Oak Grove", { color_variants: { primary: { raw: "#2A3EAD" } } }), /#oval" fill="#FFFFFF"\/><g fill="#2A3EAD">.*#O1".*#G2"/);
+  assert.doesNotMatch(teamMark("", colors), /#oval/); // no name, no decal
   const squircle = teamMark("Wilkinson County", { logo_primary: "l.png" });
   assert.match(squircle, /mark--initials/); // logos aren't used at mark size
-  assert.equal(text(squircle), "W");
+  assert.equal(text(squircle), "WC");
 });
 
 test("helmet artwork on R2 is the smallest copy made that's big enough", () => {
@@ -89,7 +90,7 @@ test("matchup: the visitor's helmet facing right, the home team's facing left, e
   const colors = { color_variants: { primary: { raw: "#B22234" } } };
   const mixed = matchupHelmets("Kosciusko", colors, "Louisville", art("Louisville"), "at", ["", ""]);
   assert.match(mixed, /matchup__helmet--plain"[^>]*>.*mark--generic/);
-  assert.match(matchupHelmets("Louisville", art("Louisville"), "Kosciusko", colors, "at", ["", ""]), /matchup__helmet--plain is-flipped/);
+  assert.match(matchupHelmets("Louisville", art("Louisville"), "Kosciusko", colors, "at", ["", ""]), /matchup__helmet--plain"[^>]*><svg[^>]*><g transform="matrix\(-1 0 0 1 200 0\)">.*translate\(76 0\) rotate\(8 62 58\)/); // the helmet turned, its letters not
   const plain = matchupHelmets("A", colors, "B", {}, "vs", ["<p>A 7</p>", "<p>B 3</p>"]);
   assert.match(plain, /mark--initials/);
   assert.equal(text(plain), "A 7 vs B B 3"); // B, without colors: its initials, then its details

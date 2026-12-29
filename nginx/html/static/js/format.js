@@ -49,13 +49,20 @@ export function isImpossible(p) {
 }
 
 const DROPPED_WORDS = new Set(["county", "high", "school", "academy"]);
+/** Schools whose initials aren't the rule's: "SS" has connotations no school wants. */
+const INITIALS = new Map([["St. Stanislaus", "S"]]);
 
-/** Fallback initials: first letters of significant words, max two. */
+/**
+ * A team's initials, on its default helmet (and alone, when it has no colors): first letters of significant
+ * words, max two; "Greene County", with one left, is "GC". A few are set by hand (INITIALS). marks.py's initials() is the same.
+ */
 export function initials(name) {
+  if (INITIALS.has(name)) return INITIALS.get(name);
   const words = String(name ?? "").split(/[\s\-/]+/).filter(Boolean);
   const significant = words.filter((w) => !DROPPED_WORDS.has(w.toLowerCase()));
   const pool = significant.length ? significant : words;
-  return pool.slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  const letters = pool.slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  return letters.length === 1 && significant.length && words.some((w) => w.toLowerCase() === "county") ? `${letters}C` : letters;
 }
 
 /** Newspaper-style list: "A", "A and B", "A, B and C". */
@@ -249,7 +256,7 @@ export function teamUiColors(team) {
 }
 
 /**
- * Raw team colors for the generic helmet: shell = primary, stripe = first
+ * Raw team colors for the default helmet: shell = primary, second = first
  * secondary. Artwork, so never clamped (brief §5.5).
  */
 export function teamRawColors(team) {
@@ -258,11 +265,26 @@ export function teamRawColors(team) {
   if (!hexToRgb(shell)) return null;
   const secondary = variants?.secondary?.[0]?.raw
     ?? String(team?.secondary_color_hex ?? "").split(",")[0].trim();
-  return { shell: shell.toUpperCase(), stripe: hexToRgb(secondary) ? secondary.toUpperCase() : "#FFFFFF" };
+  const hex = (c) => `#${c.replace("#", "").toUpperCase()}`;
+  return { shell: hex(shell), second: hexToRgb(secondary) ? hex(secondary) : "#FFFFFF" };
 }
 
-/** True when a color is too pale to read against white without an outline. */
-export function isPale(hex) {
-  return contrastRatio(hex, "#FFFFFF") < 1.6;
+/**
+ * The default helmet's decal: { oval, letters, ring } for a *shell* and *second* color, ring null for none.
+ * The oval is the second color, with white or black letters (white where it reads, at 3:1) and a ring
+ * around it, the letters' color where that shows on the shell. A white oval (or one the shell's own color,
+ * which becomes white) has no ring, and letters in the shell's color, or near-black when that's too pale.
+ * marks.py's helmet_decal() is the same.
+ */
+export function helmetDecal(shell, second) {
+  const [white, black] = ["#FFFFFF", "#000000"];
+  const onShell = (hex) => contrastRatio(hex, shell) >= 2.4;
+  if (contrastRatio(second, white) < 1.15 || contrastRatio(second, shell) < 1.15) {
+    if (onShell(white)) return { oval: white, letters: shell, ring: null };
+    return { oval: white, letters: "#272727", ring: contrastRatio(shell, white) < 1.15 ? "#5C5C5C" : null };
+  }
+  const letters = contrastRatio(second, white) >= 3 ? white : black;
+  const other = onShell(white) ? white : black;
+  return { oval: second, letters, ring: onShell(letters) ? letters : other };
 }
 
