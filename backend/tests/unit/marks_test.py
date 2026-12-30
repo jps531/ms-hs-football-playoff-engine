@@ -222,3 +222,22 @@ def test_initials_are_one_letter_a_pairs_halves_or_nothing():
     assert marks.letter_shapes("Greene County") == ["G1", "C2"]
     assert marks.letter_shapes("St. Stanislaus") == ["S"]  # set by hand: not "SS"
     assert marks.letter_shapes("") == []
+
+
+def test_the_trophys_plaque_names_the_class():
+    """Each class's plaque reads differently, inside the plaque and centered on it; a class without lettering
+    of its own gets "STATE CHAMPIONS"."""
+    assert len({marks.plaque(c) for c in (None, *range(1, 8))}) == 8
+    assert marks.plaque(9) == marks.plaque()
+    for c in (None, *range(1, 8)):
+        xs, ys = zip(*(p for outline in marks._plaque_outlines(c) for p in outline), strict=True)
+        assert min(xs) > 11 and max(xs) < 29 and min(ys) > 43 and max(ys) < 48.8, c
+        first = [x for outline in marks._plaque_outlines(c) for x, y in outline if y < 45.6]
+        assert abs((min(first) + max(first)) / 2 - 20) < 0.2, c
+
+
+def test_the_drawn_trophy_shows_its_class_and_differs_nowhere_else():
+    """A share image's trophy has the class in the plaque's first line, and is otherwise the same."""
+    plain, three = marks.trophy(560), marks.trophy(560, 3)
+    left, top, right, bottom = ImageChops.difference(plain.convert("RGB"), three.convert("RGB")).getbbox()
+    assert 105 < left < right < 295 and 426 < top < bottom < 460

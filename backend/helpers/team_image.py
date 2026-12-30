@@ -268,7 +268,9 @@ def _result(page: _Page, x: float, y0: float, w: float, h: float, school: str, s
     )
 
 
-def _ladder(page: _Page, top: float, rounds: list[dict], road: list[dict], school: str, season: int) -> float:
+def _ladder(
+    page: _Page, top: float, rounds: list[dict], road: list[dict], school: str, season: int, clazz: int
+) -> float:
     """The team's road through the bracket, one box per round, left to right like a bracket: a played
     round's game (:func:`_result`), the next game's opponent and who hosts, and each round ahead with the
     chance of reaching it and of hosting it; the trophy in the last box for a state champion. Returns its
@@ -294,7 +296,7 @@ def _ladder(page: _Page, top: float, rounds: list[dict], road: list[dict], schoo
         name = "Champion" if r["round"] == "Champions" else r["round"]
         page.label(cx, y0 + 44, fit(d, name.upper(), _nippo(20), inner), 20)
         if r["round"] == "Champions" and champion:
-            cup = trophy(round(h - 96))
+            cup = trophy(round(h - 96), clazz)
             page.img.paste(cup, (round(x + (w - cup.width) / 2), round(y0 + 70)), cup)
             continue
         if played and played["kind"] in ("won", "lost"):
@@ -407,7 +409,7 @@ def render_team_season(
     in_running = not (team.get("eliminated") and not team.get("clinched"))
     rounds = playoff_rounds(team, mode, clazz) if in_running else []
     if rounds:
-        _ladder(page, ladder_top, rounds, road or [], school, season)
+        _ladder(page, ladder_top, rounds, road or [], school, season, clazz)
     else:
         page.label(PAD, ladder_top + 30, "Playoffs", 26)
         page.draw.text(

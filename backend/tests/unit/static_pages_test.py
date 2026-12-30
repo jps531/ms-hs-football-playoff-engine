@@ -815,6 +815,7 @@ def test_a_finished_bracket_names_its_champion_under_the_trophy():
     assert '<p class="champion__label">2025 Class 3A State Champion</p>' in html
     assert '<p class="champion__game">Beat Mize 12–6 in the Championship Game</p>' in html
     assert "Raleigh" in html[html.index("champion__team") :]
+    assert static_pages_module.plaque(3) in html  # the trophy's own class
     assert "champion" not in bracket_body(3, BRACKET, {**BRACKET_CTX, "season": 2026}, "x")
 
 

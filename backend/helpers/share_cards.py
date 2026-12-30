@@ -1069,7 +1069,7 @@ def render_team_card(
     if path and bracket_odds_open([team], clazz):
         _pill_row(draw, row_top, "Chance of reaching each round", [(label, p) for _, label, p in path])
     elif road:
-        _road_rows(img, draw, row_top, road)
+        _road_rows(img, draw, row_top, road, clazz)
     _footer(img, stamp)
     return img
 
@@ -1098,7 +1098,7 @@ def road_steps(road: list[dict]) -> list[tuple[str, str]]:
     return steps
 
 
-def _road_rows(img: Image.Image, draw: ImageDraw.ImageDraw, top: float, road: list[dict]) -> None:
+def _road_rows(img: Image.Image, draw: ImageDraw.ImageDraw, top: float, road: list[dict], clazz: int) -> None:
     """A finished playoff run under its title (baseline *top*): each round and its result, as the region's
     image lists them (:func:`road_steps`), with the trophy at the right after a won final."""
     from backend.helpers.marks import trophy  # it imports this module
@@ -1114,7 +1114,7 @@ def _road_rows(img: Image.Image, draw: ImageDraw.ImageDraw, top: float, road: li
         draw.text((PAD, base), label, font=_inter(size, 500), fill=TEXT_2, anchor="ls")
         draw.text((text_x, base), text, font=_inter(size, 600), fill=TEXT, anchor="ls")
     if steps and steps[-1][1] == CHAMPION_STEP:
-        cup = trophy(round(min(room + 30, 230)))
+        cup = trophy(round(min(room + 30, 230)), clazz)
         img.paste(cup, (round(WIDTH - PAD - 40 - cup.width), round(top - 20)), cup)
 
 
