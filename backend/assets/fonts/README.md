@@ -11,6 +11,9 @@ The default helmet's letters (`backend/assets/helmet-default.svg`, and the site'
 `nginx/html/static/helmet-default.svg`) are Rokkitt's, bent to fit an oval and kept as
 shapes, not as a font: SIL Open Font License, see `Rokkitt-LICENSE.txt`.
 
+The lettering on the trophy's plaque (`components.js` and `backend/helpers/marks.py`) is set in Nippo and kept as the
+finished lines' shapes, not as a font: the license lets it be used to make graphics and vector drawings.
+
 ## Nippo
 
 The ITF Free Font License lets this site self-host Nippo and draw images with

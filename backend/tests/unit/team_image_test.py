@@ -77,7 +77,7 @@ def test_a_played_round_puts_the_home_team_on_the_right_as_a_games_pop_up_does()
 def test_the_road_stops_at_a_loss_and_a_champion_gets_the_trophy():
     def draw(road):
         page = _Page.new("dark", {})
-        _ladder(page, 0, _rounds(), road, "Raleigh", 2026)
+        _ladder(page, 0, _rounds(), road, "Raleigh", 2026, 3)
         return page.img
 
     lost = [_won("First Round", "Pisgah"), {**_won("Second Round", "Union"), "kind": "lost"}]

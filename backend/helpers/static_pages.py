@@ -33,6 +33,7 @@ from backend.helpers.marks import (  # noqa: F401 (re-exported)
     helmet_decal,
     initials,
     letter_shapes,
+    plaque,
     team_colors,
 )
 from backend.helpers.share_cards import (
@@ -244,26 +245,26 @@ def generic_helmet(shell: str, second: str, school: str, size: int = 24, facing:
 
 # The state championship trophy (components.js's trophyIcon and TROPHY_SHAPES, shape for shape).
 TROPHY_SHAPES = (
-    '<rect x="5.5" y="50" width="29" height="4.5" rx="1" fill="#6B4426"/>'
-    '<rect x="8" y="40.5" width="24" height="10.5" rx="1" fill="#8A5A33"/>'
-    '<rect x="10.5" y="42.6" width="19" height="6.6" rx="0.6" fill="#1F1F1F"/>'
-    '<path d="M15 44.6H25M13.5 46H26.5M16 47.4H24" stroke="#C9A33A" stroke-width="0.7" stroke-linecap="round"/>'
+    '<rect x="5.5" y="50" width="29" height="4.5" rx="0.1" fill="#6B4426"/>'
+    '<rect x="8" y="40.5" width="24" height="10.5" rx="0.1" fill="#8A5A33"/>'
+    '<rect x="10.5" y="42.6" width="19" height="6.6" rx="0.06" fill="#1F1F1F"/>'
     '<path d="M12.5 40.5C13.5 37.6 16.6 36.8 18.4 36.6H21.6C23.4 36.8 26.5 37.6 27.5 40.5Z" fill="#C8961C"/>'
     '<rect x="18.3" y="31" width="3.4" height="6" fill="#C8961C"/>'
-    '<path d="M15 27.6H25L23 31.4H17Z" fill="#D9A520"/>'
+    '<path d="M15 28H25L23 31.8H17Z" fill="#D9A520"/>'
     '<ellipse cx="20" cy="28" rx="5" ry="1" fill="#A87A12"/>'
     '<ellipse cx="20" cy="15" rx="11" ry="13.6" fill="#D9A520"/>'
-    '<path d="M12.6 8.5C11.4 11.6 11.2 16.4 12.4 20.4" stroke="#F3D27A" stroke-width="1.6" stroke-linecap="round" fill="none"/>'
-    '<path d="M20 2.6V27.4" stroke="#A87A12" stroke-width="0.9" stroke-linecap="round"/>'
-    '<path d="M18.2 5.4H21.8M18 7.6H22M18 9.8H22M18.2 12H21.8" stroke="#A87A12" stroke-width="1.2" stroke-linecap="round"/>'
+    '<path d="M12.6 8.8C11.5 11.8 11.3 16 12.3 19.8" stroke="#F3D27A" stroke-width="1" stroke-linecap="round" fill="none"/>'
+    '<path d="M20 1.475V28.53" stroke="#A87A12" stroke-width="0.15"/>'
+    '<path d="M20 3.622V19.229" stroke="#A87A12" stroke-width="0.9" stroke-linecap="square"/>'
+    '<path d="M18.2 3.7H21.8M18 5.9H22M18 8.1H22M18 10.3H22M18 12.51H22M18 14.71H22M18 16.91H22M18.2 19.11H21.8" stroke="#A87A12" stroke-width="1.2" stroke-linecap="round"/>'
 )
 
 
-def trophy_icon(size: int = 56) -> str:
-    """The state championship trophy, *size* px tall (components.js's ``trophyIcon``)."""
+def trophy_icon(size: int = 56, clazz: int | None = None) -> str:
+    """The state championship trophy, *size* px tall, with *clazz* on its plaque (components.js's ``trophyIcon``)."""
     return (
         f'<svg class="trophy" viewBox="0 0 40 56" width="{round(size * 4000 / 56) / 100:g}" height="{size}" aria-hidden="true">'
-        f"{TROPHY_SHAPES}</svg>"
+        f'{TROPHY_SHAPES}<path d="{plaque(clazz)}" fill="#C9A33A"/></svg>'
     )
 
 
@@ -338,7 +339,7 @@ def champion_banner(season: int, clazz: int, result: dict, teams: dict, venue: d
         else ""
     )
     return (
-        f'<section class="champion" aria-label="State champion">{trophy_icon(56)}'
+        f'<section class="champion" aria-label="State champion">{trophy_icon(56, clazz)}'
         f'<div class="champion__text"><p class="champion__label">{season} Class {clazz}A State Champion</p>'
         f'<p class="champion__team">{_team_label(result["winner"], teams)}</p>{beat}</div></section>'
     )

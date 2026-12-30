@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.65.0
+
+- **A new trophy:** the state championship trophy is redrawn, with longer laces and a plaque that names the class:
+  "3A STATE CHAMPIONS". It's over a finished bracket and in the share images of a champion. Where the trophy is too
+  small to read, beside "Projected champion" and on the home page's cards, the plaque leaves the class out.
+
 ## 1.64.0
 
 - **New default helmets:** a team whose own helmet hasn't been drawn now gets one shaped like the site's helmet

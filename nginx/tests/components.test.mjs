@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   oddsCell, provenance, teamStatuses, statusBadges, infoButton, teamMark, conditionChip, conditionGroups, classScrubber,
-  gameCard, gameLabel, reportButtons, outcomeScenarioCard, breadcrumbs, whyTies, scenarioCard, tableMode, allOfConditions, conditionsThen, championBanner, venueName, finalNote,
+  gameCard, gameLabel, reportButtons, outcomeScenarioCard, breadcrumbs, whyTies, scenarioCard, tableMode, allOfConditions, conditionsThen, championBanner, trophyIcon, venueName, finalNote,
   sizedImage, matchupHelmets, helmetAlt, shareShot, bracketShotText, regionShotText,
 } from "../html/static/js/components.js";
 
@@ -324,6 +324,13 @@ test("championBanner: the trophy, the champion and the championship game", () =>
   assert.match(html, /<p class="champion__label">2025 Class 3A State Champion<\/p>/);
   assert.match(html, /Beat Mize 12–6 in the Championship Game/);
   assert.doesNotMatch(championBanner(2025, 3, { winner: "Raleigh", loser: "Mize" }, {}), /–/);
+  assert.ok(html.includes(trophyIcon(56, 3)));
+});
+
+test("trophyIcon: the class is on the plaque when it's given", () => {
+  assert.equal(new Set([null, 1, 2, 3, 4, 5, 6, 7].map((c) => trophyIcon(56, c))).size, 8);
+  assert.equal(trophyIcon(56, 9), trophyIcon(56));
+  assert.doesNotMatch(trophyIcon(56, 9), /undefined|null/);
 });
 
 

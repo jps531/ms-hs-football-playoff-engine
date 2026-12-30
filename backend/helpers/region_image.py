@@ -437,7 +437,7 @@ def region_playoffs(seeds: dict[str, int], games: list[dict], results: dict) -> 
     ]
 
 
-def _playoffs(page: _Page, top: float, bottom: float, paths: list[dict]) -> bool:
+def _playoffs(page: _Page, top: float, bottom: float, paths: list[dict], clazz: int) -> bool:
     """The region's playoff teams and their road, when it fits; False when it doesn't."""
     d, t = page.draw, page.t
     round_font, text_font = _inter(30, 600), _inter(34, 500)
@@ -461,7 +461,7 @@ def _playoffs(page: _Page, top: float, bottom: float, paths: list[dict]) -> bool
             d.text((PAD + 146 + round_w, y), text, font=text_font, fill=t.text, anchor="ls")
         if any(text == CHAMPION_STEP for _, text in p["steps"]):
             # The state champion gets the trophy, at the right of its road.
-            cup = trophy(min(240, round(y - block_top - 16)))
+            cup = trophy(min(240, round(y - block_top - 16)), clazz)
             page.img.paste(
                 cup, (round(SIZE[0] - PAD - cup.width - 40), round((block_top + y) / 2 - cup.height / 2 + 10)), cup
             )
@@ -507,7 +507,7 @@ def render_region_overview(
             )
         return [page.img]
     notes = []
-    if paths and _playoffs(page, y + 40, bottom, paths):
+    if paths and _playoffs(page, y + 40, bottom, paths, clazz):
         y += 40 + 56 + sum(76 + 50 * max(1, len(p["steps"])) + 20 for p in paths)
     elif paths:
         notes.append("The playoff teams' road")

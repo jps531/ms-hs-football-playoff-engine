@@ -373,11 +373,12 @@ def render_bracket_image(
     top = _header(draw, t, pad, title, _subtitle(final, blank, has_open_spots(games, results, seeds, view)))
     bottom = _footer(draw, t, size, pad, stamp)
     if view == "all":
-        _portrait_body(img, t, pad, top + 20, bottom, games, results, seeds, blank, teams, venue, season)
+        _portrait_body(img, t, clazz, pad, top + 20, bottom, games, results, seeds, blank, teams, venue, season)
     else:
         _body(
             img,
             t,
+            clazz,
             pad,
             top,
             bottom,
@@ -397,6 +398,7 @@ def render_bracket_image(
 def _body(
     img: Image.Image,
     t: Theme,
+    clazz: int,
     pad: int,
     top: float,
     bottom: float,
@@ -468,7 +470,9 @@ def _body(
                 paint.join(sx, sy, x + card_w, cy)
             else:
                 paint.join(sx + card_w, sy, x, cy)
-        _under_final(img, draw, t, paint, final_game, results, x, cy, card_w, gap, venue, projected_line and not blank)
+        _under_final(
+            img, draw, t, paint, final_game, results, x, cy, card_w, gap, venue, projected_line and not blank, clazz
+        )
 
 
 def _under_final(
@@ -484,6 +488,7 @@ def _under_final(
     gap: float,
     venue: dict | None,
     projected_line: bool,
+    clazz: int,
 ) -> None:
     """Under the championship game's card at (*x*, *cy*): where it's played, then the champion (its trophy
     over the card, with its helmet artwork between them), or with *projected_line* the projected one, each line centered on the card."""
@@ -502,7 +507,7 @@ def _under_final(
         base += 40
     champion = (results.get("final") or {}).get("winner")
     if champion:
-        cup = trophy(TROPHY_H)
+        cup = trophy(TROPHY_H, clazz)
         art = _champion_art(results, paint.teams)
         if art is not None and t.pale_edge == ON_DARK:
             art = outlined(art)
@@ -524,6 +529,7 @@ def _under_final(
 def _portrait_body(
     img: Image.Image,
     t: Theme,
+    clazz: int,
     pad: int,
     top: float,
     bottom: float,
@@ -552,7 +558,7 @@ def _portrait_body(
         if not _half_rounds(games, h):
             continue
         part = Image.new("RGB", (half_w, round(half_h)), t.bg)
-        _body(part, t, pad, 0, half_h, games, results, seeds, h, blank, teams, None, False, labels=False)
+        _body(part, t, clazz, pad, 0, half_h, games, results, seeds, h, blank, teams, None, False, labels=False)
         y0 = round(top - labels_h + i * (half_h - labels_h + mid))
         img.paste(part.crop((0, labels_h, half_w, round(half_h))), (0, y0 + labels_h))
         semis.append(y0 + _centers(_half_rounds(games, h), labels_h, half_h - labels_h)[-1][0])
@@ -575,7 +581,7 @@ def _portrait_body(
     paint.card(final_game, x, cy, _rows(final_game, results, seeds, picks, blank, season))
     for sy in semis:
         paint.join(half_w - pad, sy, x, cy)
-    _under_final(img, draw, t, paint, final_game, results, x, cy, card_w, gap, venue, not blank)
+    _under_final(img, draw, t, paint, final_game, results, x, cy, card_w, gap, venue, not blank, clazz)
 
 
 # ------------------------------------------------------------- link preview
@@ -680,6 +686,20 @@ def render_bracket_card_image(
     top = _card_header(draw, t, pad, f"{season} Class {clazz}A Bracket", "", right, label, teams or {})
     bottom = _card_footer(draw, t, pad, stamp)
     _body(
-        img, t, pad, top, bottom, games, results, seeds, "all", blank, teams, venue, projected_line=False, season=season
+        img,
+        t,
+        clazz,
+        pad,
+        top,
+        bottom,
+        games,
+        results,
+        seeds,
+        "all",
+        blank,
+        teams,
+        venue,
+        projected_line=False,
+        season=season,
     )
     return img.resize((CARD[0] // CARD_SCALE, CARD[1] // CARD_SCALE), Image.LANCZOS)

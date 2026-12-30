@@ -393,6 +393,7 @@ CASES = [
        _call("components", "genericHelmet", {"shell": shell, "second": second}, name, 24, facing), "html")
       for shell, second in HELMET_COLORS for name, facing in (("Oak Grove", "left"), ("Quitman", "right"))],
     ("trophyIcon", sp.trophy_icon(), _call("components", "trophyIcon"), "html"),
+    *[(f"trophyIcon {c}A", sp.trophy_icon(56, c), _call("components", "trophyIcon", 56, c), "html") for c in range(1, 8)],
     *[(f"championBanner {i}", sp.champion_banner(2025, 3, r, {}),
        _call("components", "championBanner", 2025, 3,
              {"winner": r["winner"], "loser": r.get("loser"), "winnerScore": r.get("winner_score"), "loserScore": r.get("loser_score")}, {}),
