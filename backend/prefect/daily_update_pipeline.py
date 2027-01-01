@@ -20,8 +20,6 @@ past game only one school's page lists (``schedule_conflicts``).
 How long each step took is logged at the end, and is at the bottom of that email when there is one.
 """
 
-from datetime import date
-
 from prefect import flow, get_run_logger
 from prefect.states import Completed, State
 
@@ -37,6 +35,7 @@ from backend.prefect.playoff_pipeline import PlayoffBracketMismatch, check_playo
 from backend.prefect.region_scenarios_pipeline import region_scenarios_data_flow
 from backend.prefect.share_assets_pipeline import write_share_assets
 from backend.prefect.submission_digest_pipeline import send_alert
+from backend.season import CURRENT_SEASON
 
 PLAYOFF_ALERT = """The daily update didn't change anything: AHSFHS's playoff games disagree with the bracket's
 settled games, so none of today's pull or recalculation was kept, and the site still shows
@@ -71,12 +70,13 @@ def daily_update_flow(season: int | None = None) -> State:
     of the update was kept.
     """
     attention.clear()
+    working_season = season or CURRENT_SEASON  # not the calendar year: a season's updates run on past New Year
     times = StepTimes()
     with shared_transaction():
         with times.step("Pulling scores"):
-            ahsfhs_schedule_data_flow(season)
+            ahsfhs_schedule_data_flow(working_season)
         with times.step("Checking the playoff games"):
-            problems = check_playoff_games(season or date.today().year)
+            problems = check_playoff_games(working_season)
         if problems:
             send_alert(
                 f"Daily update stopped: {len(problems)} AHSFHS playoff game(s) disagree with the bracket",
@@ -84,18 +84,18 @@ def daily_update_flow(season: int | None = None) -> State:
             )
             raise PlayoffBracketMismatch("; ".join(problems))
         with times.step("Working out the regions"):
-            region_scenarios_data_flow(season, share_assets=False)
+            region_scenarios_data_flow(working_season, share_assets=False)
     # Past games still without a score, from what was committed. A failure here shouldn't fail the update.
     try:
         with times.step("Listing missing scores"):
-            note_missing_scores(season or date.today().year)
+            note_missing_scores(working_season)
     except Exception as e:
         get_run_logger().exception("Checking for missing scores failed; the daily update itself completed")
         attention.note(attention.MISSING_SCORES, f"Checking for them failed: {type(e).__name__}: {e}")
     # Past games only one school's page lists (a wrong opponent, or a game not played). Not fatal either.
     try:
         with times.step("Checking schedules"):
-            note_schedule_conflicts(season or date.today().year)
+            note_schedule_conflicts(working_season)
     except Exception as e:
         get_run_logger().exception("Checking the schedules failed; the daily update itself completed")
         attention.note(attention.SCHEDULES_DISAGREE, f"Checking them failed: {type(e).__name__}: {e}")
@@ -108,5 +108,5 @@ def daily_update_flow(season: int | None = None) -> State:
         attention.note(attention.SHARE_IMAGES, f"Drawing them failed: {type(e).__name__}: {e}")
     get_run_logger().info("Daily update steps: %s", times.line())
     if notes := attention.take():
-        send_alert(*attention.render(notes, season or date.today().year, times.line()))
+        send_alert(*attention.render(notes, working_season, times.line()))
     return Completed(message="Committed")

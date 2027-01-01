@@ -16,14 +16,13 @@ doesn't have stop the flow too (deactivate or fix them first); ``is_active`` is 
 
 from __future__ import annotations
 
-from datetime import date
-
 from prefect import flow, get_run_logger, task
 from psycopg2.extras import execute_values
 
 from backend.helpers.data_helpers import SCHOOL_SUCCESSORS
 from backend.helpers.database_helpers import get_database_connection
 from backend.helpers.region_files import assignments_for_season, cycle_path, problems
+from backend.season import CURRENT_SEASON
 
 
 def check_season(
@@ -99,9 +98,9 @@ def write_season(season: int, assigned: dict[str, tuple[int, int]]) -> int:  # p
 
 @flow(name="Regions Data Flow")
 def regions_data_flow(season: int | None = None) -> int:
-    """Load *season*'s regions (default: this year) from its cycle's file, if every check passes."""
+    """Load *season*'s regions (default: the site's current season) from its cycle's file, if every check passes."""
     if season is None:
-        season = date.today().year
+        season = CURRENT_SEASON
     logger = get_run_logger()
     path = cycle_path(season)
     if not path.exists():

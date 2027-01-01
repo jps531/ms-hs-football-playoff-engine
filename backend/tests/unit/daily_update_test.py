@@ -395,3 +395,27 @@ def test_a_game_whose_pages_disagree_is_listed_on_its_own_with_both_scores():
         "Fri, Sep 4: Christian Collegiate Academy 6, Resurrection 35 on Christian Collegiate Academy's page; "
         "Resurrection 35, Christian Collegiate Academy 7 on Resurrection's page"
     ]
+
+
+def test_without_a_season_every_step_works_on_the_sites_current_one(monkeypatch):
+    """Not on the calendar year: on January 1 the season just played is still the one to update."""
+    monkeypatch.setattr(daily, "CURRENT_SEASON", 1999)
+    calls = _daily(monkeypatch)
+    daily.daily_update_flow.fn()
+    assert calls == [
+        "begin",
+        ("pull", 1999),
+        ("check", 1999),
+        ("recalc", 1999, False),
+        "commit",
+        ("missing", 1999),
+        ("schedules", 1999),
+        ("images", None),  # the newest season the site shows
+    ]
+
+
+def test_no_pipeline_takes_the_calendar_year_for_the_season():
+    """A season runs on past New Year, so a pipeline's default season is CURRENT_SEASON."""
+    pipelines = sorted(Path(daily.__file__).parent.glob("*.py"))
+    assert len(pipelines) > 5
+    assert [p.name for p in pipelines if "today().year" in p.read_text(encoding="utf-8")] == []

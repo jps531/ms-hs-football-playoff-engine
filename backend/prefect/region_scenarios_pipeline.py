@@ -79,6 +79,7 @@ from backend.helpers.win_probability import (
     make_win_prob_fn_from_ratings,
 )
 from backend.prefect.share_assets_pipeline import write_share_assets
+from backend.season import CURRENT_SEASON
 
 _T = TypeVar("_T")
 
@@ -1803,7 +1804,7 @@ def region_scenarios_data_flow(
     them itself, once its transaction has committed).
     """
     if season is None:
-        season = date.today().year
+        season = CURRENT_SEASON
     logger = get_run_logger()
     logger.info(
         "Running region scenarios data flow for season %d, class %d, region %d",
@@ -1969,7 +1970,7 @@ def backfill_historical_snapshots(
     and ``fetch_remaining_pairs`` are likewise cutoff-date filtered.
     """
     if season is None:
-        season = date.today().year
+        season = CURRENT_SEASON
     logger = get_run_logger()
 
     all_games = fetch_all_season_games(season)
@@ -2151,7 +2152,7 @@ def refresh_scenario_explanations(season: int | None = None) -> dict[str, int]:
     left alone and counted as ``mismatched`` (it needs the region scenarios pipeline or a backfill).
     """
     if season is None:
-        season = date.today().year
+        season = CURRENT_SEASON
     logger = get_run_logger()
     # Only the snapshots that carry explanations, by key: a season's stored scenarios together run to
     # gigabytes once parsed (those with many games left list thousands), so each is loaded on its own.
