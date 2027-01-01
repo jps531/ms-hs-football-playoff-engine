@@ -46,7 +46,8 @@ def test_nothing_waiting_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_current_season_is_recomputed_from_its_date_then_today(monkeypatch: pytest.MonkeyPatch) -> None:
-    this_year = date.today().year
+    this_year = 2026
+    monkeypatch.setattr(recompute, "CURRENT_SEASON", this_year)  # whatever the calendar says
     result, calls = _run(monkeypatch, [(this_year, date(this_year, 10, 9), APPROVED)])
     assert calls == [
         ("lock", False),

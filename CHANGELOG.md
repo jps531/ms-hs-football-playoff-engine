@@ -5,6 +5,12 @@ site is in every page's footer. Versions are MAJOR.MINOR.PATCH: MAJOR for a chan
 MINOR for a new feature or a change in how the numbers are worked out, PATCH for a fix
 ([CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## 1.65.1
+
+- **The daily update after New Year:** the morning update, and the recalculation after an approved correction, work on
+  the site's current season (2026) instead of the calendar year. On January 1 the update had moved on to 2027, which
+  has no playoff bracket yet, and stopped without changing anything.
+
 ## 1.65.0
 
 - **A new trophy:** the state championship trophy is redrawn, with longer laces and a plaque that names the class:

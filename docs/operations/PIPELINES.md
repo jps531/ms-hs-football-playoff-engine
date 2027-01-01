@@ -4,7 +4,8 @@ Every Prefect deployment the worker serves (`backend/prefect/flows.py`), what it
 does, and when to run it by hand. Open them in the Prefect UI under
 **Deployments**: locally at `http://localhost:4200`, on the server through the
 **Prefect** link on `/moderate`. Anything that takes a season defaults to the
-current calendar year; use a **Custom Run** for another.
+site's current season (`CURRENT_SEASON` in `backend/season.py`; not the calendar year, so a season's updates
+run on past New Year); use a **Custom Run** for another.
 
 Schedules are America/Chicago.
 
@@ -66,7 +67,7 @@ Run on their own after a fix, or with a Custom Run for another season.
 
 Run these in order; each needs the previous step's data in the database.
 
-1. `regions-data-pipeline`: each school's class and region for the season (`school_seasons`), from its cycle's file. A Quick Run is the current year; use a Custom Run for another season.
+1. `regions-data-pipeline`: each school's class and region for the season (`school_seasons`), from its cycle's file. A Quick Run is the site's current season; use a Custom Run for another season.
 2. `nces-school-pipeline`: city, ZIP, latitude and longitude for public schools from the NCES EDGE API, then the private-school location seed.
 3. `misshsaa-school-pipeline`: mascot and colors from the MHSAA school directory.
 4. `ahsfhs-schedule-data-pipeline`: the season's `games` rows from each school's AHSFHS schedule.

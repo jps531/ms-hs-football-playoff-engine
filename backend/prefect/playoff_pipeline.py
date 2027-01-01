@@ -42,6 +42,7 @@ from backend.prefect.region_scenarios_pipeline import (
     fetch_region_teams,
     get_region_finish_scenarios,
 )
+from backend.season import CURRENT_SEASON
 
 # ---------------------------------------------------------------------------
 # Task A — fetch actual playoff seedings from region_standings
@@ -361,12 +362,10 @@ def playoff_bracket_update(season: int | None = None) -> None:
     of bracket odds after each round — no separate backfill flow needed.
 
     Args:
-        season: Football season year (defaults to the current calendar year).
+        season: Football season year (defaults to the site's current season, ``backend.season``).
     """
-    from datetime import date as _date
-
     if season is None:
-        season = _date.today().year
+        season = CURRENT_SEASON
     logger = get_run_logger()
 
     all_games = fetch_all_season_games(season)

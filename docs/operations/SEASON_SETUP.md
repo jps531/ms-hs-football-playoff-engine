@@ -84,9 +84,13 @@ season reaches it.
 
 `CURRENT_SEASON` in `backend/season.py` is the season the site treats as current. Standings, Brackets,
 the front page and the header search open on it; the Maps and Counties pages open on the regions that
-cover it; and new logos are filed under it. `/seasons` lists no later season, so loading a new season's
+cover it; new logos are filed under it; and the daily update and the other pipelines work on it unless
+given another season. `/seasons` lists no later season, so loading a new season's
 regions or schedule early changes nothing readers see; `/seasons?all=true` (the moderation page) lists
 them all. Until the new season has a game, the site keeps showing the season before.
+
+Before switching over, load the new season's regions and playoff format (above): without the format the daily
+update fails ("No playoff_formats entry") and keeps nothing.
 
 To switch over: change the number, merge and deploy, then run `share-assets` so the Maps pages, their
 link previews, the front page and the sitemap follow.
