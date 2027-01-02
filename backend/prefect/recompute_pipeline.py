@@ -24,6 +24,7 @@ from backend.helpers.database_helpers import get_database_connection
 from backend.helpers.run_lock import exclusive_run
 from backend.prefect.failure_alerts import alert_on_failure
 from backend.prefect.region_scenarios_pipeline import backfill_historical_snapshots, region_scenarios_data_flow
+from backend.season import CURRENT_SEASON
 
 # How long after the last approval the recompute waits, so a batch of approvals runs once.
 QUIET = timedelta(minutes=10)
@@ -83,7 +84,7 @@ def recompute_after_corrections() -> list[str]:
             if not backfill_historical_snapshots(season, from_date=from_date, superseded_after=requested_at):
                 outcome.append(f"{season}: stopped for a newer correction; starts over once they stop")
                 continue
-            if season == date.today().year:
+            if season == CURRENT_SEASON:
                 region_scenarios_data_flow(season)
             if finish_request(season, requested_at):
                 outcome.append(f"{season}: recomputed from {from_date}")

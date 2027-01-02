@@ -11,7 +11,7 @@ import json
 import re
 import time
 from collections.abc import Iterable
-from datetime import date, datetime
+from datetime import datetime
 
 from prefect import flow, get_run_logger, task
 from psycopg2.extras import execute_values
@@ -32,6 +32,7 @@ from backend.helpers.database_helpers import get_database_connection
 from backend.helpers.game_ids import GameIdChange, GameRow, assign_game_ids
 from backend.helpers.run_lock import holds_update_lock
 from backend.helpers.web_helpers import fetch_article_text_from_ahsfhs
+from backend.season import CURRENT_SEASON
 
 # -------------------------
 # Prefect tasks & flow
@@ -676,7 +677,7 @@ def ahsfhs_schedule_data_flow(season: int | None = None) -> int:
     Flow to scrape and update school rows with AHSFHS schedule data.
     """
     if season is None:
-        season = date.today().year
+        season = CURRENT_SEASON
     existing_schools = get_existing_schools(season)
     game_records = find_ahsfhs_schedule_for_schools(existing_schools, season)
     game_records = apply_date_corrections(game_records, season)
