@@ -34,7 +34,7 @@ x-hardening: &hardening
 services:
   nginx:
     <<: *hardening
-    image: nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    image: nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     container_name: nginx_${ENVIRONMENT}
     ports:
       - "${NGINX_PORT:-80}:80"
@@ -161,7 +161,7 @@ services:
   db:
     <<: *hardening
     # Stay on major 17: a new major needs a dump and restore, not just a pull.
-    image: postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     profiles: ["local-db"]
     environment:
       <<: *env-common
